@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex,nofollow">
-<title>리더스 홈 · 관리자 로그인</title>
+<title>리더스 홈 · 팀원 로그인</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap" rel="stylesheet">
@@ -77,25 +77,23 @@
 
     {% if admin_pin_set %}
     <form method="post" action="/login" autocomplete="off">
-      <span class="role">관리자 모드</span>
+      <span class="role">허가된 팀원 전용</span>
       {% if error %}<p class="msg">{{ error }}</p>{% endif %}
-      <label for="pin">관리자 비밀번호</label>
+      <label for="pin">비밀번호</label>
       <input id="pin" name="pin" type="password" autocomplete="current-password"
              placeholder="비밀번호 입력" autofocus required>
       <input type="hidden" name="next" value="{{ next }}">
-      <button type="submit">로그인</button>
-      <a class="btn" href="/">매물판 보기로 돌아가기</a>
-      <p class="hint">로그인하면 매물 <b>등록·수정·삭제, 상태 변경, 인증키 설정</b>이 열립니다. 한 번 로그인하면 30일 동안 유지됩니다.</p>
+      <button type="submit">들어가기</button>
+      <p class="hint">허가된 팀원만 접속할 수 있습니다. 비밀번호를 입력해 주세요. 한 번 로그인하면 30일 동안 유지됩니다.</p>
     </form>
     {% else %}
     <div class="panel">
-      <span class="role">관리자 모드 잠김</span>
-      <p class="msg">관리자 비밀번호(<b>ADMIN_PIN</b>)가 아직 설정되지 않았습니다.</p>
+      <span class="role">접속 잠김</span>
+      <p class="msg">비밀번호(<b>ADMIN_PIN</b>)가 아직 설정되지 않았습니다.</p>
       <p class="hint">
         Render 대시보드 → 이 서비스 → <b>Environment</b> → <code>ADMIN_PIN</code> 에 원하는 비밀번호를 넣고 저장하면
-        관리자 로그인이 열립니다. 그전까지는 누구나 <b>조회만</b> 할 수 있습니다.
+        팀원 로그인이 열립니다. 그전까지는 아무도 매물판에 들어올 수 없습니다.
       </p>
-      <a class="btn" href="/">매물판 보기로 돌아가기</a>
     </div>
     {% endif %}
   </div>

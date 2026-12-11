@@ -131,6 +131,9 @@
         {% if it.floor %}
           {% set _ = specs.append('층 ' ~ it.floor) %}
         {% endif %}
+        {% if it.key_money %}
+          {% set _ = specs.append('권리금 ' ~ it.key_money) %}
+        {% endif %}
         {% if it.dong %}
           {% set _ = specs.append(it.dong) %}
         {% endif %}

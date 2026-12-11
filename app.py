@@ -5,8 +5,8 @@
 - 지도: OpenStreetMap 임베드 (피클 전용 embed/googlemap 대체)
 - 주소 좌표: 카카오 주소검색(KAKAO_REST_KEY, 선택) → OpenStreetMap Nominatim → 내장 동 중심
 - 공공데이터: data.go.kr 인증키(DATA_KEY 환경변수 또는 화면의 '인증키 설정')
-- 공개 조회: 누구나 매물·경쟁 매물·공적장부를 본다(읽기 전용).
-- 관리자 모드: ADMIN_PIN 환경변수로 로그인하면 등록·수정·삭제·인증키 설정이 열린다(세션 쿠키).
+- 접속 잠금: 로그인한 팀원만 매물·경쟁 매물·공적장부를 본다. 손님은 추천 링크(/s/...)와 /healthz만 열린다.
+- 로그인: ADMIN_PIN 환경변수 비밀번호로 입장한다(세션 쿠키, 30일 유지).
 
 민감한 값은 코드에 넣지 않습니다. 모두 환경변수로만 받습니다.
 """
@@ -326,6 +326,12 @@ SCHEMA_SQLITE = [
         memo TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT '계약가능',
         agent TEXT NOT NULL DEFAULT '',
+        landlord TEXT NOT NULL DEFAULT '',
+        landlord_phone TEXT NOT NULL DEFAULT '',
+        tenant TEXT NOT NULL DEFAULT '',
+        tenant_phone TEXT NOT NULL DEFAULT '',
+        key_money TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL)""",
@@ -374,6 +380,12 @@ SCHEMA_PG = [
         memo TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT '계약가능',
         agent TEXT NOT NULL DEFAULT '',
+        landlord TEXT NOT NULL DEFAULT '',
+        landlord_phone TEXT NOT NULL DEFAULT '',
+        tenant TEXT NOT NULL DEFAULT '',
+        tenant_phone TEXT NOT NULL DEFAULT '',
+        key_money TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL)""",
@@ -412,6 +424,20 @@ _schema_ready = {"done": False}
 _schema_lock = threading.Lock()
 
 
+def migrate_listings():
+    """이미 운영 중인 DB에 새 칸(임대인·임차인·전화·권리금·간략 메모)을 자동으로 붙인다."""
+    for col in ("landlord", "landlord_phone", "tenant", "tenant_phone", "key_money", "note"):
+        try:
+            if USE_PG:
+                x(f"ALTER TABLE listings ADD COLUMN IF NOT EXISTS {col} TEXT NOT NULL DEFAULT ''")
+            else:
+                have = {r["name"] for r in q("PRAGMA table_info(listings)")}
+                if col not in have:
+                    x(f"ALTER TABLE listings ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+        except Exception as e:  # 이미 있거나 권한이 없어도 서비스는 뜨게 둔다
+            app.logger.warning("listings.%s 마이그레이션 건너뜀: %s", col, e)
+
+
 def init_db():
     if _schema_ready["done"]:
         return
@@ -420,6 +446,7 @@ def init_db():
             return
         for stmt in (SCHEMA_PG if USE_PG else SCHEMA_SQLITE):
             x(stmt)
+        migrate_listings()
         _schema_ready["done"] = True
     seed_if_empty()
 
@@ -547,7 +574,12 @@ def row_dict(r):
         "id": r["id"], "name": r["name"], "addr": r["addr"], "dong": r["dong"],
         "type": r["type"], "trade": r["trade"], "price": r["price"],
         "pyeong": r["pyeong"], "floor": r["floor"], "memo": r["memo"],
-        "status": r["status"], "agent": r["agent"], "source_url": r["source_url"],
+        "status": r["status"], "agent": r["agent"],
+        "landlord": r["landlord"], "landlord_phone": r["landlord_phone"],
+        "tenant": r["tenant"], "tenant_phone": r["tenant_phone"],
+        "key_money": r["key_money"],
+        "note": r["note"],
+        "source_url": r["source_url"],
         "updated_at": r["updated_at"],
     }
 
@@ -607,19 +639,42 @@ def is_admin():
     return (request.headers.get("X-Admin-Pin") or "").strip() == ADMIN_PIN
 
 
-# 손님은 볼 수만 있다. 이 엔드포인트들은 관리자 로그인이 있어야 한다.
-WRITE_ENDPOINTS = {
-    "create_listing", "update_listing", "delete_listing",
-    "settings", "competitors_sync",
+# 로그인 없이 열어 두는 곳: 상태확인, 로그인/로그아웃, 손님 추천 링크, 정적 파일.
+PUBLIC_ENDPOINTS = {
+    "healthz", "login", "do_login", "logout",
+    "view_share", "view_share_pdf", "static",
 }
+
+
+def _wants_json():
+    """API·fetch 요청인가(화면 이동이 아니라 JSON 401로 답할 대상)."""
+    p = request.path or ""
+    if p == "/api" or p.startswith("/api/"):
+        return True
+    if request.is_json:
+        return True
+    return "application/json" in (request.headers.get("Accept") or "")
 
 
 @app.before_request
 def _guard():
-    """쓰기(등록·수정·삭제·인증키·동기화)만 관리자로 제한한다. 조회는 누구나."""
-    if request.endpoint in WRITE_ENDPOINTS and not is_admin():
-        return jsonify(ok=False, error="관리자 로그인이 필요합니다."), 401
-    return None
+    """로그인한 팀원만 사이트에 들어온다.
+
+    - 공개: healthz · login · logout · 손님 추천 링크(/s/...) · static
+    - 나머지 API: 401 JSON
+    - 일반 페이지: 로그인 화면으로 redirect(next=원래 경로)
+    X-Admin-Pin 헤더(자동 동기화)도 is_admin()이 계속 인정한다.
+    """
+    ep = request.endpoint
+    if ep in PUBLIC_ENDPOINTS:
+        return None
+    if is_admin():
+        return None
+    if _wants_json():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+    if ep is None:
+        return None  # 없는 주소는 그대로 404
+    return redirect(url_for("login", next=request.path))
 
 
 @app.get("/login")
@@ -704,6 +759,7 @@ def create_share():
             "area_excl": as_float(it.get("area_excl")),
             "floor": clean(it.get("floor"), 20),
             "memo": clean(it.get("memo"), 400),
+            "key_money": clean(it.get("key_money"), 40),
             "source_url": raw_url,
             "lat": lat if lat else None,
             "lng": lng if lng else None,
@@ -811,6 +867,8 @@ def _build_share_pdf(title, items, created_at=""):
             specs.append(f"전용 {float(ae) / 3.305785:.1f}평 ({float(ae):.1f}㎡)")
         if it.get("floor"):
             specs.append(f"층 {it['floor']}")
+        if it.get("key_money"):
+            specs.append(f"권리금 {it['key_money']}")
         if it.get("dong"):
             specs.append(str(it["dong"]))
 
@@ -952,11 +1010,16 @@ def create_listing():
     trade = d.get("trade") if d.get("trade") in TRADES else "월세"
     new_id = insert_id(
         """INSERT INTO listings
-           (name,addr,dong,type,trade,price,pyeong,floor,memo,status,agent,source_url,created_at,updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+           (name,addr,dong,type,trade,price,pyeong,floor,memo,status,agent,
+            landlord,landlord_phone,tenant,tenant_phone,key_money,note,source_url,created_at,updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (name, clean(d.get("addr"), 120), clean(d.get("dong"), 20), typ, trade,
          clean(d.get("price"), 40), pyeong, clean(d.get("floor"), 20),
          clean(d.get("memo"), 600), status, clean(d.get("agent"), 40),
+         clean(d.get("landlord"), 100), clean(d.get("landlord_phone"), 40),
+         clean(d.get("tenant"), 100), clean(d.get("tenant_phone"), 40),
+         clean(d.get("key_money"), 40),
+         clean(d.get("note"), 500),
          clean(d.get("source_url"), 400), now, now),
     )
     row = q("SELECT * FROM listings WHERE id=?", (new_id,))[0]
@@ -972,7 +1035,10 @@ def update_listing(lid):
         return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
     fields, params = [], []
     for k, lim in (("name", 80), ("addr", 120), ("dong", 20), ("price", 40),
-                   ("floor", 20), ("memo", 600), ("agent", 40), ("source_url", 400)):
+                   ("floor", 20), ("memo", 600), ("agent", 40), ("source_url", 400),
+                   ("landlord", 100), ("landlord_phone", 40),
+                   ("tenant", 100), ("tenant_phone", 40), ("key_money", 40),
+                   ("note", 500)):
         if k in d:
             fields.append(f"{k}=?")
             params.append(clean(d[k], lim))

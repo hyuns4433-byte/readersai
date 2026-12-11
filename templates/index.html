@@ -141,6 +141,18 @@
   .price .unit{font-size:11px; color:var(--muted); letter-spacing:.3px}
   .spec{font-size:12.5px; color:var(--ink); opacity:.85; font-variant-numeric:tabular-nums}
   .spec .sep{color:var(--line); padding:0 5px}
+  .whom{display:flex; flex-wrap:wrap; gap:5px; margin:6px 0 0}
+  .whom span{
+    font-size:12px; color:var(--ink); background:var(--chip); border:1px solid var(--line);
+    border-radius:6px; padding:2px 8px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .whom b{font-weight:700; font-size:11px; color:var(--muted); margin-right:5px; letter-spacing:-.2px}
+  .whom a.tel{color:var(--green2); text-decoration:none; font-variant-numeric:tabular-nums}
+  .whom a.tel:hover{text-decoration:underline}
+  .note{
+    font-size:12px; color:var(--muted); margin:6px 0 0; padding:6px 9px;
+    background:var(--chip); border:1px dashed var(--line); border-radius:7px; white-space:pre-wrap;
+  }
   .memo{
     font-size:12.5px; color:var(--muted); margin:6px 0 0; cursor:pointer;
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
@@ -441,11 +453,11 @@
     <button class="ico-btn" id="btnKey" type="button">인증키 설정</button>
     <a class="ico-btn" href="/logout">로그아웃</a>
     {% else %}
-    <a class="ico-btn" href="/login">관리자 로그인</a>
+    <a class="ico-btn" href="/login">로그인</a>
     {% endif %}
   </header>
 {% if not admin_pin_set %}
-  <div class="notice">⚠ 관리자 비밀번호(ADMIN_PIN)가 아직 없습니다. 지금은 누구나 <b>조회만</b> 할 수 있고, 등록·수정은 잠겨 있습니다. Render 환경변수에 ADMIN_PIN을 넣어 주세요.</div>
+  <div class="notice">⚠ 비밀번호(ADMIN_PIN)가 아직 없습니다. 지금은 아무도 매물판에 들어올 수 없습니다. Render 환경변수에 ADMIN_PIN을 넣어 주세요.</div>
 {% endif %}
 {% if db_kind == 'SQLite' %}
   <div class="notice soft">저장소: 로컬 SQLite(leaders.db). Render 무료 웹서비스는 다시 뜰 때 파일이 초기화되므로, 자료를 남기려면 DATABASE_URL(무료 Postgres)을 연결해 주세요. 자세한 방법은 README_DEPLOY.md.</div>
@@ -569,12 +581,20 @@
       </div>
     </div>
     <div class="fld">
+      <label for="fKeyMoney">권리금 (만원)</label>
+      <input id="fKeyMoney" type="text" inputmode="numeric" placeholder="예: 3,000 / 무권리">
+    </div>
+    <div class="fld">
       <label>상태</label>
       <div class="pick" id="pickStatus"></div>
     </div>
     <div class="fld">
-      <label for="fMemo">특징 · 메모</label>
-      <textarea id="fMemo" placeholder="권리금, 업종, 주차, 손님 반응 등"></textarea>
+      <label for="fMemo">매물 설명</label>
+      <textarea id="fMemo" placeholder="업종, 주차, 손님 반응 등"></textarea>
+    </div>
+    <div class="fld">
+      <label for="fNote">간략 메모 (내부용)</label>
+      <textarea id="fNote" rows="2" placeholder="팀원만 봅니다. 손님 링크·PDF에는 들어가지 않습니다."></textarea>
     </div>
     <div class="row2 fld">
       <div>
@@ -584,6 +604,26 @@
       <div>
         <label for="fUrl">원본 링크</label>
         <input id="fUrl" type="url" inputmode="url" placeholder="https://">
+      </div>
+    </div>
+    <div class="row2 fld">
+      <div>
+        <label for="fLandlord">임대인</label>
+        <input id="fLandlord" type="text" placeholder="이름">
+      </div>
+      <div>
+        <label for="fLandlordPhone">임대인 전화번호</label>
+        <input id="fLandlordPhone" type="tel" inputmode="tel" placeholder="010-0000-0000">
+      </div>
+    </div>
+    <div class="row2 fld">
+      <div>
+        <label for="fTenant">임차인</label>
+        <input id="fTenant" type="text" placeholder="이름">
+      </div>
+      <div>
+        <label for="fTenantPhone">임차인 전화번호</label>
+        <input id="fTenantPhone" type="tel" inputmode="tel" placeholder="010-0000-0000">
       </div>
     </div>
     <div class="err" id="formErr"></div>
@@ -864,6 +904,28 @@
   }
 
   /* ── 매물 카드 ── */
+  function keyMoneyText(v){
+    var s = String(v || "").trim();
+    if (!s) return "";
+    return /^[0-9][0-9,]*$/.test(s) ? "권리금 " + s + "만" : "권리금 " + s;
+  }
+  function telHref(p){
+    return "tel:" + String(p || "").replace(/[^0-9+]/g, "");
+  }
+  function contactChip(k, name, phone){
+    if (!name && !phone) return null;
+    var s = el("span");
+    s.appendChild(el("b", null, k));
+    if (name) s.appendChild(document.createTextNode(name));
+    if (phone){
+      if (name) s.appendChild(document.createTextNode(" "));
+      var a = el("a", "tel", phone);
+      a.href = telHref(phone);
+      s.appendChild(a);
+    }
+    return s;
+  }
+
   function priceParts(l){
     var p = String(l.price || "").trim();
     var idx = p.indexOf("/");
@@ -897,6 +959,7 @@
         area_excl: null,
         floor: l.floor || "",
         memo: l.memo || "",
+        key_money: l.key_money || "",
         source_url: l.source_url || "",
         lat: null, lng: null
       }, card, cb.checked);
@@ -923,13 +986,27 @@
     if (l.pyeong) bits.push("전용 " + areaBoth(l.pyeong));
     if (l.floor) bits.push("층 " + l.floor);
     if (l.dong) bits.push(l.dong);
+    if (l.key_money) bits.push(keyMoneyText(l.key_money));
     spec.textContent = bits.join("  ·  ");
     if (bits.length) body.appendChild(spec);
+
+    var chips = [
+      contactChip("임대인", l.landlord, l.landlord_phone),
+      contactChip("임차인", l.tenant, l.tenant_phone)
+    ].filter(function(c){ return !!c; });
+    if (chips.length){
+      var whom = el("div", "whom");
+      chips.forEach(function(c){ whom.appendChild(c); });
+      body.appendChild(whom);
+    }
 
     if (l.memo){
       var memo = el("p", "memo", l.memo);
       memo.addEventListener("click", function(){ memo.classList.toggle("open"); });
       body.appendChild(memo);
+    }
+    if (l.note){
+      body.appendChild(el("p", "note", l.note));
     }
 
     var foot = el("div", "foot");
@@ -985,7 +1062,9 @@
       if (state.floor && floorCat(l.floor) !== state.floor) return false;
       if (state.pycat && pyCat(pyOfListing(l)) !== state.pycat) return false;
       if (!q) return true;
-      var hay = [l.name, l.addr, l.memo, l.dong, l.type, l.trade, l.price, l.agent].join(" ").toLowerCase();
+      var hay = [l.name, l.addr, l.memo, l.note, l.dong, l.type, l.trade, l.price,
+                 l.agent, l.key_money, l.landlord, l.landlord_phone,
+                 l.tenant, l.tenant_phone].join(" ").toLowerCase();
       return hay.indexOf(q) >= 0;
     });
     arr.sort(function(x, y){
@@ -2131,6 +2210,12 @@
     $("fPyeong").value = item ? (item.pyeong === null || item.pyeong === undefined ? "" : num(item.pyeong)) : "";
     $("fMemo").value = item ? item.memo || "" : "";
     $("fAgent").value = item ? item.agent || "" : "";
+    $("fLandlord").value = item ? item.landlord || "" : "";
+    $("fLandlordPhone").value = item ? item.landlord_phone || "" : "";
+    $("fTenant").value = item ? item.tenant || "" : "";
+    $("fTenantPhone").value = item ? item.tenant_phone || "" : "";
+    $("fKeyMoney").value = item ? item.key_money || "" : "";
+    $("fNote").value = item ? item.note || "" : "";
     $("fUrl").value = item ? item.source_url || "" : "";
     $("formErr").textContent = "";
 
@@ -2175,6 +2260,12 @@
       floor: $("fFloor").value,
       memo: $("fMemo").value,
       agent: $("fAgent").value,
+      landlord: $("fLandlord").value,
+      landlord_phone: $("fLandlordPhone").value,
+      tenant: $("fTenant").value,
+      tenant_phone: $("fTenantPhone").value,
+      key_money: $("fKeyMoney").value,
+      note: $("fNote").value,
       source_url: $("fUrl").value
     };
     if (!payload.name.trim() && !payload.addr.trim()){
