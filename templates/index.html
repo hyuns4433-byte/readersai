@@ -1404,10 +1404,13 @@
       if (CV.err) renderRivalsError(CV.err);
       return;
     }
-    var meta = d.date
-      ? compDate(d.date) + " 12시 기준 신규 " + (d.total || 0).toLocaleString("ko-KR") +
-        "건 · 부동산 " + (d.by_realtor || []).length + "곳"
-      : "아직 경쟁 매물 자료가 없습니다";
+    var meta = d.date === "all"
+      ? "최근 30일 누적 " + (d.total || 0).toLocaleString("ko-KR") +
+        "건 · 부동산 " + (d.by_realtor || []).length + "곳 (31일차 자동 삭제)"
+      : d.date
+        ? compDate(d.date) + " 12시 기준 신규 " + (d.total || 0).toLocaleString("ko-KR") +
+          "건 · 부동산 " + (d.by_realtor || []).length + "곳"
+        : "아직 경쟁 매물 자료가 없습니다";
     if (d.partial) meta += " · " + (d.shown || (d.items || []).length) + "건만 실었습니다";
     if (CV.fromSnap) meta += " · 저장된 목록";
     sub.textContent = meta;
@@ -1416,7 +1419,8 @@
     var ds = $("cDate");
     ds.textContent = "";
     (d.dates || []).forEach(function(x){
-      var o = el("option", null, compDate(x.date) + " · " + x.total + "건");
+      var lbl = x.date === "all" ? ("최근 30일 전체 · " + x.total + "건") : (compDate(x.date) + " · " + x.total + "건");
+      var o = el("option", null, lbl);
       o.value = x.date;
       ds.appendChild(o);
     });

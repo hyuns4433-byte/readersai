@@ -1346,45 +1346,62 @@ def lookup():
 # ---------------------------------------------------------------- 경쟁 매물
 
 
-def comp_payload(day="", limit=400, offset=0):
+def comp_payload(day="", limit=2500, offset=0):
     day = clean(day, 10)
-    limit = max(1, min(int(limit or 400), 500))
+    limit = max(1, min(int(limit or 2500), 3000))
     offset = max(0, int(offset or 0))
     dates = [
         {"date": r["snap_date"], "total": r["n"]}
         for r in q(
             "SELECT snap_date, COUNT(*) AS n FROM competitors GROUP BY snap_date "
-            "ORDER BY snap_date DESC LIMIT 60"
+            "ORDER BY snap_date DESC LIMIT 35"
         )
     ]
-    if not day and dates:
-        day = dates[0]["date"]
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day or ""):
+    if not dates:
+        return dict(ok=True, date="", dates=[], total=0, cols=COMP_COLS,
+                    items=[], offset=0, limit=limit,
+                    by_realtor=[], by_dong={}, by_type={}, by_trade={}, synced_at="")
+    if not day or day == "all":
+        latest_day = dates[0]["date"]
+        cutoff = (datetime.date.fromisoformat(latest_day) - datetime.timedelta(days=29)).isoformat()
+        where = "WHERE snap_date >= ?"
+        params = (cutoff,)
+        day_out = "all"
+    elif re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        where = "WHERE snap_date=?"
+        params = (day,)
+        day_out = day
+    else:
         return dict(ok=True, date="", dates=dates, total=0, cols=COMP_COLS,
                     items=[], offset=0, limit=limit,
                     by_realtor=[], by_dong={}, by_type={}, by_trade={}, synced_at="")
-    total = q("SELECT COUNT(*) AS n FROM competitors WHERE snap_date=?", (day,))[0]["n"]
+
+    total = q(f"SELECT COUNT(*) AS n FROM competitors {where}", params)[0]["n"]
     rows = q(
-        "SELECT * FROM competitors WHERE snap_date=? "
-        "ORDER BY realtor, dong, article_no LIMIT ? OFFSET ?",
-        (day, limit, offset),
+        f"SELECT * FROM competitors {where} "
+        "ORDER BY snap_date DESC, realtor, dong, article_no LIMIT ? OFFSET ?",
+        params + (limit, offset),
     )
     by_realtor = [
         {"name": r["realtor"], "n": r["n"]}
         for r in q(
-            "SELECT realtor, COUNT(*) AS n FROM competitors WHERE snap_date=? "
-            "GROUP BY realtor ORDER BY n DESC, realtor", (day,)
+            f"SELECT realtor, COUNT(*) AS n FROM competitors {where} "
+            "GROUP BY realtor ORDER BY n DESC, realtor", params
         )
     ]
     by_dong = {r["dong"]: r["n"] for r in q(
-        "SELECT dong, COUNT(*) AS n FROM competitors WHERE snap_date=? GROUP BY dong", (day,))}
+        f"SELECT dong, COUNT(*) AS n FROM competitors {where} GROUP BY dong", params)}
     by_type = {r["type"]: r["n"] for r in q(
-        "SELECT type, COUNT(*) AS n FROM competitors WHERE snap_date=? GROUP BY type", (day,))}
+        f"SELECT type, COUNT(*) AS n FROM competitors {where} GROUP BY type", params)}
     by_trade = {r["trade"]: r["n"] for r in q(
-        "SELECT trade, COUNT(*) AS n FROM competitors WHERE snap_date=? GROUP BY trade", (day,))}
-    last = q("SELECT MAX(synced_at) AS s FROM competitors WHERE snap_date=?", (day,))
+        f"SELECT trade, COUNT(*) AS n FROM competitors {where} GROUP BY trade", params)}
+    last = q(f"SELECT MAX(synced_at) AS s FROM competitors {where}", params)
+    all_total = sum(d["total"] for d in dates if d["date"] >= (
+        datetime.date.fromisoformat(dates[0]["date"]) - datetime.timedelta(days=29)
+    ).isoformat())
+    dates_out = [{"date": "all", "total": all_total}] + dates
     return dict(
-        ok=True, date=day, dates=dates, total=total, cols=COMP_COLS,
+        ok=True, date=day_out, dates=dates_out, total=total, cols=COMP_COLS,
         items=[[comp_item(r)[k] for k in COMP_COLS] for r in rows],
         offset=offset, limit=limit,
         by_realtor=by_realtor, by_dong=by_dong, by_type=by_type, by_trade=by_trade,
@@ -1401,9 +1418,9 @@ def competitors_list():
     except ValueError:
         offset = 0
     try:
-        limit = int(request.args.get("limit") or 400)
+        limit = int(request.args.get("limit") or 2500)
     except ValueError:
-        limit = 400
+        limit = 2500
     return jsonify(**comp_payload(day, limit, offset))
 
 
@@ -1467,6 +1484,9 @@ def _save_competitors(day, items, mode="replace"):
                   tuple([day] + chunk))
         if recs:
             x(COMP_INSERT, many=recs)
+        # 30일 롤링 보관: 기준일 포함 최근 30일만 남기고 31일차 이전 데이터 자동 삭제
+        cutoff = (datetime.date.fromisoformat(day) - datetime.timedelta(days=29)).isoformat()
+        x("DELETE FROM competitors WHERE snap_date < ?", (cutoff,))
     total = q("SELECT COUNT(*) AS n FROM competitors WHERE snap_date=?", (day,))[0]["n"]
     return len(recs), total
 
