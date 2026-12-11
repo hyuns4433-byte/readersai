@@ -134,6 +134,9 @@
         {% if it.key_money %}
           {% set _ = specs.append('권리금 ' ~ it.key_money) %}
         {% endif %}
+        {% if it.elevator %}
+          {% set _ = specs.append('엘리베이터 ' ~ it.elevator) %}
+        {% endif %}
         {% if it.dong %}
           {% set _ = specs.append(it.dong) %}
         {% endif %}

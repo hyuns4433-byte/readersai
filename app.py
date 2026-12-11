@@ -329,6 +329,7 @@ SCHEMA_SQLITE = [
         price TEXT NOT NULL DEFAULT '',
         pyeong REAL,
         floor TEXT NOT NULL DEFAULT '',
+        elevator TEXT NOT NULL DEFAULT '',
         memo TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT '계약가능',
         agent TEXT NOT NULL DEFAULT '',
@@ -361,6 +362,7 @@ SCHEMA_SQLITE = [
         dir TEXT NOT NULL DEFAULT '',
         confirm_date TEXT NOT NULL DEFAULT '',
         memo TEXT NOT NULL DEFAULT '',
+        elevator TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
         synced_at TEXT NOT NULL)""",
     """CREATE UNIQUE INDEX IF NOT EXISTS ux_comp ON competitors(snap_date, article_no)""",
@@ -383,6 +385,7 @@ SCHEMA_PG = [
         price TEXT NOT NULL DEFAULT '',
         pyeong DOUBLE PRECISION,
         floor TEXT NOT NULL DEFAULT '',
+        elevator TEXT NOT NULL DEFAULT '',
         memo TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT '계약가능',
         agent TEXT NOT NULL DEFAULT '',
@@ -415,6 +418,7 @@ SCHEMA_PG = [
         dir TEXT NOT NULL DEFAULT '',
         confirm_date TEXT NOT NULL DEFAULT '',
         memo TEXT NOT NULL DEFAULT '',
+        elevator TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
         synced_at TEXT NOT NULL)""",
     """CREATE UNIQUE INDEX IF NOT EXISTS ux_comp ON competitors(snap_date, article_no)""",
@@ -430,18 +434,25 @@ _schema_ready = {"done": False}
 _schema_lock = threading.Lock()
 
 
+def _add_column(table, col):
+    """운영 중인 DB에 칸을 하나 붙인다(이미 있으면 건너뛴다)."""
+    try:
+        if USE_PG:
+            x(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} TEXT NOT NULL DEFAULT ''")
+        else:
+            have = {r["name"] for r in q(f"PRAGMA table_info({table})")}
+            if col not in have:
+                x(f"ALTER TABLE {table} ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+    except Exception as e:  # 이미 있거나 권한이 없어도 서비스는 뜨게 둔다
+        app.logger.warning("%s.%s 마이그레이션 건너뜀: %s", table, col, e)
+
+
 def migrate_listings():
-    """이미 운영 중인 DB에 새 칸(임대인·임차인·전화·권리금·간략 메모)을 자동으로 붙인다."""
+    """이미 운영 중인 DB에 새 칸(임대인·임차인·전화·권리금·간략 메모·엘리베이터)을 자동으로 붙인다."""
     for col in ("landlord", "landlord_phone", "tenant", "tenant_phone", "key_money", "note"):
-        try:
-            if USE_PG:
-                x(f"ALTER TABLE listings ADD COLUMN IF NOT EXISTS {col} TEXT NOT NULL DEFAULT ''")
-            else:
-                have = {r["name"] for r in q("PRAGMA table_info(listings)")}
-                if col not in have:
-                    x(f"ALTER TABLE listings ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
-        except Exception as e:  # 이미 있거나 권한이 없어도 서비스는 뜨게 둔다
-            app.logger.warning("listings.%s 마이그레이션 건너뜀: %s", col, e)
+        _add_column("listings", col)
+    _add_column("listings", "elevator")
+    _add_column("competitors", "elevator")
 
 
 def init_db():
@@ -568,6 +579,54 @@ def pick(d, *keys):
     return ""
 
 
+# ---------------------------------------------------------------- 엘리베이터 여부
+# 값은 "있음" / "없음" / ""(미확인) 세 가지로만 저장한다.
+_ELEV_NORM = {
+    "있음": "있음", "있": "있음", "유": "있음", "o": "있음", "y": "있음",
+    "yes": "있음", "true": "있음", "1": "있음",
+    "없음": "없음", "없": "없음", "무": "없음", "x": "없음", "n": "없음",
+    "no": "없음", "false": "없음", "0": "없음",
+}
+
+# 메모에서 판별할 때: ‘없음’ 쪽을 먼저 본다("엘베 없음"이 "엘베"에 먼저 걸리지 않게).
+_ELEV_NONE_RE = re.compile(
+    r"승강기\s*없|엘리베이터\s*없|엘리베이터\s*무|엘베\s*없|무\s*엘베|무\s*엘리|무\s*승강기"
+    r"|(?:e/v|ev)\s*없", re.I)
+_ELEV_YES_RE = re.compile(r"승강기|엘리베이터|엘베|(?<![a-z])e/v(?![a-z])|(?<![a-z])ev(?![a-z])", re.I)
+
+
+def norm_elevator(v):
+    """'있음' / '없음' / ''(미확인)으로 맞춘다. 그 외 값은 미확인."""
+    s = re.sub(r"\s+", "", str(v if v is not None else ""))
+    return _ELEV_NORM.get(s.lower(), "")
+
+
+def elevator_from_text(text):
+    """메모·특징 글에서 엘리베이터 여부를 알려 준다. 없으면 ''(미확인)."""
+    s = str(text if text is not None else "")
+    if not s.strip():
+        return ""
+    if _ELEV_NONE_RE.search(s):
+        return "없음"
+    if _ELEV_YES_RE.search(s):
+        return "있음"
+    return ""
+
+
+def comp_elevator(it):
+    """경쟁 매물 한 건의 엘리베이터 여부.
+
+    el/elevator 값이 있으면 그대로 쓰고, 없으면 메모(s/설명)에서 판별한다.
+    """
+    if not isinstance(it, dict):
+        return elevator_from_text(it)
+    given = pick(it, "el", "elevator", "엘리베이터", "승강기")
+    v = norm_elevator(given) or elevator_from_text(given)
+    if v:
+        return v
+    return elevator_from_text(pick(it, "s", "desc", "memo", "특징", "description"))
+
+
 def as_float(v):
     try:
         return float(str(v).replace(",", "").replace("㎡", "").replace("평", "").strip())
@@ -579,7 +638,9 @@ def row_dict(r):
     return {
         "id": r["id"], "name": r["name"], "addr": r["addr"], "dong": r["dong"],
         "type": r["type"], "trade": r["trade"], "price": r["price"],
-        "pyeong": r["pyeong"], "floor": r["floor"], "memo": r["memo"],
+        "pyeong": r["pyeong"], "floor": r["floor"],
+        "elevator": norm_elevator(r.get("elevator")),
+        "memo": r["memo"],
         "status": r["status"], "agent": r["agent"],
         "landlord": r["landlord"], "landlord_phone": r["landlord_phone"],
         "tenant": r["tenant"], "tenant_phone": r["tenant_phone"],
@@ -601,12 +662,14 @@ def comp_item(r):
         "la": r["lat"], "ln": r["lng"], "t": r["type"], "b": r["btype"],
         "tr": r["trade"], "p": r["price"], "e": r["area_excl"], "py": r["pyeong"],
         "f": r["floor"], "dr": r["dir"], "cd": r["confirm_date"],
-        "s": r["memo"], "u": r["source_url"], "sd": r["snap_date"],
+        "s": r["memo"],
+        "el": norm_elevator(r.get("elevator")) or elevator_from_text(r["memo"]),
+        "u": r["source_url"], "sd": r["snap_date"],
     }
 
 
 COMP_COLS = ["n", "r", "d", "a", "la", "ln", "t", "b", "tr", "p", "e", "py",
-             "f", "dr", "cd", "s", "u", "sd"]
+             "f", "dr", "cd", "s", "el", "u", "sd"]
 
 
 # ---------------------------------------------------------------- 로그인
@@ -723,7 +786,8 @@ def logout():
     return redirect(url_for("index"))
 
 
-LISTING_NEW_COLS = ("landlord", "landlord_phone", "tenant", "tenant_phone", "key_money", "note")
+LISTING_NEW_COLS = ("landlord", "landlord_phone", "tenant", "tenant_phone", "key_money", "note",
+                    "elevator")
 
 
 def listing_columns():
@@ -792,6 +856,7 @@ def create_share():
             "floor": clean(it.get("floor"), 20),
             "memo": clean(it.get("memo"), 400),
             "key_money": clean(it.get("key_money"), 40),
+            "elevator": norm_elevator(it.get("elevator")),
             "source_url": raw_url,
             "lat": lat if lat else None,
             "lng": lng if lng else None,
@@ -901,6 +966,8 @@ def _build_share_pdf(title, items, created_at=""):
             specs.append(f"층 {it['floor']}")
         if it.get("key_money"):
             specs.append(f"권리금 {it['key_money']}")
+        if it.get("elevator"):
+            specs.append(f"엘리베이터 {it['elevator']}")
         if it.get("dong"):
             specs.append(str(it["dong"]))
 
@@ -1043,11 +1110,12 @@ def create_listing():
     trade = d.get("trade") if d.get("trade") in TRADES else "월세"
     new_id = insert_id(
         """INSERT INTO listings
-           (name,addr,dong,type,trade,price,pyeong,floor,memo,status,agent,
+           (name,addr,dong,type,trade,price,pyeong,floor,elevator,memo,status,agent,
             landlord,landlord_phone,tenant,tenant_phone,key_money,note,source_url,created_at,updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (name, clean(d.get("addr"), 120), clean(d.get("dong"), 20), typ, trade,
          clean(d.get("price"), 40), pyeong, clean(d.get("floor"), 20),
+         norm_elevator(d.get("elevator")),
          clean(d.get("memo"), 600), status, clean(d.get("agent"), 40),
          clean(d.get("landlord"), 100), clean(d.get("landlord_phone"), 40),
          clean(d.get("tenant"), 100), clean(d.get("tenant_phone"), 40),
@@ -1081,6 +1149,8 @@ def update_listing(lid):
         fields.append("trade=?"); params.append(d["trade"])
     if "status" in d and d["status"] in STATUSES:
         fields.append("status=?"); params.append(d["status"])
+    if "elevator" in d:
+        fields.append("elevator=?"); params.append(norm_elevator(d["elevator"]))
     if "pyeong" in d:
         try:
             pv = float(str(d["pyeong"]).replace("평", "").strip()) if str(d["pyeong"] or "").strip() else None
@@ -1113,6 +1183,7 @@ def listings_xlsx():
     cols = [
         ("상태", 10), ("물건명", 26), ("동", 9), ("주소", 34), ("유형", 8),
         ("거래", 8), ("가격", 14), ("권리금(만원)", 13), ("전용평수", 10), ("층", 8),
+        ("엘리베이터", 11),
         ("임대인", 12), ("임대인 전화번호", 17), ("임차인", 12), ("임차인 전화번호", 17),
         ("매물 설명", 40), ("간략 메모(내부용)", 32), ("담당", 10),
         ("원본 링크", 34), ("등록일", 12), ("수정일", 12),
@@ -1139,12 +1210,13 @@ def listings_xlsx():
             r["status"], r["name"], r["dong"], r["addr"], r["type"], r["trade"],
             r["price"], r["key_money"],
             (float(r["pyeong"]) if r["pyeong"] is not None else ""),
-            r["floor"], r["landlord"], r["landlord_phone"], r["tenant"], r["tenant_phone"],
+            r["floor"], r.get("elevator") or "",
+            r["landlord"], r["landlord_phone"], r["tenant"], r["tenant_phone"],
             r["memo"], r["note"], r["agent"], r["source_url"],
             (r["created_at"] or "")[:10], (r["updated_at"] or "")[:10],
         ])
         row_i = ws.max_row
-        for col_i in (15, 16, 18):
+        for col_i in (16, 17, 19):
             ws.cell(row=row_i, column=col_i).alignment = Alignment(wrap_text=True, vertical="top")
         ws.cell(row=row_i, column=9).number_format = "0.0"
 
@@ -1861,6 +1933,7 @@ def _norm_comp(it, day, now):
         clean(pick(it, "dr", "dir", "향"), 10),
         clean(pick(it, "cd", "confirm", "확인일"), 10),
         clean(pick(it, "s", "desc", "memo", "설명"), 160),
+        comp_elevator(it),
         clean(pick(it, "u", "url", "source_url", "원본"), 400),
         now,
     )
@@ -1868,8 +1941,8 @@ def _norm_comp(it, day, now):
 
 COMP_INSERT = """INSERT INTO competitors
    (snap_date,article_no,realtor,dong,addr,lat,lng,type,btype,trade,price,
-    area_excl,pyeong,floor,dir,confirm_date,memo,source_url,synced_at)
-   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""
+    area_excl,pyeong,floor,dir,confirm_date,memo,elevator,source_url,synced_at)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""
 
 
 def _save_competitors(day, items, mode="replace"):

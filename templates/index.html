@@ -93,6 +93,7 @@
 
   .filters{display:grid; grid-template-columns:1fr 1fr 1fr; gap:7px; margin-bottom:7px}
   .filters .wide{grid-column:1 / -1}
+  .filters #fElev{grid-column:1 / -1}
   .filters select{font-size:13px; padding-left:9px; padding-right:24px}
   .filters input{grid-column:1 / -1}
   input,select,textarea{
@@ -142,6 +143,19 @@
   .price .unit{font-size:11px; color:var(--muted); letter-spacing:.3px}
   .spec{font-size:12.5px; color:var(--ink); opacity:.85; font-variant-numeric:tabular-nums}
   .spec .sep{color:var(--line); padding:0 5px}
+  /* 엘리베이터 있음/없음 배지 */
+  .elev{
+    display:inline-flex; align-items:center; gap:4px; margin:6px 0 0;
+    font-size:11.5px; font-weight:700; border-radius:999px; padding:3px 9px;
+    border:1px solid var(--line); background:var(--chip); color:var(--ink); white-space:nowrap;
+  }
+  .elev::before{content:"🛗"; font-size:11px}
+  .elev.yes{border-color:var(--ok); color:var(--ok)}
+  .elev.no{border-color:#b3452f; color:#b3452f; background:transparent}
+  @media (prefers-color-scheme: dark){
+    .elev.yes{color:#34d399; border-color:#34d399}
+    .elev.no{color:#f87171; border-color:#f87171}
+  }
   .whom{display:flex; flex-wrap:wrap; gap:5px; margin:6px 0 0}
   .whom span{
     font-size:12px; color:var(--ink); background:var(--chip); border:1px solid var(--line);
@@ -499,6 +513,7 @@
       <select id="fTrade" aria-label="거래"></select>
       <select id="fFloor" aria-label="층 구분"></select>
       <select id="fPy" aria-label="전용평수 구간"></select>
+      <select id="fElev" aria-label="엘리베이터"></select>
     </div>
     <div class="grid" id="grid"></div>
     <div class="empty" id="empty" hidden></div>
@@ -524,6 +539,7 @@
         <select id="cTrade" aria-label="거래"></select>
         <select id="cFloor" aria-label="층 구분"></select>
         <select id="cPy" aria-label="전용평수 구간"></select>
+        <select id="cElev" aria-label="엘리베이터"></select>
       </div>
     </div>
 
@@ -581,6 +597,10 @@
         <label for="fFloor">층 (예: 1/5)</label>
         <input id="fFloor" type="text" inputmode="text" placeholder="1/5">
       </div>
+    </div>
+    <div class="fld">
+      <label>엘리베이터</label>
+      <div class="pick" id="pickElev"></div>
     </div>
     <div class="fld">
       <label>유형</label>
@@ -736,6 +756,7 @@
   var PYEONG_M2 = 3.305785;
   var FLOOR_CATS = ["1층", "2층 이상", "지하", "건물전체"];
   var PY_CATS = ["~10평", "10~20평", "20~40평", "40~70평", "70평 이상"];
+  var ELEV_CATS = ["있음", "없음", "미확인"];
 
   function f1(v){
     var n = Number(v);
@@ -803,10 +824,11 @@
     trade: "",
     floor: "",
     pycat: "",
+    elev: "",
     q: "",
     editing: null,
     delArmed: false,
-    form: { type: "상가", trade: "월세", status: "계약가능" }
+    form: { type: "상가", trade: "월세", status: "계약가능", elevator: "미확인" }
   };
 
   /* ── 저장된 필터 (이 기기에서만) ── */
@@ -822,6 +844,7 @@
         if (typeof p.trade === "string") state.trade = p.trade;
         if (typeof p.floor === "string" && (!p.floor || FLOOR_CATS.indexOf(p.floor) >= 0)) state.floor = p.floor;
         if (typeof p.pycat === "string" && (!p.pycat || PY_CATS.indexOf(p.pycat) >= 0)) state.pycat = p.pycat;
+        if (typeof p.elev === "string" && (!p.elev || ELEV_CATS.indexOf(p.elev) >= 0)) state.elev = p.elev;
         if (STATUS.indexOf(p.status) >= 0) state.status = p.status;
       }
     } catch(e){}
@@ -830,7 +853,7 @@
     try {
       sessionStorage.setItem("leaders.prefs", JSON.stringify({
         q: state.q, dong: state.dong, type: state.type, trade: state.trade,
-        floor: state.floor, pycat: state.pycat, status: state.status
+        floor: state.floor, pycat: state.pycat, status: state.status, elev: state.elev
       }));
     } catch(e){}
   }
@@ -924,6 +947,7 @@
     fillSelect($("fTrade"), TRADES, "전체 거래", state.trade);
     fillSelect($("fFloor"), FLOOR_CATS, "전체 층", state.floor);
     fillSelect($("fPy"), PY_CATS, "전체 평수", state.pycat);
+    fillSelect($("fElev"), ELEV_CATS, "전체 엘리베이터", state.elev);
     if ($("q").value !== state.q) $("q").value = state.q;
   }
 
@@ -984,6 +1008,7 @@
         floor: l.floor || "",
         memo: l.memo || "",
         key_money: l.key_money || "",
+        elevator: l.elevator || "",
         source_url: l.source_url || "",
         lat: null, lng: null
       }, card, cb.checked);
@@ -1013,6 +1038,11 @@
     if (l.key_money) bits.push(keyMoneyText(l.key_money));
     spec.textContent = bits.join("  ·  ");
     if (bits.length) body.appendChild(spec);
+
+    if (l.elevator === "있음" || l.elevator === "없음"){
+      body.appendChild(el("span", "elev " + (l.elevator === "있음" ? "yes" : "no"),
+        "엘리베이터 " + l.elevator));
+    }
 
     var chips = [
       contactChip("임대인", l.landlord, l.landlord_phone),
@@ -1085,6 +1115,10 @@
       if (state.trade && l.trade !== state.trade) return false;
       if (state.floor && floorCat(l.floor) !== state.floor) return false;
       if (state.pycat && pyCat(pyOfListing(l)) !== state.pycat) return false;
+      if (state.elev){
+        var elv = l.elevator || "";
+        if (state.elev === "미확인" ? elv !== "" : elv !== state.elev) return false;
+      }
       if (!q) return true;
       var hay = [l.name, l.addr, l.memo, l.note, l.dong, l.type, l.trade, l.price,
                  l.agent, l.key_money, l.landlord, l.landlord_phone,
@@ -1132,11 +1166,11 @@
   }
 
   /* ── 경쟁 매물 ── */
-  var CCOLS = ["n","r","d","a","la","ln","t","b","tr","p","e","py","f","dr","cd","s","u","sd"];
+  var CCOLS = ["n","r","d","a","la","ln","t","b","tr","p","e","py","f","dr","cd","s","el","u","sd"];
   var CV = {
     loaded: false, busy: false, data: null, cur: [], sel: null, err: "",
     date: "", picked: false,
-    f: { q: "", realtor: "", dong: "", type: "", trade: "", floor: "", pycat: "" }
+    f: { q: "", realtor: "", dong: "", type: "", trade: "", floor: "", pycat: "", elev: "" }
   };
 
   function loadPrefsC(){
@@ -1151,6 +1185,7 @@
         if (typeof p.trade === "string") CV.f.trade = p.trade;
         if (typeof p.floor === "string" && (!p.floor || FLOOR_CATS.indexOf(p.floor) >= 0)) CV.f.floor = p.floor;
         if (typeof p.pycat === "string" && (!p.pycat || PY_CATS.indexOf(p.pycat) >= 0)) CV.f.pycat = p.pycat;
+        if (typeof p.elev === "string" && (!p.elev || ELEV_CATS.indexOf(p.elev) >= 0)) CV.f.elev = p.elev;
       }
     } catch(e){}
   }
@@ -1158,14 +1193,14 @@
     try {
       sessionStorage.setItem("leaders.cprefs", JSON.stringify({
         dong: CV.f.dong, type: CV.f.type, trade: CV.f.trade,
-        floor: CV.f.floor, pycat: CV.f.pycat
+        floor: CV.f.floor, pycat: CV.f.pycat, elev: CV.f.elev
       }));
     } catch(e){}
   }
 
   function anyCompFilter(){
     var f = CV.f;
-    return !!(f.q || f.realtor || f.dong || f.type || f.trade || f.floor || f.pycat ||
+    return !!(f.q || f.realtor || f.dong || f.type || f.trade || f.floor || f.pycat || f.elev ||
               (CV.date && CV.date !== "all"));
   }
   function syncCompReset(){
@@ -1175,7 +1210,7 @@
   function resetCompFilters(){
     var needReload = !!(CV.date && CV.date !== "all");
     CV.f.q = ""; CV.f.realtor = ""; CV.f.dong = ""; CV.f.type = "";
-    CV.f.trade = ""; CV.f.floor = ""; CV.f.pycat = "";
+    CV.f.trade = ""; CV.f.floor = ""; CV.f.pycat = ""; CV.f.elev = "";
     CV.date = "all";
     CV.sel = null;
     if ($("cq")) $("cq").value = "";
@@ -1380,6 +1415,8 @@
     if (CV.f.floor && $("cFloor").value !== CV.f.floor){ CV.f.floor = ""; $("cFloor").value = ""; savePrefsC(); }
     fillSelect($("cPy"), PY_CATS, "전체 평수", CV.f.pycat);
     if (CV.f.pycat && $("cPy").value !== CV.f.pycat){ CV.f.pycat = ""; $("cPy").value = ""; savePrefsC(); }
+    fillSelect($("cElev"), ELEV_CATS, "전체 엘리베이터", CV.f.elev);
+    if (CV.f.elev && $("cElev").value !== CV.f.elev){ CV.f.elev = ""; $("cElev").value = ""; savePrefsC(); }
   }
 
   function filteredComps(){
@@ -1391,6 +1428,10 @@
       if (CV.f.trade && x.tr !== CV.f.trade) return false;
       if (CV.f.floor && floorCat(x.f) !== CV.f.floor) return false;
       if (CV.f.pycat && pyCat(pyOfComp(x)) !== CV.f.pycat) return false;
+      if (CV.f.elev){
+        var elv = x.el || "";
+        if (CV.f.elev === "미확인" ? elv !== "" : elv !== CV.f.elev) return false;
+      }
       if (!q) return true;
       var hay = [x.r, x.a, x.s, x.d, x.t, x.b, x.n, x.tr, x.p].join(" ").toLowerCase();
       return hay.indexOf(q) >= 0;
@@ -1423,6 +1464,7 @@
         area_excl: x.e || null,
         floor: x.f || "",
         memo: x.s || "",
+        elevator: x.el || "",
         lat: x.la || null,
         lng: x.ln || null
       }, card, cb.checked);
@@ -1454,6 +1496,11 @@
     if (x.sd) bits.push("등록 " + compDate(x.sd).slice(5));
     if (x.cd) bits.push("확인 " + compDate(x.cd).slice(5));
     body.appendChild(el("div", "spec", bits.join("  ·  ")));
+
+    if (x.el === "있음" || x.el === "없음"){
+      body.appendChild(el("span", "elev " + (x.el === "있음" ? "yes" : "no"),
+        "엘리베이터 " + x.el));
+    }
 
     if (x.s){
       var memo = el("p", "memo", x.s);
@@ -1514,6 +1561,7 @@
     if (it.f) meta.push("층 " + it.f);
     if (it.sd) meta.push("등록 " + compDate(it.sd).slice(5));
     if (it.cd) meta.push("확인 " + compDate(it.cd).slice(5));
+    if (it.el) meta.push("엘리베이터 " + it.el);
     $("placeMeta").textContent = meta.join(" · ");
 
     var box = $("placeMap");
@@ -2266,6 +2314,7 @@
     state.form.type = item ? item.type : "상가";
     state.form.trade = item ? item.trade : "월세";
     state.form.status = item ? item.status : "계약가능";
+    state.form.elevator = item && (item.elevator === "있음" || item.elevator === "없음") ? item.elevator : "미확인";
 
     $("sheetTitle").textContent = item ? "매물 상세" : "매물 등록";
     $("fName").value = item ? item.name || "" : "";
@@ -2294,6 +2343,7 @@
     pickRow($("pickType"), TYPES, "type");
     pickRow($("pickTrade"), TRADES, "trade");
     pickRow($("pickStatus"), STATUS, "status");
+    pickRow($("pickElev"), ["미확인", "있음", "없음"], "elevator");
 
     var del = $("btnDel");
     del.hidden = !item;
@@ -2323,6 +2373,7 @@
       price: $("fPrice").value,
       pyeong: $("fPyeong").value,
       floor: $("fFloor").value,
+      elevator: state.form.elevator === "미확인" ? "" : state.form.elevator,
       memo: $("fMemo").value,
       agent: $("fAgent").value,
       landlord: $("fLandlord").value,
@@ -2419,6 +2470,7 @@
     $("fTrade").addEventListener("change", function(e){ state.trade = e.target.value; savePrefs(); renderBoard(); });
     $("fFloor").addEventListener("change", function(e){ state.floor = e.target.value; savePrefs(); renderBoard(); });
     $("fPy").addEventListener("change", function(e){ state.pycat = e.target.value; savePrefs(); renderBoard(); });
+    $("fElev").addEventListener("change", function(e){ state.elev = e.target.value; savePrefs(); renderBoard(); });
     $("btnAdd").addEventListener("click", function(){ openSheet(null); });
     if ($("btnXlsx")) $("btnXlsx").addEventListener("click", function(){ location.href = "api/listings.xlsx"; });
     if ($("btnKey")) $("btnKey").addEventListener("click", openKeySheet);
@@ -2452,6 +2504,7 @@
     $("cTrade").addEventListener("change", function(e){ CV.f.trade = e.target.value; savePrefsC(); renderCompList(); });
     $("cFloor").addEventListener("change", function(e){ CV.f.floor = e.target.value; savePrefsC(); renderCompList(); });
     $("cPy").addEventListener("change", function(e){ CV.f.pycat = e.target.value; savePrefsC(); renderCompList(); });
+    $("cElev").addEventListener("change", function(e){ CV.f.elev = e.target.value; savePrefsC(); renderCompList(); });
     if ($("cDate")) $("cDate").addEventListener("change", function(e){
       CV.date = e.target.value || "all";
       loadRivals(true);
