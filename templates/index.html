@@ -11,10 +11,10 @@
 <meta name="theme-color" content="#ffffff">
 <style>
   :root{
-    --paper:#ffffff; --card:#ffffff; --ink:#111827; --muted:#6b7280; --line:#e5e7eb;
-    --green:#0f766e; --green2:#0f766e; --brass:#0f766e; --chip:#f3f4f6;
+    --paper:#ffffff; --card:#ffffff; --ink:#111827; --muted:#52525b; --line:#111827;
+    --green:#0f766e; --green2:#0f766e; --brass:#0f766e; --chip:#f8fafc;
     --ok:#059669; --neg:#d97706; --hold:#6b7280; --done:#9ca3af;
-    --shadow:0 1px 2px rgba(15,23,42,.04), 0 6px 18px -14px rgba(15,23,42,.12);
+    --shadow:0 2px 0 rgba(17,24,39,.07);
   }
   @media (prefers-color-scheme: dark){
     :root{
@@ -38,7 +38,7 @@
   /* ── 간판 헤더 ── */
   .top{
     background:var(--card); color:var(--ink); padding:15px 16px 14px;
-    display:flex; align-items:center; gap:11px; border-bottom:1px solid var(--line);
+    display:flex; align-items:center; gap:11px; border-bottom:1.5px solid var(--line);
   }
   .top svg{flex:0 0 auto; color:var(--green2)}
   .brand{display:flex; flex-direction:column; min-width:0; flex:1}
@@ -53,8 +53,8 @@
   /* ── 탭 ── */
   .tabs{
     position:sticky; top:0; z-index:20; display:flex; gap:0;
-    background:rgba(255,255,255,.94); backdrop-filter:blur(10px);
-    border-bottom:1px solid var(--line);
+    background:rgba(255,255,255,.96); backdrop-filter:blur(10px);
+    border-bottom:1.5px solid var(--line);
   }
   @media (prefers-color-scheme: dark){
     .tabs{background:rgba(17,24,39,.94)}
@@ -115,7 +115,7 @@
   /* ── 매물 표찰 ── */
   .grid{display:grid; grid-template-columns:minmax(0,1fr); gap:10px}
   .slip{
-    display:flex; background:var(--card); border:1px solid var(--line); border-radius:14px;
+    display:flex; background:var(--card); border:1.25px solid var(--line); border-radius:12px;
     overflow:hidden; box-shadow:var(--shadow); min-width:0;
   }
   .spine{flex:0 0 4px; background:var(--hold)}
