@@ -930,8 +930,10 @@ def _build_share_pdf(title, items, created_at=""):
     teal = colors.HexColor("#0f766e")
     tint = colors.HexColor("#f8fafc")
 
-    st_brand = ParagraphStyle("brand", fontName=font, fontSize=9, textColor=teal, leading=12)
-    st_title = ParagraphStyle("title", fontName=font, fontSize=16, textColor=ink, leading=21, spaceAfter=2)
+    st_shop = ParagraphStyle("shop", fontName=font, fontSize=13.5, textColor=teal, leading=17, spaceAfter=1)
+    st_brand = ParagraphStyle("brand", fontName=font, fontSize=9, textColor=muted, leading=12)
+    st_contact = ParagraphStyle("contact", fontName=font, fontSize=9.5, textColor=ink, leading=13.5)
+    st_title = ParagraphStyle("title", fontName=font, fontSize=16, textColor=ink, leading=21, spaceAfter=2, spaceBefore=8)
     st_sub = ParagraphStyle("sub", fontName=font, fontSize=9.5, textColor=muted, leading=13, spaceAfter=10)
     st_it_title = ParagraphStyle("it_title", fontName=font, fontSize=11.5, textColor=ink, leading=16)
     st_it_tag = ParagraphStyle("it_tag", fontName=font, fontSize=9, textColor=teal, leading=13, alignment=2)
@@ -942,12 +944,35 @@ def _build_share_pdf(title, items, created_at=""):
     st_foot = ParagraphStyle("foot", fontName=font, fontSize=8.5, textColor=muted, leading=12, alignment=1, spaceBefore=8)
 
     story = [
+        Paragraph("상업용 전문 · 리더스부동산 행정사", st_shop),
         Paragraph("리더스공인중개사사무소 · 송파구 상가·사무실·건물", st_brand),
+        Spacer(1, 3 * mm),
+    ]
+
+    # 연락처 · 바로 연결 (PDF 뷰어에서 누르면 전화)
+    w = A4[0] - 30 * mm
+    contact_tbl = Table(
+        [[Paragraph(
+            "<link href='tel:01089131255' color='#0f766e'><b>☎ 우리부동산 바로 연결 · 010-8913-1255</b></link>"
+            "<font color='#9ca3af'>&#160;&#160;|&#160;&#160;</font>"
+            "<font color='#4b5563'>사무실 </font>"
+            "<link href='tel:024237797' color='#0f766e'><b>02-423-7797</b></link>",
+            st_contact)]],
+        colWidths=[w],
+    )
+    contact_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), tint),
+        ("BOX", (0, 0), (-1, -1), 0.9, teal),
+        ("LEFTPADDING", (0, 0), (-1, -1), 9),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    story.append(contact_tbl)
+    story += [
         Paragraph(html_escape(title or f"추천 매물 {len(items)}건"), st_title),
         Paragraph(html_escape(f"총 {len(items)}건" + (f" · {created_at}" if created_at else "")), st_sub),
     ]
-
-    w = A4[0] - 30 * mm
     for idx, it in enumerate(items, 1):
         name = html_escape(str(it.get("name") or it.get("addr") or "추천 매물"))
         tag = html_escape(" · ".join(x for x in [it.get("type"), it.get("trade")] if x))
@@ -959,9 +984,9 @@ def _build_share_pdf(title, items, created_at=""):
         py = it.get("pyeong")
         ae = it.get("area_excl")
         if py:
-            specs.append(f"전용 {float(py):.1f}평 ({float(py) * 3.305785:.1f}㎡)")
+            specs.append(f"전용 {float(py):.1f}평 ({float(py) * 3.305785:.1f}m²)")
         elif ae:
-            specs.append(f"전용 {float(ae) / 3.305785:.1f}평 ({float(ae):.1f}㎡)")
+            specs.append(f"전용 {float(ae) / 3.305785:.1f}평 ({float(ae):.1f}m²)")
         if it.get("floor"):
             specs.append(f"층 {it['floor']}")
         if it.get("key_money"):
@@ -1006,7 +1031,11 @@ def _build_share_pdf(title, items, created_at=""):
         story.append(tbl)
         story.append(Spacer(1, 5 * mm))
 
-    story.append(Paragraph("리더스공인중개사사무소 · 문의 시 매물 번호를 말씀해 주세요", st_foot))
+    story.append(Paragraph(
+        "리더스공인중개사사무소 · 문의 시 매물 번호를 말씀해 주세요<br/>"
+        "<link href='tel:01089131255' color='#0f766e'>휴대폰 010-8913-1255</link>"
+        " · <link href='tel:024237797' color='#0f766e'>사무실 02-423-7797</link>",
+        st_foot))
     doc.build(story)
     return buf.getvalue()
 
