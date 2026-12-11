@@ -944,7 +944,7 @@ def _build_share_pdf(title, items, created_at=""):
     st_foot = ParagraphStyle("foot", fontName=font, fontSize=8.5, textColor=muted, leading=12, alignment=1, spaceBefore=8)
 
     story = [
-        Paragraph("상업용 전문 · 리더스부동산 행정사", st_shop),
+        Paragraph("리더스 부동산 행정사", st_shop),
         Paragraph("리더스공인중개사사무소 · 송파구 상가·사무실·건물", st_brand),
         Spacer(1, 3 * mm),
     ]
