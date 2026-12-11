@@ -14,6 +14,7 @@
 import json
 import os
 import re
+import secrets
 import sqlite3
 import threading
 import time
@@ -349,6 +350,11 @@ SCHEMA_SQLITE = [
         synced_at TEXT NOT NULL)""",
     """CREATE UNIQUE INDEX IF NOT EXISTS ux_comp ON competitors(snap_date, article_no)""",
     """CREATE INDEX IF NOT EXISTS idx_comp_date ON competitors(snap_date)""",
+    """CREATE TABLE IF NOT EXISTS shares (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL DEFAULT '',
+        payload TEXT NOT NULL,
+        created_at TEXT NOT NULL)""",
 ]
 
 SCHEMA_PG = [
@@ -392,6 +398,11 @@ SCHEMA_PG = [
         synced_at TEXT NOT NULL)""",
     """CREATE UNIQUE INDEX IF NOT EXISTS ux_comp ON competitors(snap_date, article_no)""",
     """CREATE INDEX IF NOT EXISTS idx_comp_date ON competitors(snap_date)""",
+    """CREATE TABLE IF NOT EXISTS shares (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL DEFAULT '',
+        payload TEXT NOT NULL,
+        created_at TEXT NOT NULL)""",
 ]
 
 _schema_ready = {"done": False}
@@ -655,6 +666,72 @@ def healthz():
         return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"), seed=_seed_status)
     except Exception as e:
         return jsonify(ok=False, error=str(e)), 500
+
+
+# ---------------------------------------------------------------- 손님 전용 공유
+
+
+@app.post("/api/shares")
+def create_share():
+    init_db()
+    d = request.get_json(silent=True) or {}
+    raw_items = d.get("items")
+    if not isinstance(raw_items, list) or not raw_items:
+        return jsonify(ok=False, error="공유할 매물을 1건 이상 선택해 주세요."), 400
+    if len(raw_items) > 50:
+        return jsonify(ok=False, error="한 번에 50건까지 공유할 수 있습니다."), 400
+    items = []
+    for it in raw_items:
+        if not isinstance(it, dict):
+            continue
+        lat = as_float(it.get("lat"))
+        lng = as_float(it.get("lng"))
+        items.append({
+            "name": clean(it.get("name"), 80),
+            "addr": clean(it.get("addr"), 160),
+            "dong": clean(it.get("dong"), 20),
+            "type": clean(it.get("type"), 20),
+            "trade": clean(it.get("trade"), 10),
+            "price": clean(it.get("price"), 40),
+            "pyeong": as_float(it.get("pyeong")),
+            "area_excl": as_float(it.get("area_excl")),
+            "floor": clean(it.get("floor"), 20),
+            "memo": clean(it.get("memo"), 400),
+            "lat": lat if lat else None,
+            "lng": lng if lng else None,
+        })
+    if not items:
+        return jsonify(ok=False, error="유효한 매물이 없습니다."), 400
+    title = clean(d.get("title"), 80) or f"추천 매물 {len(items)}건"
+    sid = secrets.token_urlsafe(6).replace("-", "a").replace("_", "b")
+    now = now_iso()
+    x(
+        "INSERT INTO shares(id, title, payload, created_at) VALUES(?,?,?,?)",
+        (sid, title, json.dumps(items, ensure_ascii=False), now),
+    )
+    base = request.host_url.rstrip("/")
+    return jsonify(ok=True, id=sid, url=f"{base}/s/{sid}", count=len(items))
+
+
+@app.get("/s/<sid>")
+def view_share(sid):
+    init_db()
+    sid = clean(sid, 32)
+    rows = q("SELECT id, title, payload, created_at FROM shares WHERE id=?", (sid,))
+    if not rows:
+        return render_template("share.html", not_found=True, title="리더스 홈", items=[], created_at=""), 404
+    r = rows[0]
+    try:
+        items = json.loads(r["payload"])
+    except Exception:
+        items = []
+    return render_template(
+        "share.html",
+        not_found=False,
+        title=r["title"] or f"추천 매물 {len(items)}건",
+        items=items,
+        created_at=(r["created_at"] or "")[:10],
+    )
 
 
 # ---------------------------------------------------------------- 화면
