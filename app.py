@@ -739,6 +739,7 @@ def healthz():
         q("SELECT 1 AS ok")
         cols = listing_columns()
         return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"), seed=_seed_status,
+                       commit=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],
                        columns={"ok": set(LISTING_NEW_COLS) <= cols,
                                 "missing": [c for c in LISTING_NEW_COLS if c not in cols]})
     except Exception as e:
