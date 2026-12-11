@@ -436,19 +436,20 @@ def seed_if_empty():
     path = os.path.join(APP_DIR, "seed_data.json")
     if not os.path.exists(path):
         return
-    already = q("SELECT v FROM settings WHERE k=?", ("seeded_v1",))
+    already = q("SELECT v FROM settings WHERE k=?", ("seeded_v2",))
     if already:
         return
-    # 여러 워커가 동시에 떠도 한 번만 넣도록 settings 행을 먼저 '차지'한다.
     try:
-        claimed = x(
-            "INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO NOTHING",
-            ("seeded_v1", now_iso()),
-        )
+        lc = q("SELECT COUNT(*) AS n FROM listings")[0]["n"]
+        cc = q("SELECT COUNT(*) AS n FROM competitors")[0]["n"]
+        if lc > 0 or cc > 0:
+            x(
+                "INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO NOTHING",
+                ("seeded_v2", now_iso()),
+            )
+            return
     except Exception:
-        return
-    if claimed != 1:
-        return
+        pass
     try:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -458,6 +459,12 @@ def seed_if_empty():
     now = now_iso()
     try:
         with tx():
+            claimed = x(
+                "INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO NOTHING",
+                ("seeded_v2", now),
+            )
+            if claimed != 1:
+                return
             for l in data.get("listings") or []:
                 if not isinstance(l, dict):
                     continue
