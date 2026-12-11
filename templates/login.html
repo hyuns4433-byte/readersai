@@ -11,13 +11,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap" rel="stylesheet">
 <style>
   :root{
-    --paper:#f6f1e6; --card:#fffdf7; --ink:#1b2622; --muted:#6d776f; --line:#e3dbc9;
-    --green:#123f34; --green2:#1a5a4a; --brass:#b3872c;
-    --shadow:0 1px 0 rgba(27,38,34,.05), 0 18px 40px -28px rgba(27,38,34,.7);
+    --paper:#ffffff; --card:#ffffff; --ink:#111827; --muted:#6b7280; --line:#e5e7eb;
+    --green:#0f766e; --green2:#0f766e; --brass:#0f766e; --chip:#f3f4f6;
+    --shadow:0 1px 2px rgba(15,23,42,.04), 0 18px 40px -24px rgba(15,23,42,.18);
   }
   @media (prefers-color-scheme: dark){
-    :root{ --paper:#111614; --card:#1a201d; --ink:#ece7db; --muted:#9aa39c; --line:#2a322c;
-           --green:#0b2c24; --green2:#154738; --brass:#d3a94f; }
+    :root{ --paper:#0b0f14; --card:#111827; --ink:#f3f4f6; --muted:#9ca3af; --line:#1f2937;
+           --green:#14b8a6; --green2:#0d9488; --brass:#14b8a6; --chip:#1f2937; }
   }
   *{box-sizing:border-box}
   html,body{margin:0; min-height:100%}
@@ -29,25 +29,25 @@
   }
   .box{width:100%; max-width:390px}
   .sign{
-    background:var(--green); color:#f6efdd; border-bottom:3px solid var(--brass);
-    border-radius:14px 14px 0 0; padding:18px 20px 16px; display:flex; gap:11px; align-items:center;
+    background:var(--card); color:var(--ink); border:1px solid var(--line); border-bottom:1px solid var(--line);
+    border-radius:16px 16px 0 0; padding:18px 20px 16px; display:flex; gap:11px; align-items:center;
   }
-  .sign svg{opacity:.9; flex:0 0 auto}
-  .sign b{font-family:"Do Hyeon",Pretendard,sans-serif; font-weight:400; font-size:21px; letter-spacing:.5px; display:block; line-height:1.2}
-  .sign span{font-size:10.5px; letter-spacing:2.4px; color:#cdbf9c}
+  .sign svg{color:var(--green2); flex:0 0 auto}
+  .sign b{font-family:Pretendard,-apple-system,sans-serif; font-weight:800; font-size:20px; letter-spacing:-.3px; display:block; line-height:1.2}
+  .sign span{font-size:10.5px; letter-spacing:1.8px; color:var(--muted); font-weight:600}
   form, .panel{
     background:var(--card); border:1px solid var(--line); border-top:0;
-    border-radius:0 0 14px 14px; padding:20px; box-shadow:var(--shadow);
+    border-radius:0 0 16px 16px; padding:20px; box-shadow:var(--shadow);
   }
-  .role{display:inline-block; font-size:11px; font-weight:700; letter-spacing:.6px; color:var(--brass);
-        border:1px solid var(--brass); border-radius:999px; padding:2px 9px; margin-bottom:12px}
+  .role{display:inline-block; font-size:11px; font-weight:700; letter-spacing:.4px; color:var(--green2);
+        border:1px solid rgba(15,118,110,.3); background:rgba(15,118,110,.06); border-radius:999px; padding:3px 10px; margin-bottom:12px}
   label{display:block; font-size:12.5px; font-weight:700; color:var(--muted); margin:0 0 6px}
   input{
     width:100%; font-family:inherit; font-size:16px; letter-spacing:.08em; color:var(--ink);
-    background:var(--paper); border:1px solid var(--line); border-radius:10px;
+    background:var(--chip); border:1px solid var(--line); border-radius:10px;
     padding:12px 14px; text-align:center;
   }
-  input:focus{outline:2px solid var(--brass); outline-offset:1px}
+  input:focus{outline:2px solid rgba(15,118,110,.25); border-color:var(--green2); background:var(--card)}
   button{
     margin-top:14px; width:100%; border:0; border-radius:10px; padding:13px;
     background:var(--green2); color:#fff; font-family:inherit; font-size:15px; font-weight:700; cursor:pointer;
