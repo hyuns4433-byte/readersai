@@ -253,9 +253,11 @@ def x(sql, params=(), many=None):
             try:
                 if many is None:
                     cur.execute(_ph(sql), params)
+                    n = cur.rowcount
                 else:
-                    cur.executemany(_ph(sql), many)
-                n = cur.rowcount
+                    from psycopg2.extras import execute_batch
+                    execute_batch(cur, _ph(sql), many, page_size=200)
+                    n = len(many)
                 if not _in_tx():
                     c.commit()
             except Exception:
@@ -431,39 +433,43 @@ def current_datakey():
 # ---------------------------------------------------------------- 초기 자료
 
 
+_seed_status = {"state": "pending", "error": ""}
+
+
 def seed_if_empty():
     """처음 한 번만 seed_data.json(내 매물 21 + 12/11 경쟁 357)을 넣는다."""
     path = os.path.join(APP_DIR, "seed_data.json")
     if not os.path.exists(path):
-        return
-    already = q("SELECT v FROM settings WHERE k=?", ("seeded_v2",))
-    if already:
+        _seed_status["state"] = "no_seed_file"
         return
     try:
         lc = q("SELECT COUNT(*) AS n FROM listings")[0]["n"]
         cc = q("SELECT COUNT(*) AS n FROM competitors")[0]["n"]
         if lc > 0 or cc > 0:
-            x(
-                "INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO NOTHING",
-                ("seeded_v2", now_iso()),
-            )
+            _seed_status["state"] = f"has_data:{lc}/{cc}"
             return
-    except Exception:
-        pass
+    except Exception as e:
+        _seed_status["error"] = f"count:{e}"
     try:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
-    except Exception:
+    except Exception as e:
+        _seed_status["state"] = "read_err"
+        _seed_status["error"] = str(e)
         return
 
     now = now_iso()
     try:
         with tx():
-            claimed = x(
-                "INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO NOTHING",
-                ("seeded_v2", now),
+            # 여러 워커가 동시에 떠도 충돌하지 않게 settings에 잠금용 행을 기록한다.
+            x(
+                "INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                ("seeded_v3", now),
             )
-            if claimed != 1:
+            lc2 = q("SELECT COUNT(*) AS n FROM listings")[0]["n"]
+            cc2 = q("SELECT COUNT(*) AS n FROM competitors")[0]["n"]
+            if lc2 > 0 or cc2 > 0:
+                _seed_status["state"] = f"has_data_tx:{lc2}/{cc2}"
                 return
             for l in data.get("listings") or []:
                 if not isinstance(l, dict):
@@ -494,7 +500,10 @@ def seed_if_empty():
             items = comp.get("items") or []
             if day and items:
                 _save_competitors(day, items, mode="append")
+        _seed_status["state"] = "seeded_ok"
     except Exception as e:  # 초기 자료가 깨져도 서비스는 뜨게 둔다
+        _seed_status["state"] = "seed_err"
+        _seed_status["error"] = str(e)
         app.logger.warning("seed 실패: %s", e)
 
 
@@ -643,7 +652,7 @@ def logout():
 def healthz():
     try:
         q("SELECT 1 AS ok")
-        return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"))
+        return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"), seed=_seed_status)
     except Exception as e:
         return jsonify(ok=False, error=str(e)), 500
 
@@ -1492,7 +1501,7 @@ def _save_competitors(day, items, mode="replace"):
         if recs:
             x(COMP_INSERT, many=recs)
         # 30일 롤링 보관: 기준일 포함 최근 30일만 남기고 31일차 이전 데이터 자동 삭제
-        cutoff = (datetime.date.fromisoformat(day) - datetime.timedelta(days=29)).isoformat()
+        cutoff = (datetime.strptime(day, "%Y-%m-%d").date() - timedelta(days=29)).isoformat()
         x("DELETE FROM competitors WHERE snap_date < ?", (cutoff,))
     total = q("SELECT COUNT(*) AS n FROM competitors WHERE snap_date=?", (day,))[0]["n"]
     return len(recs), total
