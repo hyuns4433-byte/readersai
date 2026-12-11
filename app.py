@@ -744,8 +744,14 @@ def healthz():
     try:
         q("SELECT 1 AS ok")
         cols = listing_columns()
+        try:
+            import openpyxl  # noqa: F401 — 엑셀 저장이 실제로 동작할 수 있는지
+            excel_ok = True
+        except Exception:
+            excel_ok = False
         return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"), seed=_seed_status,
                        commit=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],
+                       excel=excel_ok,
                        columns={"ok": set(LISTING_NEW_COLS) <= cols,
                                 "missing": [c for c in LISTING_NEW_COLS if c not in cols]})
     except Exception as e:
