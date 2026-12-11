@@ -1456,7 +1456,7 @@ def comp_payload(day="", limit=2500, offset=0):
                     by_realtor=[], by_dong={}, by_type={}, by_trade={}, synced_at="")
     if not day or day == "all":
         latest_day = dates[0]["date"]
-        cutoff = (datetime.date.fromisoformat(latest_day) - datetime.timedelta(days=29)).isoformat()
+        cutoff = (datetime.strptime(latest_day, "%Y-%m-%d").date() - timedelta(days=29)).isoformat()
         where = "WHERE snap_date >= ?"
         params = (cutoff,)
         day_out = "all"
@@ -1489,9 +1489,8 @@ def comp_payload(day="", limit=2500, offset=0):
     by_trade = {r["trade"]: r["n"] for r in q(
         f"SELECT trade, COUNT(*) AS n FROM competitors {where} GROUP BY trade", params)}
     last = q(f"SELECT MAX(synced_at) AS s FROM competitors {where}", params)
-    all_total = sum(d["total"] for d in dates if d["date"] >= (
-        datetime.date.fromisoformat(dates[0]["date"]) - datetime.timedelta(days=29)
-    ).isoformat())
+    cutoff_all = (datetime.strptime(dates[0]["date"], "%Y-%m-%d").date() - timedelta(days=29)).isoformat()
+    all_total = sum(d["total"] for d in dates if d["date"] >= cutoff_all)
     dates_out = [{"date": "all", "total": all_total}] + dates
     return dict(
         ok=True, date=day_out, dates=dates_out, total=total, cols=COMP_COLS,
