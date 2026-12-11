@@ -43,7 +43,7 @@
         border:1px solid var(--brass); border-radius:999px; padding:2px 9px; margin-bottom:12px}
   label{display:block; font-size:12.5px; font-weight:700; color:var(--muted); margin:0 0 6px}
   input{
-    width:100%; font-family:inherit; font-size:17px; letter-spacing:.35em; color:var(--ink);
+    width:100%; font-family:inherit; font-size:16px; letter-spacing:.08em; color:var(--ink);
     background:var(--paper); border:1px solid var(--line); border-radius:10px;
     padding:12px 14px; text-align:center;
   }
@@ -80,8 +80,8 @@
       <span class="role">관리자 모드</span>
       {% if error %}<p class="msg">{{ error }}</p>{% endif %}
       <label for="pin">관리자 비밀번호</label>
-      <input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password"
-             placeholder="••••" autofocus required>
+      <input id="pin" name="pin" type="password" autocomplete="current-password"
+             placeholder="비밀번호 입력" autofocus required>
       <input type="hidden" name="next" value="{{ next }}">
       <button type="submit">로그인</button>
       <a class="btn" href="/">매물판 보기로 돌아가기</a>
