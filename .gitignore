@@ -1,0 +1,21 @@
+# 환경변수·비밀값
+.env
+.env.*
+!.env.example
+
+# 로컬 DB / 세션키
+*.db
+*.db-wal
+*.db-shm
+.secret_key
+
+# 파이썬
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# OS
+.DS_Store
+Thumbs.db

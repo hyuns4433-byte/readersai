@@ -1,0 +1,33 @@
+# Render Blueprint — 이 파일이 있는 저장소를 Render에 연결하면 서비스가 자동으로 만들어진다.
+# (Render 대시보드 → New + → Blueprint → 저장소 선택)
+services:
+  - type: web
+    name: leaders-web
+    runtime: python
+    plan: free
+    region: singapore          # 한국에서 가까운 리전(원하면 ohio/frankfurt 등으로 바꿔도 됨)
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 60 --access-logfile - --error-logfile -
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.5"
+      # 관리자 비밀번호(대표님·팀원용). 배포할 때 직접 입력한다(저장소에는 값이 남지 않음).
+      # 비워 두면 누구나 '조회만' 가능하고 등록·수정·삭제는 잠긴다.
+      - key: ADMIN_PIN
+        sync: false
+      # 세션 쿠키 서명키. Render가 자동으로 만들어 준다.
+      - key: SECRET_KEY
+        generateValue: true
+      # 공공데이터포털(data.go.kr) 인증키 — 선택. 화면의 '인증키 설정'으로도 넣을 수 있다.
+      - key: DATA_KEY
+        sync: false
+      # 카카오 주소검색 REST 키 — 선택. 없으면 OpenStreetMap으로 좌표를 찾는다.
+      - key: KAKAO_REST_KEY
+        sync: false
+      # Postgres 주소 — 선택이지만 강력 권장. 비워 두면 로컬 SQLite에 저장되어 재시작 때 초기화된다.
+      # 예: postgresql://user:pass@host:5432/dbname?sslmode=require
+      - key: DATABASE_URL
+        sync: false

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex,nofollow">
+<title>리더스 매물판 · 관리자 로그인</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f6f1e6; --card:#fffdf7; --ink:#1b2622; --muted:#6d776f; --line:#e3dbc9;
+    --green:#123f34; --green2:#1a5a4a; --brass:#b3872c;
+    --shadow:0 1px 0 rgba(27,38,34,.05), 0 18px 40px -28px rgba(27,38,34,.7);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --paper:#111614; --card:#1a201d; --ink:#ece7db; --muted:#9aa39c; --line:#2a322c;
+           --green:#0b2c24; --green2:#154738; --brass:#d3a94f; }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0; min-height:100%}
+  body{
+    background:var(--paper); color:var(--ink);
+    font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+    display:flex; align-items:center; justify-content:center;
+    padding:24px 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  .box{width:100%; max-width:390px}
+  .sign{
+    background:var(--green); color:#f6efdd; border-bottom:3px solid var(--brass);
+    border-radius:14px 14px 0 0; padding:18px 20px 16px; display:flex; gap:11px; align-items:center;
+  }
+  .sign svg{opacity:.9; flex:0 0 auto}
+  .sign b{font-family:"Do Hyeon",Pretendard,sans-serif; font-weight:400; font-size:21px; letter-spacing:.5px; display:block; line-height:1.2}
+  .sign span{font-size:10.5px; letter-spacing:2.4px; color:#cdbf9c}
+  form, .panel{
+    background:var(--card); border:1px solid var(--line); border-top:0;
+    border-radius:0 0 14px 14px; padding:20px; box-shadow:var(--shadow);
+  }
+  .role{display:inline-block; font-size:11px; font-weight:700; letter-spacing:.6px; color:var(--brass);
+        border:1px solid var(--brass); border-radius:999px; padding:2px 9px; margin-bottom:12px}
+  label{display:block; font-size:12.5px; font-weight:700; color:var(--muted); margin:0 0 6px}
+  input{
+    width:100%; font-family:inherit; font-size:17px; letter-spacing:.35em; color:var(--ink);
+    background:var(--paper); border:1px solid var(--line); border-radius:10px;
+    padding:12px 14px; text-align:center;
+  }
+  input:focus{outline:2px solid var(--brass); outline-offset:1px}
+  button{
+    margin-top:14px; width:100%; border:0; border-radius:10px; padding:13px;
+    background:var(--green2); color:#fff; font-family:inherit; font-size:15px; font-weight:700; cursor:pointer;
+  }
+  button:active{opacity:.88}
+  a.btn{
+    display:block; text-align:center; text-decoration:none; margin-top:10px; padding:12px;
+    border:1px solid var(--line); border-radius:10px; color:var(--ink); font-size:14px; font-weight:600;
+  }
+  .msg{margin:0 0 14px; font-size:13px; color:#a1241b; line-height:1.45}
+  .hint{margin:14px 0 0; font-size:12.2px; line-height:1.6; color:var(--muted)}
+  .hint code{background:var(--paper); border:1px solid var(--line); border-radius:5px; padding:1px 5px; font-size:11.5px}
+</style>
+</head>
+<body>
+  <div class="box">
+    <div class="sign">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.2v-6.2H9.2V21H4a1 1 0 0 1-1-1z"/>
+        <path d="M8.4 7.2h7.2"/>
+      </svg>
+      <div>
+        <b>리더스 매물판</b>
+        <span>SONGPA · LISTING &amp; LEDGER</span>
+      </div>
+    </div>
+
+    {% if admin_pin_set %}
+    <form method="post" action="/login" autocomplete="off">
+      <span class="role">관리자 모드</span>
+      {% if error %}<p class="msg">{{ error }}</p>{% endif %}
+      <label for="pin">관리자 비밀번호</label>
+      <input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password"
+             placeholder="••••" autofocus required>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit">로그인</button>
+      <a class="btn" href="/">매물판 보기로 돌아가기</a>
+      <p class="hint">로그인하면 매물 <b>등록·수정·삭제, 상태 변경, 인증키 설정</b>이 열립니다. 한 번 로그인하면 30일 동안 유지됩니다.</p>
+    </form>
+    {% else %}
+    <div class="panel">
+      <span class="role">관리자 모드 잠김</span>
+      <p class="msg">관리자 비밀번호(<b>ADMIN_PIN</b>)가 아직 설정되지 않았습니다.</p>
+      <p class="hint">
+        Render 대시보드 → 이 서비스 → <b>Environment</b> → <code>ADMIN_PIN</code> 에 원하는 비밀번호를 넣고 저장하면
+        관리자 로그인이 열립니다. 그전까지는 누구나 <b>조회만</b> 할 수 있습니다.
+      </p>
+      <a class="btn" href="/">매물판 보기로 돌아가기</a>
+    </div>
+    {% endif %}
+  </div>
+</body>
+</html>

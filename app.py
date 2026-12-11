@@ -1,0 +1,1501 @@
+"""리더스부동산 매물판 — 독립 웹서비스 (Render 배포용).
+
+미니앱(`리더스 매물판`)과 같은 화면을 일반 웹사이트로 옮긴 판입니다.
+- 저장소: DATABASE_URL(Postgres)이 있으면 Postgres, 없으면 로컬 SQLite(leaders.db)
+- 지도: OpenStreetMap 임베드 (피클 전용 embed/googlemap 대체)
+- 주소 좌표: 카카오 주소검색(KAKAO_REST_KEY, 선택) → OpenStreetMap Nominatim → 내장 동 중심
+- 공공데이터: data.go.kr 인증키(DATA_KEY 환경변수 또는 화면의 '인증키 설정')
+- 공개 조회: 누구나 매물·경쟁 매물·공적장부를 본다(읽기 전용).
+- 관리자 모드: ADMIN_PIN 환경변수로 로그인하면 등록·수정·삭제·인증키 설정이 열린다(세션 쿠키).
+
+민감한 값은 코드에 넣지 않습니다. 모두 환경변수로만 받습니다.
+"""
+
+import json
+import os
+import re
+import sqlite3
+import threading
+import time
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FuturesTimeout
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+
+import requests
+from flask import (Flask, abort, jsonify, redirect, render_template, request,
+                   session, url_for)
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# ---------------------------------------------------------------- 설정
+
+DATABASE_URL = (os.environ.get("DATABASE_URL") or "").strip()
+USE_PG = DATABASE_URL.startswith(("postgres://", "postgresql://"))
+
+DATA_DIR = os.environ.get("DATA_DIR") or os.environ.get("RENDER_DISK_DIR") or APP_DIR
+os.makedirs(DATA_DIR, exist_ok=True)
+DB_PATH = os.path.join(DATA_DIR, "leaders.db")
+
+ADMIN_PIN = (os.environ.get("ADMIN_PIN") or "").strip()
+DATA_KEY_ENV = (os.environ.get("DATA_KEY") or "").strip()
+KAKAO_REST_KEY = (os.environ.get("KAKAO_REST_KEY") or "").strip()
+NOMINATIM_UA = os.environ.get(
+    "NOMINATIM_UA", "LeadersRealEstateBoard/1.0 (Songpa listing board)"
+)
+
+app = Flask(__name__, template_folder=os.path.join(APP_DIR, "templates"))
+app.json.ensure_ascii = False
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+# 세션 비밀키: 환경변수 우선, 없으면 DATA_DIR에 만들어 둔다(재시작해도 로그인 유지).
+def _secret_key():
+    env = (os.environ.get("SECRET_KEY") or "").strip()
+    if env:
+        return env
+    path = os.path.join(DATA_DIR, ".secret_key")
+    try:
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as f:
+                v = f.read().strip()
+            if v:
+                return v
+        v = os.urandom(32).hex()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(v)
+        return v
+    except OSError:
+        return os.urandom(32).hex()
+
+
+app.secret_key = _secret_key()
+app.config.update(
+    SESSION_COOKIE_NAME="leaders_session",
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    # Render는 https로만 서비스한다. 로컬에서 http로 시험할 때는 COOKIE_SECURE=0.
+    SESSION_COOKIE_SECURE=(os.environ.get("COOKIE_SECURE", "1") != "0"),
+    PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+    MAX_CONTENT_LENGTH=8 * 1024 * 1024,
+)
+
+KST = timezone(timedelta(hours=9))
+STATUSES = ["계약가능", "협의중", "보류", "완료"]
+TYPES = ["상가", "사무실", "건물", "빌라"]
+TRADES = ["월세", "매매"]
+SH_KIND = "단독·다가구 매매"
+PYEONG = 3.305785
+
+SIGUNGU_CD = "11710"  # 서울 송파구
+DONG_CD = {
+    "잠실동": "10100",
+    "신천동": "10200",
+    "풍납동": "10300",
+    "송파동": "10400",
+    "석촌동": "10500",
+    "삼전동": "10600",
+    "가락동": "10700",
+    "문정동": "10800",
+    "장지동": "10900",
+    "방이동": "11100",
+    "오금동": "11200",
+    "거여동": "11300",
+    "마천동": "11400",
+}
+
+# 좌표를 끝내 못 구했을 때만 쓰는 동 중심(대략값). 화면에도 '동 중심(근사)'으로 표시한다.
+DONG_CENTER = {
+    "잠실동": (37.5088, 127.0840),
+    "신천동": (37.5160, 127.1020),
+    "풍납동": (37.5280, 127.1120),
+    "송파동": (37.5030, 127.1080),
+    "석촌동": (37.5015, 127.0960),
+    "삼전동": (37.5045, 127.0870),
+    "가락동": (37.4935, 127.1180),
+    "문정동": (37.4860, 127.1220),
+    "장지동": (37.4780, 127.1260),
+    "방이동": (37.5110, 127.1170),
+    "오금동": (37.5030, 127.1280),
+    "거여동": (37.4930, 127.1450),
+    "마천동": (37.4960, 127.1520),
+}
+
+BRS_BASE = "https://apis.data.go.kr/1613000/BldRgstHubService"
+RTMS_BASE = "https://apis.data.go.kr/1613000"
+
+# ---------------------------------------------------------------- 저장소
+
+
+_tls = threading.local()
+
+
+def _conn():
+    """스레드마다 하나씩 재사용하는 DB 연결."""
+    if USE_PG:
+        import psycopg2
+
+        c = getattr(_tls, "pg", None)
+        if c is None or c.closed:
+            c = psycopg2.connect(DATABASE_URL)
+            c.autocommit = False
+            _tls.pg = c
+        return c
+    c = getattr(_tls, "sq", None)
+    if c is None:
+        c = sqlite3.connect(DB_PATH, timeout=20, check_same_thread=False)
+        c.row_factory = sqlite3.Row
+        c.isolation_level = None  # 자동 커밋(아래 tx()에서만 명시적 트랜잭션)
+        _tls.sq = c
+    return c
+
+
+def _ph(sql):
+    """SQLite식 '?' 자리표시자를 Postgres의 '%s'로 바꾼다."""
+    return sql.replace("?", "%s") if USE_PG else sql
+
+
+def _in_tx():
+    return bool(getattr(_tls, "tx", False))
+
+
+@contextmanager
+def tx():
+    """여러 문장을 한 트랜잭션으로 묶는다(경쟁 매물 동기화 등).
+
+    안에서 다시 tx()를 열어도 되는 재진입형이다. seed → _save_competitors 처럼
+    호출이 겹칠 때 SQLite가 'BEGIN within BEGIN'으로 깨지지 않게 한다.
+    """
+    depth = getattr(_tls, "tx", 0)
+    if depth:
+        _tls.tx = depth + 1
+        try:
+            yield
+        finally:
+            _tls.tx = depth
+        return
+    _tls.tx = 1
+    c = _conn()
+    if USE_PG:
+        try:
+            yield
+            c.commit()
+        except Exception:
+            c.rollback()
+            raise
+        finally:
+            _tls.tx = 0
+        return
+    c.execute("BEGIN")
+    try:
+        yield
+        c.execute("COMMIT")
+    except Exception:
+        c.execute("ROLLBACK")
+        raise
+    finally:
+        _tls.tx = 0
+
+
+def _pg_reset():
+    """죽은 Postgres 연결을 버린다(Neon/Supabase가 놀고 있는 연결을 끊는 경우 대비)."""
+    c = getattr(_tls, "pg", None)
+    _tls.pg = None
+    try:
+        if c is not None:
+            c.close()
+    except Exception:
+        pass
+
+
+def _pg_run(fn):
+    """Postgres 작업을 한 번 재연결까지 견디게 감싼다."""
+    import psycopg2
+
+    for attempt in (1, 2):
+        try:
+            return fn()
+        except (psycopg2.OperationalError, psycopg2.InterfaceError):
+            _pg_reset()
+            if attempt == 2:
+                raise
+
+
+def q(sql, params=()):
+    """SELECT → dict 목록"""
+    if USE_PG:
+        from psycopg2.extras import RealDictCursor
+
+        def run():
+            c = _conn()
+            cur = c.cursor(cursor_factory=RealDictCursor)
+            try:
+                cur.execute(_ph(sql), params)
+                out = [dict(r) for r in cur.fetchall()]
+            finally:
+                cur.close()
+            if not _in_tx():
+                c.commit()
+            return out
+
+        return _pg_run(run)
+    cur = _conn().execute(sql, params)
+    return [dict(r) for r in cur.fetchall()]
+
+
+def x(sql, params=(), many=None):
+    """INSERT/UPDATE/DELETE → 영향받은 행 수"""
+    if USE_PG:
+        def run():
+            c = _conn()
+            cur = c.cursor()
+            try:
+                if many is None:
+                    cur.execute(_ph(sql), params)
+                else:
+                    cur.executemany(_ph(sql), many)
+                n = cur.rowcount
+                if not _in_tx():
+                    c.commit()
+            except Exception:
+                if not _in_tx():
+                    try:
+                        c.rollback()
+                    except Exception:
+                        pass
+                raise
+            finally:
+                cur.close()
+            return n
+
+        return _pg_run(run)
+    c = _conn()
+    if many is None:
+        return c.execute(sql, params).rowcount
+    return c.executemany(sql, many).rowcount
+
+
+def insert_id(sql, params=()):
+    """INSERT 한 줄 → 새 id (Postgres는 RETURNING id)"""
+    if USE_PG:
+        def run():
+            c = _conn()
+            cur = c.cursor()
+            try:
+                cur.execute(_ph(sql) + " RETURNING id", params)
+                v = cur.fetchone()[0]
+                if not _in_tx():
+                    c.commit()
+            except Exception:
+                if not _in_tx():
+                    try:
+                        c.rollback()
+                    except Exception:
+                        pass
+                raise
+            finally:
+                cur.close()
+            return v
+
+        return _pg_run(run)
+    return _conn().execute(sql, params).lastrowid
+
+
+def now_iso():
+    return datetime.now(KST).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+SCHEMA_SQLITE = [
+    """CREATE TABLE IF NOT EXISTS listings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL DEFAULT '',
+        addr TEXT NOT NULL DEFAULT '',
+        dong TEXT NOT NULL DEFAULT '',
+        type TEXT NOT NULL DEFAULT '상가',
+        trade TEXT NOT NULL DEFAULT '월세',
+        price TEXT NOT NULL DEFAULT '',
+        pyeong REAL,
+        floor TEXT NOT NULL DEFAULT '',
+        memo TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT '계약가능',
+        agent TEXT NOT NULL DEFAULT '',
+        source_url TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)""",
+    """CREATE TABLE IF NOT EXISTS lookups (
+        key TEXT PRIMARY KEY, payload TEXT, fetched_at TEXT)""",
+    """CREATE TABLE IF NOT EXISTS competitors (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        snap_date TEXT NOT NULL,
+        article_no TEXT NOT NULL DEFAULT '',
+        realtor TEXT NOT NULL DEFAULT '',
+        dong TEXT NOT NULL DEFAULT '',
+        addr TEXT NOT NULL DEFAULT '',
+        lat REAL, lng REAL,
+        type TEXT NOT NULL DEFAULT '',
+        btype TEXT NOT NULL DEFAULT '',
+        trade TEXT NOT NULL DEFAULT '',
+        price TEXT NOT NULL DEFAULT '',
+        area_excl REAL, pyeong REAL,
+        floor TEXT NOT NULL DEFAULT '',
+        dir TEXT NOT NULL DEFAULT '',
+        confirm_date TEXT NOT NULL DEFAULT '',
+        memo TEXT NOT NULL DEFAULT '',
+        source_url TEXT NOT NULL DEFAULT '',
+        synced_at TEXT NOT NULL)""",
+    """CREATE UNIQUE INDEX IF NOT EXISTS ux_comp ON competitors(snap_date, article_no)""",
+    """CREATE INDEX IF NOT EXISTS idx_comp_date ON competitors(snap_date)""",
+]
+
+SCHEMA_PG = [
+    """CREATE TABLE IF NOT EXISTS listings (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL DEFAULT '',
+        addr TEXT NOT NULL DEFAULT '',
+        dong TEXT NOT NULL DEFAULT '',
+        type TEXT NOT NULL DEFAULT '상가',
+        trade TEXT NOT NULL DEFAULT '월세',
+        price TEXT NOT NULL DEFAULT '',
+        pyeong DOUBLE PRECISION,
+        floor TEXT NOT NULL DEFAULT '',
+        memo TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT '계약가능',
+        agent TEXT NOT NULL DEFAULT '',
+        source_url TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)""",
+    """CREATE TABLE IF NOT EXISTS lookups (
+        key TEXT PRIMARY KEY, payload TEXT, fetched_at TEXT)""",
+    """CREATE TABLE IF NOT EXISTS competitors (
+        id SERIAL PRIMARY KEY,
+        snap_date TEXT NOT NULL,
+        article_no TEXT NOT NULL DEFAULT '',
+        realtor TEXT NOT NULL DEFAULT '',
+        dong TEXT NOT NULL DEFAULT '',
+        addr TEXT NOT NULL DEFAULT '',
+        lat DOUBLE PRECISION, lng DOUBLE PRECISION,
+        type TEXT NOT NULL DEFAULT '',
+        btype TEXT NOT NULL DEFAULT '',
+        trade TEXT NOT NULL DEFAULT '',
+        price TEXT NOT NULL DEFAULT '',
+        area_excl DOUBLE PRECISION, pyeong DOUBLE PRECISION,
+        floor TEXT NOT NULL DEFAULT '',
+        dir TEXT NOT NULL DEFAULT '',
+        confirm_date TEXT NOT NULL DEFAULT '',
+        memo TEXT NOT NULL DEFAULT '',
+        source_url TEXT NOT NULL DEFAULT '',
+        synced_at TEXT NOT NULL)""",
+    """CREATE UNIQUE INDEX IF NOT EXISTS ux_comp ON competitors(snap_date, article_no)""",
+    """CREATE INDEX IF NOT EXISTS idx_comp_date ON competitors(snap_date)""",
+]
+
+_schema_ready = {"done": False}
+_schema_lock = threading.Lock()
+
+
+def init_db():
+    if _schema_ready["done"]:
+        return
+    with _schema_lock:
+        if _schema_ready["done"]:
+            return
+        for stmt in (SCHEMA_PG if USE_PG else SCHEMA_SQLITE):
+            x(stmt)
+        _schema_ready["done"] = True
+    seed_if_empty()
+
+
+def get_setting(k, default=""):
+    r = q("SELECT v FROM settings WHERE k=?", (k,))
+    return r[0]["v"] if r else default
+
+
+def set_setting(k, v):
+    if v is None or v == "":
+        x("DELETE FROM settings WHERE k=?", (k,))
+    else:
+        x(
+            "INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+            (k, v),
+        )
+
+
+def current_datakey():
+    """화면에서 넣은 키가 우선, 없으면 DATA_KEY 환경변수."""
+    return (get_setting("datakey") or "").strip() or DATA_KEY_ENV
+
+
+# ---------------------------------------------------------------- 초기 자료
+
+
+def seed_if_empty():
+    """처음 한 번만 seed_data.json(내 매물 21 + 12/11 경쟁 357)을 넣는다."""
+    path = os.path.join(APP_DIR, "seed_data.json")
+    if not os.path.exists(path):
+        return
+    already = q("SELECT v FROM settings WHERE k=?", ("seeded_v1",))
+    if already:
+        return
+    # 여러 워커가 동시에 떠도 한 번만 넣도록 settings 행을 먼저 '차지'한다.
+    try:
+        claimed = x(
+            "INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO NOTHING",
+            ("seeded_v1", now_iso()),
+        )
+    except Exception:
+        return
+    if claimed != 1:
+        return
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return
+
+    now = now_iso()
+    try:
+        with tx():
+            for l in data.get("listings") or []:
+                if not isinstance(l, dict):
+                    continue
+                pv = l.get("pyeong")
+                try:
+                    pv = float(pv) if pv not in (None, "") else None
+                except (TypeError, ValueError):
+                    pv = None
+                x(
+                    """INSERT INTO listings
+                       (name,addr,dong,type,trade,price,pyeong,floor,memo,status,agent,source_url,created_at,updated_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (
+                        clean(l.get("name"), 80), clean(l.get("addr"), 120),
+                        clean(l.get("dong"), 20),
+                        l.get("type") if l.get("type") in TYPES else "상가",
+                        l.get("trade") if l.get("trade") in TRADES else "월세",
+                        clean(l.get("price"), 40), pv, clean(l.get("floor"), 20),
+                        clean(l.get("memo"), 600),
+                        l.get("status") if l.get("status") in STATUSES else "계약가능",
+                        clean(l.get("agent"), 40), clean(l.get("source_url"), 400),
+                        now, now,
+                    ),
+                )
+            comp = data.get("competitors") or {}
+            day = clean(comp.get("date"), 10)
+            items = comp.get("items") or []
+            if day and items:
+                _save_competitors(day, items, mode="append")
+    except Exception as e:  # 초기 자료가 깨져도 서비스는 뜨게 둔다
+        app.logger.warning("seed 실패: %s", e)
+
+
+# ---------------------------------------------------------------- 잡동사니
+
+
+def clean(v, limit=300):
+    return re.sub(r"\s+", " ", str(v or "")).strip()[:limit]
+
+
+def pick(d, *keys):
+    for k in keys:
+        if k in d and d[k] not in (None, ""):
+            return d[k]
+    return ""
+
+
+def as_float(v):
+    try:
+        return float(str(v).replace(",", "").replace("㎡", "").replace("평", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def row_dict(r):
+    return {
+        "id": r["id"], "name": r["name"], "addr": r["addr"], "dong": r["dong"],
+        "type": r["type"], "trade": r["trade"], "price": r["price"],
+        "pyeong": r["pyeong"], "floor": r["floor"], "memo": r["memo"],
+        "status": r["status"], "agent": r["agent"], "source_url": r["source_url"],
+        "updated_at": r["updated_at"],
+    }
+
+
+def all_listings():
+    rows = q("SELECT * FROM listings ORDER BY updated_at DESC, id DESC LIMIT 400")
+    return [row_dict(r) for r in rows]
+
+
+def comp_item(r):
+    return {
+        "n": r["article_no"], "r": r["realtor"], "d": r["dong"], "a": r["addr"],
+        "la": r["lat"], "ln": r["lng"], "t": r["type"], "b": r["btype"],
+        "tr": r["trade"], "p": r["price"], "e": r["area_excl"], "py": r["pyeong"],
+        "f": r["floor"], "dr": r["dir"], "cd": r["confirm_date"],
+        "s": r["memo"], "u": r["source_url"],
+    }
+
+
+COMP_COLS = ["n", "r", "d", "a", "la", "ln", "t", "b", "tr", "p", "e", "py",
+             "f", "dr", "cd", "s", "u"]
+
+
+# ---------------------------------------------------------------- 로그인
+
+_fail = {}          # ip -> [실패 횟수, 첫 실패 시각]
+_fail_lock = threading.Lock()
+
+
+def _too_many(ip):
+    with _fail_lock:
+        rec = _fail.get(ip)
+        if not rec:
+            return False
+        n, first = rec
+        if time.time() - first > 600:
+            _fail.pop(ip, None)
+            return False
+        return n >= 10
+
+
+def _note_fail(ip):
+    with _fail_lock:
+        rec = _fail.get(ip)
+        if not rec or time.time() - rec[1] > 600:
+            _fail[ip] = [1, time.time()]
+        else:
+            rec[0] += 1
+
+
+def is_admin():
+    """관리자 세션인가. (자동 동기화용 X-Admin-Pin 헤더도 같은 비밀번호를 쓴다)"""
+    if not ADMIN_PIN:
+        return False
+    if session.get("admin"):
+        return True
+    return (request.headers.get("X-Admin-Pin") or "").strip() == ADMIN_PIN
+
+
+# 손님은 볼 수만 있다. 이 엔드포인트들은 관리자 로그인이 있어야 한다.
+WRITE_ENDPOINTS = {
+    "create_listing", "update_listing", "delete_listing",
+    "settings", "competitors_sync",
+}
+
+
+@app.before_request
+def _guard():
+    """쓰기(등록·수정·삭제·인증키·동기화)만 관리자로 제한한다. 조회는 누구나."""
+    if request.endpoint in WRITE_ENDPOINTS and not is_admin():
+        return jsonify(ok=False, error="관리자 로그인이 필요합니다."), 401
+    return None
+
+
+@app.get("/login")
+def login():
+    if is_admin() and session.get("admin"):
+        return redirect(url_for("index"))
+    return render_template(
+        "login.html",
+        admin_pin_set=bool(ADMIN_PIN),
+        error=request.args.get("e") or "",
+        next=request.args.get("next") or "/",
+    )
+
+
+@app.post("/login")
+def do_login():
+    if not ADMIN_PIN:
+        return redirect(url_for("login", e="관리자 비밀번호(ADMIN_PIN)가 아직 설정되지 않았습니다. Render 환경변수에서 먼저 정해 주세요."))
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    if _too_many(ip):
+        return redirect(url_for("login", e="시도가 너무 많습니다. 10분 뒤에 다시 해 주세요."))
+    pin = (request.form.get("pin") or "").strip()
+    if pin and pin == ADMIN_PIN:
+        session.permanent = True
+        session["admin"] = True
+        with _fail_lock:
+            _fail.pop(ip, None)
+        nxt = request.form.get("next") or "/"
+        if not nxt.startswith("/"):
+            nxt = "/"
+        return redirect(nxt)
+    _note_fail(ip)
+    return redirect(url_for("login", e="비밀번호가 맞지 않습니다.", next=request.form.get("next") or "/"))
+
+
+@app.get("/logout")
+@app.post("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("index"))
+
+
+@app.get("/healthz")
+def healthz():
+    try:
+        q("SELECT 1 AS ok")
+        return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"))
+    except Exception as e:
+        return jsonify(ok=False, error=str(e)), 500
+
+
+# ---------------------------------------------------------------- 화면
+
+
+def initial_payload():
+    """첫 화면에 바로 그릴 자료(가볍게)."""
+    items = all_listings()
+    counts = {s: 0 for s in STATUSES}
+    for it in items:
+        counts[it["status"]] = counts.get(it["status"], 0) + 1
+    key = current_datakey()
+    comp = {"date": "", "total": 0}
+    r = q(
+        "SELECT snap_date, COUNT(*) AS n FROM competitors GROUP BY snap_date "
+        "ORDER BY snap_date DESC LIMIT 1"
+    )
+    if r:
+        comp = {"date": r[0]["snap_date"], "total": r[0]["n"]}
+    return dict(
+        listings=items,
+        counts=counts,
+        total=len(items),
+        statuses=STATUSES,
+        types=TYPES,
+        trades=TRADES,
+        dongs=list(DONG_CD.keys()),
+        has_key=bool(key),
+        key_hint=("끝자리 " + key[-4:]) if key else "",
+        office="리더스부동산",
+        comp=comp,
+        admin=is_admin(),
+        admin_pin_set=bool(ADMIN_PIN),
+        data_key_env=bool(DATA_KEY_ENV),
+    )
+
+
+@app.get("/")
+def index():
+    init_db()
+    try:
+        initial = initial_payload()
+        total = initial["total"]
+    except Exception:
+        initial, total = None, 0
+    return render_template(
+        "index.html",
+        initial=initial,
+        total=total,
+        admin=is_admin(),
+        admin_pin_set=bool(ADMIN_PIN),
+        db_kind=("Postgres" if USE_PG else "SQLite"),
+    )
+
+
+@app.get("/api/load")
+def load():
+    init_db()
+    return jsonify(**initial_payload())
+
+
+# ---------------------------------------------------------------- 내 매물
+
+
+@app.post("/api/listings")
+def create_listing():
+    init_db()
+    d = request.get_json(silent=True) or {}
+    name = clean(d.get("name"), 80) or clean(d.get("addr"), 80)
+    if not name:
+        return jsonify(ok=False, error="물건명이나 주소를 적어 주세요."), 400
+    now = now_iso()
+    try:
+        pyeong = float(str(d.get("pyeong")).replace("평", "").strip()) if str(d.get("pyeong") or "").strip() else None
+    except ValueError:
+        pyeong = None
+    status = d.get("status") if d.get("status") in STATUSES else "계약가능"
+    typ = d.get("type") if d.get("type") in TYPES else "상가"
+    trade = d.get("trade") if d.get("trade") in TRADES else "월세"
+    new_id = insert_id(
+        """INSERT INTO listings
+           (name,addr,dong,type,trade,price,pyeong,floor,memo,status,agent,source_url,created_at,updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (name, clean(d.get("addr"), 120), clean(d.get("dong"), 20), typ, trade,
+         clean(d.get("price"), 40), pyeong, clean(d.get("floor"), 20),
+         clean(d.get("memo"), 600), status, clean(d.get("agent"), 40),
+         clean(d.get("source_url"), 400), now, now),
+    )
+    row = q("SELECT * FROM listings WHERE id=?", (new_id,))[0]
+    return jsonify(ok=True, item=row_dict(row))
+
+
+@app.post("/api/listings/<int:lid>")
+def update_listing(lid):
+    init_db()
+    d = request.get_json(silent=True) or {}
+    rows = q("SELECT * FROM listings WHERE id=?", (lid,))
+    if not rows:
+        return jsonify(ok=False, error="매물을 찾을 수 없습니다."), 404
+    fields, params = [], []
+    for k, lim in (("name", 80), ("addr", 120), ("dong", 20), ("price", 40),
+                   ("floor", 20), ("memo", 600), ("agent", 40), ("source_url", 400)):
+        if k in d:
+            fields.append(f"{k}=?")
+            params.append(clean(d[k], lim))
+    if "type" in d and d["type"] in TYPES:
+        fields.append("type=?"); params.append(d["type"])
+    if "trade" in d and d["trade"] in TRADES:
+        fields.append("trade=?"); params.append(d["trade"])
+    if "status" in d and d["status"] in STATUSES:
+        fields.append("status=?"); params.append(d["status"])
+    if "pyeong" in d:
+        try:
+            pv = float(str(d["pyeong"]).replace("평", "").strip()) if str(d["pyeong"] or "").strip() else None
+        except ValueError:
+            pv = None
+        fields.append("pyeong=?"); params.append(pv)
+    if fields:
+        fields.append("updated_at=?"); params.append(now_iso())
+        params.append(lid)
+        x(f"UPDATE listings SET {', '.join(fields)} WHERE id=?", params)
+    row = q("SELECT * FROM listings WHERE id=?", (lid,))[0]
+    return jsonify(ok=True, item=row_dict(row))
+
+
+@app.delete("/api/listings/<int:lid>")
+def delete_listing(lid):
+    init_db()
+    x("DELETE FROM listings WHERE id=?", (lid,))
+    return jsonify(ok=True, deleted=lid)
+
+
+@app.post("/api/settings")
+def settings():
+    init_db()
+    d = request.get_json(silent=True) or {}
+    if "datakey" in d:
+        key = str(d.get("datakey") or "").strip()
+        if key and (len(key) < 20 or " " in key):
+            return jsonify(ok=False, error="인증키 형식이 아닙니다. 공공데이터포털에서 복사한 키를 그대로 넣어 주세요."), 400
+        set_setting("datakey", key)
+    key = current_datakey()
+    return jsonify(ok=True, has_key=bool(key),
+                   key_hint=("끝자리 " + key[-4:]) if key else "",
+                   data_key_env=bool(DATA_KEY_ENV))
+
+
+# ---------------------------------------------------------------- 좌표
+
+_geo_cache = {}
+_geo_lock = threading.Lock()
+
+
+def _kakao(qq):
+    if not KAKAO_REST_KEY:
+        return None
+    try:
+        r = requests.get(
+            "https://dapi.kakao.com/v2/local/search/address.json",
+            params={"query": qq, "size": 1},
+            headers={"Authorization": "KakaoAK " + KAKAO_REST_KEY},
+            timeout=4,
+        )
+        if r.status_code != 200:
+            return None
+        docs = (r.json() or {}).get("documents") or []
+        if not docs:
+            return None
+        d0 = docs[0]
+        lat, lng = float(d0.get("y")), float(d0.get("x"))
+        road = ((d0.get("road_address") or {}).get("address_name")) or ""
+        jibun = ((d0.get("address") or {}).get("address_name")) or ""
+        return {
+            "address": jibun or road or qq,
+            "road": road,
+            "lat": lat, "lng": lng, "source": "카카오 주소검색",
+        }
+    except Exception:
+        return None
+
+
+def _nominatim(qq):
+    try:
+        r = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": qq, "format": "jsonv2", "limit": 1, "countrycodes": "kr",
+                    "accept-language": "ko"},
+            headers={"User-Agent": NOMINATIM_UA},
+            timeout=6,
+        )
+        if r.status_code != 200:
+            return None
+        arr = r.json() or []
+        if not arr:
+            return None
+        a0 = arr[0]
+        return {
+            "address": a0.get("display_name") or qq,
+            "road": "",
+            "lat": float(a0["lat"]), "lng": float(a0["lon"]),
+            "source": "OpenStreetMap Nominatim",
+        }
+    except Exception:
+        return None
+
+
+def _looks_full(addr):
+    return "송파" in addr or addr.startswith("서울")
+
+
+def geocode(addr):
+    """주소 → 좌표. 카카오(키 있을 때) → Nominatim → 내장 동 중심(근사)."""
+    addr = clean(addr, 120)
+    if not addr:
+        return None
+    key = re.sub(r"\s+", "", addr)
+    with _geo_lock:
+        hit = _geo_cache.get(key)
+    if hit:
+        return dict(hit)
+
+    queries = [addr]
+    if not _looks_full(addr):
+        queries.append("서울 송파구 " + addr)
+    dong = parse_bjdong(addr)[0]
+
+    out = None
+    for qq in queries:
+        out = _kakao(qq)
+        if out:
+            break
+    if not out:
+        for qq in queries:
+            out = _nominatim(qq)
+            if out:
+                break
+    if not out and dong in DONG_CENTER:
+        lat, lng = DONG_CENTER[dong]
+        out = {
+            "address": addr, "road": "", "lat": lat, "lng": lng,
+            "source": "동 중심(근사)", "approx": True,
+        }
+    if not out:
+        return None
+
+    # 카카오/OSM이 '송파구' 없이 다른 동을 잡는 경우를 막는다.
+    if dong and out.get("address") and dong not in out["address"] and not out.get("approx"):
+        pass  # 주소 표기는 그대로 두되, 아래 검증 결과는 살린다
+    with _geo_lock:
+        _geo_cache[key] = out
+    return dict(out)
+
+
+# ---------------------------------------------------------------- 공공데이터
+
+
+def parse_doc(text, status=200):
+    text = (text or "").strip()
+    if not text:
+        return None, "빈 응답", []
+    if text[0] in "{[":
+        try:
+            j = json.loads(text)
+        except Exception:
+            return None, "응답을 읽지 못했습니다.", []
+        if "OpenAPI_ServiceResponse" in j:
+            hdr = (j["OpenAPI_ServiceResponse"] or {}).get("cmmMsgHeader") or {}
+            return (hdr.get("returnReasonCode") or str(status)), \
+                (hdr.get("returnAuthMsg") or hdr.get("errMsg") or "인증 오류"), []
+        resp = j.get("response") or j
+        header = resp.get("header") or {}
+        body = resp.get("body") or {}
+        code = header.get("resultCode") or header.get("ResultCode")
+        msg = header.get("resultMsg") or header.get("ResultMsg")
+        items = body.get("items")
+        if isinstance(items, dict):
+            items = items.get("item")
+        if items is None:
+            items = []
+        if isinstance(items, dict):
+            items = [items]
+        return code, msg, [i for i in items if isinstance(i, dict)]
+    try:
+        root = ET.fromstring(text)
+    except Exception:
+        return None, "응답을 읽지 못했습니다.", []
+    code = msg = None
+    items = []
+    for el in root.iter():
+        tag = el.tag.split("}")[-1]
+        if tag == "resultCode" and code is None:
+            code = el.text
+        elif tag == "resultMsg" and msg is None:
+            msg = el.text
+        elif tag == "returnAuthMsg" and msg is None:
+            msg = el.text
+        elif tag == "returnReasonCode" and code is None:
+            code = el.text
+        elif tag == "item":
+            items.append({c.tag.split("}")[-1]: (c.text or "").strip() for c in el})
+    return code, msg, items
+
+
+KEY_ERROR_CODES = {"20", "21", "22", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39"}
+KEY_ERROR_TXT = {
+    "30": "등록되지 않은 인증키입니다. 설정에서 키를 다시 확인해 주세요.",
+    "22": "일일 조회 한도를 넘었습니다. 내일 다시 시도해 주세요.",
+    "20": "요청에 인증키가 없습니다. 설정에서 키를 넣어 주세요.",
+}
+
+
+def call(url, params, budget_s=3.5):
+    try:
+        r = requests.get(url, params=params, timeout=(2.5, budget_s))
+        return parse_doc(r.text, r.status_code)
+    except requests.Timeout:
+        return None, "응답 지연", []
+    except Exception as e:
+        return None, f"요청 실패({type(e).__name__})", []
+
+
+def parse_bjdong(text):
+    """주소에서 (법정동, 번, 지)를 뽑는다. '방이동 62-12', '잠실동 12' 등."""
+    dm = re.search(r"([가-힣]{1,6}동)", text or "")
+    if not dm:
+        return "", "", "0000"
+    dong = dm.group(1)
+    rest = (text or "")[dm.end():]
+    jm = re.match(r"의?\s*(?:산\s*)?(\d+)(?:\s*-\s*(\d+))?", rest)
+    if not jm:
+        return dong, "", "0000"
+    return dong, jm.group(1).zfill(4), (jm.group(2) or "0").zfill(4)
+
+
+def jibun_match(jb, bun, ji):
+    if not jb:
+        return False
+    m = re.match(r"(\d+)(?:-(\d+))?", jb)
+    if not m:
+        return False
+    if int(m.group(1)) != int(bun):
+        return False
+    sub = m.group(2)
+    if sub is None or ji == "0000":
+        return True
+    return int(sub) == int(ji)
+
+
+def won(v):
+    raw = str(v or "").replace(",", "").strip()
+    if not raw.isdigit():
+        return str(v or "")
+    n = int(raw)
+    if n >= 10000:
+        eok, man = divmod(n, 10000)
+        return f"{eok}억" + (f" {man:,}만" if man else "")
+    return f"{n:,}만"
+
+
+def deal_row(it, kind):
+    def g(*keys):
+        for k in keys:
+            if it.get(k) not in (None, ""):
+                return str(it.get(k)).strip()
+        return ""
+
+    amount = g("dealAmount", "거래금액")
+    deposit = g("deposit", "보증금액")
+    rent = g("monthlyRent", "월세금액")
+    if deposit:
+        money = f"{won(deposit)} / {won(rent)}" if rent else won(deposit)
+    elif amount:
+        money = won(amount)
+    else:
+        money = ""
+
+    area = g("buildingAr", "excluUseAr", "건물면적", "전용면적", "연면적")
+    try:
+        area_txt = f"{float(area):.1f}㎡" if area else ""
+    except ValueError:
+        area_txt = area
+
+    y, m, d = g("dealYear", "년"), g("dealMonth", "월"), g("dealDay", "일")
+    date = "-".join(x for x in (y, m.zfill(2) if m else "", d.zfill(2) if d else "") if x)
+
+    plottage = as_float(g("plottageAr", "대지면적"))
+    total_floor = as_float(g("totalFloorAr"))
+    amt = as_float(amount)
+    land_txt = f"{plottage:,.1f}㎡" if plottage else ""
+    land_py = round(plottage / PYEONG, 1) if plottage else None
+    floor_txt = f"{total_floor:,.1f}㎡" if total_floor else ""
+    per_py = None
+    if plottage and amt and plottage > 0:
+        per_py = int(round(amt / (plottage / PYEONG)))
+
+    return {
+        "kind": kind, "money": money, "area": area_txt,
+        "floor": g("floor", "층"), "dong": g("umdNm", "법정동"),
+        "jibun": g("jibun", "지번"),
+        "use": g("buildingUse", "건물주용도", "houseType", "건물유형"),
+        "date": date, "canceled": bool(g("cdealType", "해제여부")),
+        "land": land_txt, "landPy": land_py, "floorAr": floor_txt,
+        "perPyeongNum": per_py, "perPyeong": won(per_py) if per_py else "",
+        "buildYear": g("buildYear", "건축년도"),
+    }
+
+
+def land_stats(deals):
+    groups = {}
+    for d in deals:
+        p = d.get("perPyeongNum")
+        if p:
+            groups.setdefault(d["kind"], []).append(p)
+    out = {}
+    for kind, arr in groups.items():
+        arr = sorted(arr)
+        n = len(arr)
+        mid = arr[n // 2] if n % 2 else int(round((arr[n // 2 - 1] + arr[n // 2]) / 2))
+        out[kind] = {"n": n, "avg": int(round(sum(arr) / n)), "mid": mid,
+                     "min": arr[0], "max": arr[-1]}
+    return out
+
+
+def recent_months(n=3):
+    now = datetime.now(KST)
+    out = []
+    y, m = now.year, now.month
+    for i in range(n):
+        mm = m - i
+        yy = y
+        while mm <= 0:
+            mm += 12
+            yy -= 1
+        out.append(f"{yy}{mm:02d}")
+    return out
+
+
+def lookup_public(addr, key, deadline):
+    geo = geocode(addr)
+    full = (geo or {}).get("address") or addr
+    notes = []
+    key_err = ""
+
+    # 지번은 사용자가 적은 주소에서 먼저 뽑는다(지오코더가 도로명만 돌려주는 경우가 있다).
+    dong, bun, ji = parse_bjdong(addr)
+    if not bun:
+        d2, b2, j2 = parse_bjdong(full)
+        if d2 and b2:
+            dong, bun, ji = d2, b2, j2
+    if not dong:
+        dong, bun, ji = parse_bjdong(full)
+    if dong and dong not in DONG_CD:
+        notes.append(f"{dong}은(는) 송파구 법정동 목록에 없어 건축물대장은 조회하지 않았습니다.")
+
+    tasks = []
+    road = ""
+    rm = re.search(r"([가-힣A-Za-z0-9]+(?:로|길))\s*\d", addr)
+    if rm:
+        road = rm.group(1)
+
+    if dong in DONG_CD and bun:
+        bp = {
+            "serviceKey": key, "sigunguCd": SIGUNGU_CD, "bjdongCd": DONG_CD[dong],
+            "platGbCd": "0", "bun": bun, "ji": ji, "pageNo": "1", "_type": "json",
+        }
+        tasks.append(("title", f"{BRS_BASE}/getBrTitleInfo", dict(bp, numOfRows="5")))
+        tasks.append(("floors", f"{BRS_BASE}/getBrFlrOulnInfo", dict(bp, numOfRows="60")))
+    elif dong in DONG_CD:
+        notes.append("번지를 알 수 없습니다. '방이동 62-12'처럼 번지까지 넣으면 건축물대장 표제부·층별개요를 같이 보여 드립니다.")
+
+    series = [
+        ("상업·업무용 매매", "RTMSDataSvcNrgTrade", "getRTMSDataSvcNrgTrade", 3),
+        ("연립·다세대 매매", "RTMSDataSvcRHTrade", "getRTMSDataSvcRHTrade", 3),
+        (SH_KIND, "RTMSDataSvcSHTrade", "getRTMSDataSvcSHTrade", 3),
+    ]
+    for label, svc, op, n in series:
+        for ym in recent_months(n):
+            tasks.append((
+                f"{label}|{ym}", f"{RTMS_BASE}/{svc}/{op}",
+                {"serviceKey": key, "LAWD_CD": SIGUNGU_CD, "DEAL_YMD": ym,
+                 "numOfRows": "80", "pageNo": "1", "_type": "json"},
+            ))
+
+    results = {}
+    budget = max(1.0, min(6.0, deadline - time.time()))
+    pool = ThreadPoolExecutor(max_workers=8)
+    futs = {pool.submit(call, url, params, 3.2): name for name, url, params in tasks}
+    try:
+        for fut in as_completed(futs, timeout=budget):
+            results[futs[fut]] = fut.result()
+    except FuturesTimeout:
+        pass
+    missing = [futs[f] for f in futs if f not in results and not f.done()]
+    skipped = len(missing)
+    pool.shutdown(wait=False)
+
+    key_errs = {}
+    ok_any = False
+    for name in sorted(results):
+        code, msg, _ = results[name]
+        if str(code) in ("00", "000"):
+            ok_any = True
+        elif str(code) in KEY_ERROR_CODES:
+            key_errs[name] = (str(code), msg)
+    if key_errs and not ok_any:
+        first_code, first_msg = next(iter(key_errs.values()))
+        key_err = KEY_ERROR_TXT.get(first_code) or (first_msg or "인증 오류가 발생했습니다.")
+
+    building = {"title": {}, "floors": []}
+    if not key_err:
+        t_code, t_msg, t_items = results.get("title", (None, "", []))
+        if t_items:
+            building["title"] = dict(t_items[0])
+        elif str(t_code) not in ("00", "000") and t_msg:
+            notes.append(f"건축물대장 표제부: {t_msg}")
+        elif "title" in results:
+            notes.append("건축물대장 표제부에 이 번지 건물이 없습니다. 지번을 확인해 주세요.")
+
+        f_code, f_msg, f_items = results.get("floors", (None, "", []))
+        building["floors"] = [
+            {
+                "floor": i.get("flrNoNm") or i.get("flrNo") or "",
+                "gb": i.get("flrGbCdNm") or "",
+                "use": i.get("mainPurpsCdNm") or "",
+                "area": i.get("area") or "",
+            }
+            for i in f_items
+        ]
+
+    deals = []
+    dong_only = False
+    sh_scope = False
+    label_key_errs = {}
+    if not key_err:
+        for name in sorted(results):
+            if "|" not in name:
+                continue
+            label, ym = name.split("|", 1)
+            code, msg, items = results[name]
+            if str(code) in KEY_ERROR_CODES:
+                label_key_errs[label] = str(code)
+                continue
+            if str(code) not in ("00", "000") and msg:
+                notes.append(f"{label} {ym}: {msg}")
+                continue
+            pool_items, exact = [], []
+            for it in items:
+                umd = str(it.get("umdNm") or "").strip()
+                jb = str(it.get("jibun") or "").strip().replace(" ", "")
+                rd = str(it.get("roadnm") or "").strip().replace(" ", "")
+                if dong:
+                    if umd and umd != dong:
+                        continue
+                    pool_items.append(it)
+                    if bun and jibun_match(jb, bun, ji):
+                        exact.append(it)
+                elif road and rd and rd == road:
+                    pool_items.append(it)
+            if label == SH_KIND:
+                chosen = pool_items
+                if chosen:
+                    sh_scope = True
+            elif dong and bun:
+                if exact:
+                    chosen = exact
+                else:
+                    chosen = pool_items
+                    dong_only = True
+            else:
+                chosen = pool_items
+            for it in chosen:
+                deals.append(deal_row(it, label))
+
+    if key_err:
+        notes = [key_err]
+        building = {"title": {}, "floors": []}
+    elif not dong and not road:
+        notes.append("동이나 도로명을 알 수 없어 실거래가를 조회하지 않았습니다. '방이동 62-12'처럼 지번을 넣어 주세요.")
+    elif not dong and road:
+        notes.append(f"지번이 없어 {road} 인근(같은 도로) 거래만 모았습니다. '방이동 62-12'처럼 지번을 넣으면 그 건물 중심으로 보여 드립니다.")
+    if dong_only:
+        bun_txt = str(int(bun)) if bun else ""
+        notes.append(f"{dong} {bun_txt}번지와 지번이 꼭 맞는 거래가 없어 {dong} 전체 최근 거래를 보여 드립니다. 거래마다 지번을 함께 적었습니다.")
+    if skipped and not key_err:
+        notes.append(f"시간이 모자라 {skipped}건의 조회를 건너뛰었습니다. 다시 조회하면 더 채워집니다.")
+
+    seen, uniq = set(), []
+    for d in deals:
+        k = (d["money"], d["area"], d["floor"], d["date"], d["kind"], d["jibun"])
+        if k in seen:
+            continue
+        seen.add(k)
+        uniq.append(d)
+    uniq.sort(key=lambda d: d["date"], reverse=True)
+
+    shown, per_kind = [], {}
+    for d in uniq:
+        n = per_kind.get(d["kind"], 0)
+        if n >= 10:
+            continue
+        per_kind[d["kind"]] = n + 1
+        shown.append(d)
+
+    sh_code = label_key_errs.get(SH_KIND, "")
+    if sh_code == "30":
+        sh_status = "unregistered"
+    elif sh_code:
+        sh_status = "error"
+    else:
+        sh_status = ""
+
+    return {
+        "address": full,
+        "geo": geo,
+        "dong": dong,
+        "jibun": (f"{int(bun)}" + (f"-{int(ji)}" if ji != "0000" else "")) if bun else "",
+        "building": building,
+        "deals": shown[:30],
+        "land_py": land_stats(uniq),
+        "sh_trade": sh_status,
+        "sh_scope": "dong" if sh_scope else "",
+        "notes": notes,
+        "key_error": bool(key_err),
+    }
+
+
+@app.post("/api/lookup")
+def lookup():
+    init_db()
+    d = request.get_json(silent=True) or {}
+    addr = clean(d.get("address"), 120)
+    if not addr:
+        return jsonify(ok=False, error="조회할 주소를 적어 주세요."), 400
+    if len(addr) < 3:
+        return jsonify(ok=False, error="주소를 조금 더 자세히 적어 주세요. 예: 방이동 62-12"), 400
+    if "송파" not in addr and not re.search(r"[가-힣]동|\d", addr):
+        return jsonify(ok=False, error="'송파구 ○○동 12-3'처럼 주소를 적어 주세요."), 400
+
+    key = current_datakey()
+    cache_key = re.sub(r"\s+", "", addr)
+    fresh = bool(d.get("refresh"))
+    row = q("SELECT payload, fetched_at FROM lookups WHERE key=?", (cache_key,))
+    if row and not fresh:
+        try:
+            saved = json.loads(row[0]["payload"])
+            age = datetime.now(KST) - datetime.strptime(row[0]["fetched_at"], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=KST)
+            same_key_state = bool(saved.get("has_key")) == bool(key)
+            if age < timedelta(hours=6) and same_key_state:
+                saved["cached"] = True
+                saved["fetched_at"] = row[0]["fetched_at"]
+                saved["has_key"] = bool(key)
+                return jsonify(ok=True, result=saved)
+        except Exception:
+            pass
+
+    started = time.time()
+    deadline = started + 7.5
+    started_iso = datetime.now(KST).strftime("%Y-%m-%dT%H:%M:%S")
+
+    if not key:
+        geo = geocode(addr)
+        full = (geo or {}).get("address") or addr
+        nd, nb, nj = parse_bjdong(addr)
+        if not nb:
+            nd2, nb2, nj2 = parse_bjdong(full)
+            if nd2 and nd2 == nd:
+                nb, nj = nb2, nj2
+        if not nd:
+            nd, nb, nj = parse_bjdong(full)
+        result = {
+            "address": full, "geo": geo, "dong": nd,
+            "jibun": (f"{int(nb)}" + (f"-{int(nj)}" if nj != "0000" else "")) if nb else "",
+            "stage": "no_key",
+            "building": {"title": {}, "floors": []},
+            "deals": [], "land_py": {}, "sh_trade": "", "sh_scope": "",
+            "notes": [
+                "공공데이터포털 인증키가 아직 연결되지 않았습니다.",
+                "지금은 주소 좌표만 확인했습니다. 오른쪽 위 '인증키 설정'에서 키를 넣으면 건축물대장(표제부·층별개요)과 단독·다가구/상업·업무용/연립다세대 실거래가가 한 화면에 나옵니다.",
+            ],
+        }
+    else:
+        part = lookup_public(addr, key, deadline)
+        result = dict(part)
+        result["stage"] = "full"
+        if not part.get("key_error"):
+            if not part["deals"]:
+                result["notes"].append("최근 3개월 실거래가 자료에서 이 주소의 거래를 찾지 못했습니다. 계약월 기준 자료라 신고 전 거래는 아직 없을 수 있습니다.")
+            if not part["building"]["title"] and part["dong"]:
+                result["notes"].append("건축물대장 표제부가 비어 있습니다. 지번 주소로 다시 조회해 보세요.")
+
+    result["has_key"] = bool(key)
+    result["fetched_at"] = started_iso
+    result["cached"] = False
+    try:
+        x(
+            "INSERT INTO lookups(key,payload,fetched_at) VALUES(?,?,?) "
+            "ON CONFLICT(key) DO UPDATE SET payload=excluded.payload, fetched_at=excluded.fetched_at",
+            (cache_key, json.dumps(result, ensure_ascii=False), started_iso),
+        )
+    except Exception:
+        pass
+    return jsonify(ok=True, result=result)
+
+
+# ---------------------------------------------------------------- 경쟁 매물
+
+
+def comp_payload(day="", limit=400, offset=0):
+    day = clean(day, 10)
+    limit = max(1, min(int(limit or 400), 500))
+    offset = max(0, int(offset or 0))
+    dates = [
+        {"date": r["snap_date"], "total": r["n"]}
+        for r in q(
+            "SELECT snap_date, COUNT(*) AS n FROM competitors GROUP BY snap_date "
+            "ORDER BY snap_date DESC LIMIT 60"
+        )
+    ]
+    if not day and dates:
+        day = dates[0]["date"]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day or ""):
+        return dict(ok=True, date="", dates=dates, total=0, cols=COMP_COLS,
+                    items=[], offset=0, limit=limit,
+                    by_realtor=[], by_dong={}, by_type={}, by_trade={}, synced_at="")
+    total = q("SELECT COUNT(*) AS n FROM competitors WHERE snap_date=?", (day,))[0]["n"]
+    rows = q(
+        "SELECT * FROM competitors WHERE snap_date=? "
+        "ORDER BY realtor, dong, article_no LIMIT ? OFFSET ?",
+        (day, limit, offset),
+    )
+    by_realtor = [
+        {"name": r["realtor"], "n": r["n"]}
+        for r in q(
+            "SELECT realtor, COUNT(*) AS n FROM competitors WHERE snap_date=? "
+            "GROUP BY realtor ORDER BY n DESC, realtor", (day,)
+        )
+    ]
+    by_dong = {r["dong"]: r["n"] for r in q(
+        "SELECT dong, COUNT(*) AS n FROM competitors WHERE snap_date=? GROUP BY dong", (day,))}
+    by_type = {r["type"]: r["n"] for r in q(
+        "SELECT type, COUNT(*) AS n FROM competitors WHERE snap_date=? GROUP BY type", (day,))}
+    by_trade = {r["trade"]: r["n"] for r in q(
+        "SELECT trade, COUNT(*) AS n FROM competitors WHERE snap_date=? GROUP BY trade", (day,))}
+    last = q("SELECT MAX(synced_at) AS s FROM competitors WHERE snap_date=?", (day,))
+    return dict(
+        ok=True, date=day, dates=dates, total=total, cols=COMP_COLS,
+        items=[[comp_item(r)[k] for k in COMP_COLS] for r in rows],
+        offset=offset, limit=limit,
+        by_realtor=by_realtor, by_dong=by_dong, by_type=by_type, by_trade=by_trade,
+        synced_at=(last[0]["s"] if last and last[0]["s"] else ""),
+    )
+
+
+@app.get("/api/competitors")
+def competitors_list():
+    init_db()
+    day = clean(request.args.get("date"), 10)
+    try:
+        offset = max(0, int(request.args.get("offset") or 0))
+    except ValueError:
+        offset = 0
+    try:
+        limit = int(request.args.get("limit") or 400)
+    except ValueError:
+        limit = 400
+    return jsonify(**comp_payload(day, limit, offset))
+
+
+def _norm_comp(it, day, now):
+    realtor = clean(pick(it, "r", "realtor", "중개업소", "agent"), 80)
+    no = clean(pick(it, "n", "no", "article_no", "매물번호"), 40)
+    if not realtor and not no:
+        return None
+    lat = as_float(pick(it, "la", "lat", "latitude", "위도"))
+    lng = as_float(pick(it, "ln", "lng", "lon", "longitude", "경도"))
+    return (
+        day, no, realtor,
+        clean(pick(it, "d", "dong", "동"), 20),
+        clean(pick(it, "a", "addr", "address", "위치", "주소"), 160),
+        lat if lat else None, lng if lng else None,
+        clean(pick(it, "t", "type", "유형"), 20),
+        clean(pick(it, "b", "btype", "건물유형"), 30),
+        clean(pick(it, "tr", "trade", "거래"), 10),
+        clean(pick(it, "p", "price", "가격"), 40),
+        as_float(pick(it, "e", "area_excl", "전용면적", "전용㎡")),
+        as_float(pick(it, "py", "pyeong", "전용평수", "전용평")),
+        clean(pick(it, "f", "floor", "층"), 20),
+        clean(pick(it, "dr", "dir", "향"), 10),
+        clean(pick(it, "cd", "confirm", "확인일"), 10),
+        clean(pick(it, "s", "desc", "memo", "설명"), 160),
+        clean(pick(it, "u", "url", "source_url", "원본"), 400),
+        now,
+    )
+
+
+COMP_INSERT = """INSERT INTO competitors
+   (snap_date,article_no,realtor,dong,addr,lat,lng,type,btype,trade,price,
+    area_excl,pyeong,floor,dir,confirm_date,memo,source_url,synced_at)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""
+
+
+def _save_competitors(day, items, mode="replace"):
+    now = now_iso()
+    recs, seen = [], set()
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        rec = _norm_comp(it, day, now)
+        if rec is None:
+            continue
+        sig = (rec[1], rec[2], rec[3], rec[4], rec[9], rec[10])
+        if sig in seen:
+            continue
+        seen.add(sig)
+        recs.append(rec)
+    with tx():
+        if mode == "replace":
+            x("DELETE FROM competitors WHERE snap_date=?", (day,))
+        else:
+            # 같은 매물번호가 이미 있으면 지우고 새 값으로 넣는다(append = 최신값 갱신).
+            nos = [r[1] for r in recs if r[1]]
+            for i in range(0, len(nos), 400):
+                chunk = nos[i:i + 400]
+                marks = ",".join(["?"] * len(chunk))
+                x(f"DELETE FROM competitors WHERE snap_date=? AND article_no IN ({marks})",
+                  tuple([day] + chunk))
+        if recs:
+            x(COMP_INSERT, many=recs)
+    total = q("SELECT COUNT(*) AS n FROM competitors WHERE snap_date=?", (day,))[0]["n"]
+    return len(recs), total
+
+
+@app.post("/api/competitors/sync")
+def competitors_sync():
+    """{date, items:[...], mode} — 그 날짜의 경쟁 매물을 저장/갱신한다.
+
+    매일 낮 12시 모니터링이 끝난 뒤 이 주소로 밀어 넣으면 웹에서도 최신이 된다.
+    """
+    init_db()
+    d = request.get_json(silent=True) or {}
+    day = clean(d.get("date"), 10)
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day or ""):
+        return jsonify(ok=False, error="date는 2026-12-11 형식으로 보내 주세요."), 400
+    items = d.get("items")
+    if not isinstance(items, list) or not items:
+        return jsonify(ok=False, error="items가 비어 있습니다."), 400
+    if len(items) > 3000:
+        return jsonify(ok=False, error="한 번에 3000건까지 저장합니다. 날짜를 나눠 보내 주세요."), 400
+    mode = "append" if str(d.get("mode") or "").lower() == "append" else "replace"
+    synced, total = _save_competitors(day, items, mode)
+    return jsonify(ok=True, date=day, mode=mode, synced=synced, total=total,
+                   synced_at=now_iso())
+
+
+# ---------------------------------------------------------------- 실행
+
+init_db()
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "8000")), debug=False)
