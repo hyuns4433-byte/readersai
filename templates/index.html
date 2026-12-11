@@ -493,7 +493,6 @@
         <h2>경쟁 매물</h2>
         <div class="sub2" id="rivalsSub">불러오는 중…</div>
       </div>
-      <select id="cDate" aria-label="기준일"></select>
     </div>
 
     <div class="rtchips" id="rtChips"></div>
@@ -1108,7 +1107,7 @@
   }
 
   /* ── 경쟁 매물 ── */
-  var CCOLS = ["n","r","d","a","la","ln","t","b","tr","p","e","py","f","dr","cd","s","u"];
+  var CCOLS = ["n","r","d","a","la","ln","t","b","tr","p","e","py","f","dr","cd","s","u","sd"];
   var CV = {
     loaded: false, busy: false, data: null, cur: [], sel: null, err: "",
     date: "", picked: false,
@@ -1219,7 +1218,7 @@
     if (!CV.loaded) renderRivals();  // "불러오는 중…"
     CV.busy = true;
     CV.err = "";
-    var base = "api/competitors" + (CV.picked && CV.date ? "?date=" + encodeURIComponent(CV.date) : "");
+    var base = "api/competitors";
     var acc = [], total = 0, meta = null;
     function page(offset){
       var u = base + (base.indexOf("?") < 0 ? "?" : "&") + "offset=" + offset + "&limit=400";
@@ -1398,6 +1397,7 @@
     if (areaTxt) bits.push("전용 " + areaTxt);
     if (x.f) bits.push("층 " + x.f);
     if (x.d) bits.push(x.d);
+    if (x.sd) bits.push("등록 " + compDate(x.sd).slice(5));
     if (x.cd) bits.push("확인 " + compDate(x.cd).slice(5));
     body.appendChild(el("div", "spec", bits.join("  ·  ")));
 
@@ -1458,6 +1458,7 @@
     var areaSel = areaBoth(it.py, it.e);
     if (areaSel) meta.push("전용 " + areaSel);
     if (it.f) meta.push("층 " + it.f);
+    if (it.sd) meta.push("등록 " + compDate(it.sd).slice(5));
     if (it.cd) meta.push("확인 " + compDate(it.cd).slice(5));
     $("placeMeta").textContent = meta.join(" · ");
 
@@ -1601,28 +1602,13 @@
       if (CV.err) renderRivalsError(CV.err);
       return;
     }
-    var meta = d.date === "all"
-      ? "최근 30일 누적 " + (d.total || 0).toLocaleString("ko-KR") +
-        "건 · 부동산 " + (d.by_realtor || []).length + "곳 (31일차 자동 삭제)"
-      : d.date
-        ? compDate(d.date) + " 12시 기준 신규 " + (d.total || 0).toLocaleString("ko-KR") +
-          "건 · 부동산 " + (d.by_realtor || []).length + "곳"
-        : "아직 경쟁 매물 자료가 없습니다";
+    var meta = "최근 30일 통합 " + (d.total || 0).toLocaleString("ko-KR") +
+      "건(같은 매물은 1건) · 부동산 " + (d.by_realtor || []).length + "곳";
+    if (!d.total) meta = "아직 경쟁 매물 자료가 없습니다";
     if (d.partial) meta += " · " + (d.shown || (d.items || []).length) + "건만 실었습니다";
     if (CV.fromSnap) meta += " · 저장된 목록";
     sub.textContent = meta;
     if (CV.err) sub.textContent += " · ⚠ 새로 고치지 못했습니다: " + CV.err;
-
-    var ds = $("cDate");
-    ds.textContent = "";
-    (d.dates || []).forEach(function(x){
-      var lbl = x.date === "all" ? ("최근 30일 전체 · " + x.total + "건") : (compDate(x.date) + " · " + x.total + "건");
-      var o = el("option", null, lbl);
-      o.value = x.date;
-      ds.appendChild(o);
-    });
-    ds.value = d.date || "";
-    ds.hidden = (d.dates || []).length < 2;
 
     renderRealtorChips();
     renderRivalsFilters();
@@ -2385,9 +2371,6 @@
     $("cTrade").addEventListener("change", function(e){ CV.f.trade = e.target.value; savePrefsC(); renderCompList(); });
     $("cFloor").addEventListener("change", function(e){ CV.f.floor = e.target.value; savePrefsC(); renderCompList(); });
     $("cPy").addEventListener("change", function(e){ CV.f.pycat = e.target.value; savePrefsC(); renderCompList(); });
-    $("cDate").addEventListener("change", function(e){
-      CV.picked = true; CV.date = e.target.value; loadRivals(true);
-    });
 
     $("cGrid").addEventListener("click", function(e){
       if (e.target.tagName === "A") return;

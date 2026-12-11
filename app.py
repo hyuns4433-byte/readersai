@@ -595,12 +595,12 @@ def comp_item(r):
         "la": r["lat"], "ln": r["lng"], "t": r["type"], "b": r["btype"],
         "tr": r["trade"], "p": r["price"], "e": r["area_excl"], "py": r["pyeong"],
         "f": r["floor"], "dr": r["dir"], "cd": r["confirm_date"],
-        "s": r["memo"], "u": r["source_url"],
+        "s": r["memo"], "u": r["source_url"], "sd": r["snap_date"],
     }
 
 
 COMP_COLS = ["n", "r", "d", "a", "la", "ln", "t", "b", "tr", "p", "e", "py",
-             "f", "dr", "cd", "s", "u"]
+             "f", "dr", "cd", "s", "u", "sd"]
 
 
 # ---------------------------------------------------------------- 로그인
@@ -961,12 +961,13 @@ def initial_payload():
         counts[it["status"]] = counts.get(it["status"], 0) + 1
     key = current_datakey()
     comp = {"date": "", "total": 0}
-    r = q(
-        "SELECT snap_date, COUNT(*) AS n FROM competitors GROUP BY snap_date "
-        "ORDER BY snap_date DESC LIMIT 1"
-    )
-    if r:
-        comp = {"date": r[0]["snap_date"], "total": r[0]["n"]}
+    cte, cparams = _comp_recent_cte()
+    if cte:
+        try:
+            comp = {"date": "all",
+                    "total": q(cte + "SELECT COUNT(*) AS n FROM dedup WHERE rn=1", cparams)[0]["n"]}
+        except Exception:
+            comp = {"date": "", "total": 0}
     return dict(
         listings=items,
         counts=counts,
@@ -1663,61 +1664,63 @@ def lookup():
 # ---------------------------------------------------------------- 경쟁 매물
 
 
+def _comp_recent_cte():
+    """최근 30일 경쟁 매물 CTE. 매물번호가 같으면 최신 날짜 1건만 남긴다(rn=1).
+
+    매물번호가 빈 행은 부동산·동·주소·거래·가격이 모두 같은 것끼리 한 건으로 본다.
+    """
+    last = q("SELECT MAX(snap_date) AS d FROM competitors")
+    latest = (last[0]["d"] if last and last[0]["d"] else "") or ""
+    if not latest:
+        return "", ()
+    cutoff = (datetime.strptime(latest, "%Y-%m-%d").date() - timedelta(days=29)).isoformat()
+    cte = (
+        "WITH recent AS (SELECT * FROM competitors WHERE snap_date >= ?), "
+        "dedup AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY "
+        "CASE WHEN article_no <> '' THEN 'n:' || article_no "
+        "ELSE 's:' || realtor || '|' || dong || '|' || addr || '|' || trade || '|' || price "
+        "END ORDER BY snap_date DESC, id DESC) AS rn FROM recent) "
+    )
+    return cte, (cutoff,)
+
+
 def comp_payload(day="", limit=2500, offset=0):
-    day = clean(day, 10)
+    """최근 30일 경쟁 매물을 매물번호(article_no) 기준으로 합쳐 1건씩만 돌려준다.
+
+    같은 매물번호가 여러 날짜에 잡혔으면 가장 최신 snap_date 1건만 남긴다.
+    (day 인자는 예전 호출과의 호환용으로만 받고 무시한다 — 항상 30일 통합 목록)
+    """
     limit = max(1, min(int(limit or 2500), 3000))
     offset = max(0, int(offset or 0))
-    dates = [
-        {"date": r["snap_date"], "total": r["n"]}
-        for r in q(
-            "SELECT snap_date, COUNT(*) AS n FROM competitors GROUP BY snap_date "
-            "ORDER BY snap_date DESC LIMIT 35"
-        )
-    ]
-    if not dates:
+    cte, cparams = _comp_recent_cte()
+    if not cte:
         return dict(ok=True, date="", dates=[], total=0, cols=COMP_COLS,
                     items=[], offset=0, limit=limit,
                     by_realtor=[], by_dong={}, by_type={}, by_trade={}, synced_at="")
-    if not day or day == "all":
-        latest_day = dates[0]["date"]
-        cutoff = (datetime.strptime(latest_day, "%Y-%m-%d").date() - timedelta(days=29)).isoformat()
-        where = "WHERE snap_date >= ?"
-        params = (cutoff,)
-        day_out = "all"
-    elif re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
-        where = "WHERE snap_date=?"
-        params = (day,)
-        day_out = day
-    else:
-        return dict(ok=True, date="", dates=dates, total=0, cols=COMP_COLS,
-                    items=[], offset=0, limit=limit,
-                    by_realtor=[], by_dong={}, by_type={}, by_trade={}, synced_at="")
 
-    total = q(f"SELECT COUNT(*) AS n FROM competitors {where}", params)[0]["n"]
+    total = q(cte + "SELECT COUNT(*) AS n FROM dedup WHERE rn=1", cparams)[0]["n"]
     rows = q(
-        f"SELECT * FROM competitors {where} "
+        cte + "SELECT * FROM dedup WHERE rn=1 "
         "ORDER BY snap_date DESC, realtor, dong, article_no LIMIT ? OFFSET ?",
-        params + (limit, offset),
+        cparams + (limit, offset),
     )
     by_realtor = [
         {"name": r["realtor"], "n": r["n"]}
         for r in q(
-            f"SELECT realtor, COUNT(*) AS n FROM competitors {where} "
-            "GROUP BY realtor ORDER BY n DESC, realtor", params
+            cte + "SELECT realtor, COUNT(*) AS n FROM dedup WHERE rn=1 "
+            "GROUP BY realtor ORDER BY n DESC, realtor", cparams
         )
     ]
     by_dong = {r["dong"]: r["n"] for r in q(
-        f"SELECT dong, COUNT(*) AS n FROM competitors {where} GROUP BY dong", params)}
+        cte + "SELECT dong, COUNT(*) AS n FROM dedup WHERE rn=1 GROUP BY dong", cparams)}
     by_type = {r["type"]: r["n"] for r in q(
-        f"SELECT type, COUNT(*) AS n FROM competitors {where} GROUP BY type", params)}
+        cte + "SELECT type, COUNT(*) AS n FROM dedup WHERE rn=1 GROUP BY type", cparams)}
     by_trade = {r["trade"]: r["n"] for r in q(
-        f"SELECT trade, COUNT(*) AS n FROM competitors {where} GROUP BY trade", params)}
-    last = q(f"SELECT MAX(synced_at) AS s FROM competitors {where}", params)
-    cutoff_all = (datetime.strptime(dates[0]["date"], "%Y-%m-%d").date() - timedelta(days=29)).isoformat()
-    all_total = sum(d["total"] for d in dates if d["date"] >= cutoff_all)
-    dates_out = [{"date": "all", "total": all_total}] + dates
+        cte + "SELECT trade, COUNT(*) AS n FROM dedup WHERE rn=1 GROUP BY trade", cparams)}
+    last = q(cte + "SELECT MAX(synced_at) AS s FROM dedup WHERE rn=1", cparams)
     return dict(
-        ok=True, date=day_out, dates=dates_out, total=total, cols=COMP_COLS,
+        ok=True, date="all", dates=[{"date": "all", "total": total}],
+        total=total, cols=COMP_COLS,
         items=[[comp_item(r)[k] for k in COMP_COLS] for r in rows],
         offset=offset, limit=limit,
         by_realtor=by_realtor, by_dong=by_dong, by_type=by_type, by_trade=by_trade,
