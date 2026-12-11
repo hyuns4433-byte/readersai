@@ -352,7 +352,11 @@
   }
   .pick button[data-on="1"]{background:var(--green2); border-color:var(--green2); color:#fff}
   textarea{resize:vertical; min-height:64px}
-  .sheet-foot{display:flex; gap:7px; margin-top:14px; align-items:center}
+  .sheet-foot{
+    display:flex; gap:7px; margin-top:14px; align-items:center;
+    position:sticky; bottom:0; z-index:2; background:var(--card);
+    padding:10px 0 2px; border-top:1px solid var(--line);
+  }
   .sheet-foot .save{
     flex:1; border:0; background:var(--green2); color:#fff; font-family:inherit; font-weight:700;
     font-size:14.5px; padding:13px; border-radius:11px; cursor:pointer;
