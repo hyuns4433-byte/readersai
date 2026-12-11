@@ -298,6 +298,7 @@
   .rtchip[data-on="1"] b{color:#2b1f06}
   .cfilters{display:grid; gap:6px; margin-bottom:8px}
   .cfilters .tri{display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; min-width:0}
+  .cfilters .tri #cDate{grid-column:1 / -1}
   .count2{font-size:12px; color:var(--muted); margin:0 0 9px; line-height:1.5}
   .count2 b{color:var(--ink)}
   .crow{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 9px}
@@ -517,6 +518,7 @@
       <input id="cq" type="search" placeholder="부동산명·주소 검색 (예: 모아, 장미)" autocomplete="off">
       <select id="cRealtor" aria-label="부동산"></select>
       <div class="tri">
+        <select id="cDate" aria-label="날짜 선택"></select>
         <select id="cDong" aria-label="동"></select>
         <select id="cType" aria-label="유형"></select>
         <select id="cTrade" aria-label="거래"></select>
@@ -530,6 +532,9 @@
       <button class="cfreset" id="cReset" type="button" hidden>전체 보기</button>
     </div>
 
+    <div class="grid" id="cGrid"></div>
+    <div class="empty" id="cEmpty" hidden></div>
+
     <div class="place" id="place">
       <div class="pt">
         <span class="who" id="placeWho" hidden></span>
@@ -539,9 +544,6 @@
       <div id="placeMap"><div class="mapnone"><b>지도</b>목록에서 매물을 누르면 그 자리에 핀이 찍힙니다.</div></div>
       <div class="pl" id="placeLinks" hidden></div>
     </div>
-
-    <div class="grid" id="cGrid"></div>
-    <div class="empty" id="cEmpty" hidden></div>
   </section>
 
   <section class="view" id="viewLedger" hidden>
@@ -1163,21 +1165,25 @@
 
   function anyCompFilter(){
     var f = CV.f;
-    return !!(f.q || f.realtor || f.dong || f.type || f.trade || f.floor || f.pycat);
+    return !!(f.q || f.realtor || f.dong || f.type || f.trade || f.floor || f.pycat ||
+              (CV.date && CV.date !== "all"));
   }
   function syncCompReset(){
     var b = $("cReset");
     if (b) b.hidden = !(anyCompFilter() && CV.data && CV.data.total);
   }
   function resetCompFilters(){
+    var needReload = !!(CV.date && CV.date !== "all");
     CV.f.q = ""; CV.f.realtor = ""; CV.f.dong = ""; CV.f.type = "";
     CV.f.trade = ""; CV.f.floor = ""; CV.f.pycat = "";
+    CV.date = "all";
     CV.sel = null;
     if ($("cq")) $("cq").value = "";
     savePrefsC();
     renderRealtorChips();
     renderRivalsFilters();
     renderCompList();
+    if (needReload) loadRivals(true);
   }
 
   function compDate(d){
@@ -1241,7 +1247,7 @@
     if (!pack || !pack.items || !pack.items.length) return false;
     CV.data = compFromPack(pack);
     CV.loaded = true;
-    if (!CV.picked) CV.date = CV.data.date;
+    CV.date = CV.data.date || "all";
     return true;
   }
 
@@ -1266,7 +1272,7 @@
     if (!CV.loaded) renderRivals();  // "불러오는 중…"
     CV.busy = true;
     CV.err = "";
-    var base = "api/competitors";
+    var base = "api/competitors" + (CV.date && CV.date !== "all" ? "?date=" + encodeURIComponent(CV.date) : "");
     var acc = [], total = 0, meta = null;
     function page(offset){
       var u = base + (base.indexOf("?") < 0 ? "?" : "&") + "offset=" + offset + "&limit=400";
@@ -1286,7 +1292,7 @@
         by_type: meta.by_type || {}, by_trade: meta.by_trade || {},
         synced_at: meta.synced_at || ""
       };
-      if (!CV.picked) CV.date = CV.data.date;
+      if (!CV.picked) CV.date = CV.data.date || "all";
       CV.loaded = true;
       CV.fromSnap = false;
       CV.err = "";
@@ -1652,13 +1658,36 @@
       if (CV.err) renderRivalsError(CV.err);
       return;
     }
-    var meta = "최근 30일 통합 " + (d.total || 0).toLocaleString("ko-KR") +
-      "건(같은 매물은 1건) · 부동산 " + (d.by_realtor || []).length + "곳";
-    if (!d.total) meta = "아직 경쟁 매물 자료가 없습니다";
+    var daySel = (d.date && d.date !== "all") ? d.date : "";
+    var meta = daySel
+      ? compDate(daySel) + " 하루 " + (d.total || 0).toLocaleString("ko-KR") +
+        "건 · 부동산 " + (d.by_realtor || []).length + "곳"
+      : "최근 30일 통합 " + (d.total || 0).toLocaleString("ko-KR") +
+        "건(같은 매물은 1건) · 부동산 " + (d.by_realtor || []).length + "곳";
+    if (!d.total) meta = daySel ? compDate(daySel) + " 자료가 없습니다" : "아직 경쟁 매물 자료가 없습니다";
     if (d.partial) meta += " · " + (d.shown || (d.items || []).length) + "건만 실었습니다";
     if (CV.fromSnap) meta += " · 저장된 목록";
     sub.textContent = meta;
     if (CV.err) sub.textContent += " · ⚠ 새로 고치지 못했습니다: " + CV.err;
+
+    var ds = $("cDate");
+    if (ds){
+      ds.textContent = "";
+      (d.dates || []).forEach(function(x){
+        var lbl = x.date === "all"
+          ? ("전체 날짜 (최근 30일 · 중복 병합) · " + x.total + "건")
+          : (compDate(x.date).slice(5) + " · " + x.total + "건");
+        var o = el("option", null, lbl);
+        o.value = x.date;
+        ds.appendChild(o);
+      });
+      if (!(d.dates || []).length){
+        var o0 = el("option", null, "전체 날짜 (최근 30일 · 중복 병합)");
+        o0.value = "all";
+        ds.appendChild(o0);
+      }
+      ds.value = d.date || "all";
+    }
 
     renderRealtorChips();
     renderRivalsFilters();
@@ -2423,6 +2452,10 @@
     $("cTrade").addEventListener("change", function(e){ CV.f.trade = e.target.value; savePrefsC(); renderCompList(); });
     $("cFloor").addEventListener("change", function(e){ CV.f.floor = e.target.value; savePrefsC(); renderCompList(); });
     $("cPy").addEventListener("change", function(e){ CV.f.pycat = e.target.value; savePrefsC(); renderCompList(); });
+    if ($("cDate")) $("cDate").addEventListener("change", function(e){
+      CV.date = e.target.value || "all";
+      loadRivals(true);
+    });
 
     $("cGrid").addEventListener("click", function(e){
       if (e.target.tagName === "A") return;
