@@ -886,6 +886,7 @@
     cb.addEventListener("click", function(ev){ ev.stopPropagation(); });
     cb.addEventListener("change", function(){
       togglePick(pkey, {
+        mine: true,
         name: l.name || l.addr || "",
         addr: l.addr || "",
         dong: l.dong || "",
@@ -896,6 +897,7 @@
         area_excl: null,
         floor: l.floor || "",
         memo: l.memo || "",
+        source_url: l.source_url || "",
         lat: null, lng: null
       }, card, cb.checked);
     });

@@ -689,7 +689,11 @@ def create_share():
             continue
         lat = as_float(it.get("lat"))
         lng = as_float(it.get("lng"))
+        raw_url = clean(it.get("source_url"), 400) if it.get("mine") else ""
+        if raw_url and not re.match(r"^https?://", raw_url, re.I):
+            raw_url = ""
         items.append({
+            "mine": bool(it.get("mine")),
             "name": clean(it.get("name"), 80),
             "addr": clean(it.get("addr"), 160),
             "dong": clean(it.get("dong"), 20),
@@ -700,6 +704,7 @@ def create_share():
             "area_excl": as_float(it.get("area_excl")),
             "floor": clean(it.get("floor"), 20),
             "memo": clean(it.get("memo"), 400),
+            "source_url": raw_url,
             "lat": lat if lat else None,
             "lng": lng if lng else None,
         })
@@ -822,6 +827,9 @@ def _build_share_pdf(title, items, created_at=""):
             inner.append([Paragraph(html_escape(" · ".join(specs)), st_spec), ""])
         if it.get("memo"):
             inner.append([Paragraph(html_escape(str(it["memo"])), st_memo), ""])
+        if it.get("source_url"):
+            u_esc = html_escape(str(it["source_url"]))
+            inner.append([Paragraph(f"<font color='#0f766e'><link href='{u_esc}'>원문 보기: {u_esc}</link></font>", st_memo), ""])
 
         tbl = Table(inner, colWidths=[w * 0.72, w * 0.28])
         style_cmds = [

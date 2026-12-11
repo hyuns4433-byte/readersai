@@ -147,6 +147,9 @@
           {% if it.addr %}
           <a class="btn" href="https://map.naver.com/p/search/{{ it.addr|urlencode }}" target="_blank" rel="noopener">네이버 지도</a>
           {% endif %}
+          {% if it.source_url %}
+          <a class="btn" href="{{ it.source_url }}" target="_blank" rel="noopener">원문 보기</a>
+          {% endif %}
         </div>
         {% if it.lat and it.lng %}
         <div class="mapbox"></div>
