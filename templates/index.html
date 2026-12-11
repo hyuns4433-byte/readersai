@@ -828,6 +828,10 @@
     }
     return fetch(path, init).then(function(r){
       return r.json().catch(function(){ return {}; }).then(function(j){
+        if (r.status === 401){
+          // 세션이 끝났으면 화면을 쓸모없이 두지 말고 바로 로그인 화면으로 보낸다.
+          location.href = "/login?next=" + encodeURIComponent(location.pathname);
+        }
         if (!r.ok || j.ok === false){
           var msg = (j && (j.error || j.message)) || ("요청 실패 (" + r.status + ")");
           var e = new Error(msg); e.status = r.status; throw e;

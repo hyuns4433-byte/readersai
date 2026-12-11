@@ -12,6 +12,7 @@
 """
 
 import io
+import hashlib
 import json
 import os
 import re
@@ -54,11 +55,16 @@ app = Flask(__name__, template_folder=os.path.join(APP_DIR, "templates"))
 app.json.ensure_ascii = False
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
-# 세션 비밀키: 환경변수 우선, 없으면 DATA_DIR에 만들어 둔다(재시작해도 로그인 유지).
+# 세션 비밀키: 환경변수 SECRET_KEY 우선. 없으면 ADMIN_PIN + DATABASE_URL(없으면 DATA_KEY)로
+# 고정 키를 만든다 — Render 임시 디스크가 재배포 때 비워져도, 워커·재배포가 달라도
+# 같은 세션 키를 유지해야 로그인이 플리지 않는다.
 def _secret_key():
     env = (os.environ.get("SECRET_KEY") or "").strip()
     if env:
         return env
+    salt_src = "\x1f".join([ADMIN_PIN, DATABASE_URL or DATA_KEY_ENV])
+    if ADMIN_PIN or DATABASE_URL or DATA_KEY_ENV:
+        return hashlib.sha256(("leaders-home-v1\x1f" + salt_src).encode("utf-8")).hexdigest()
     path = os.path.join(DATA_DIR, ".secret_key")
     try:
         if os.path.exists(path):
