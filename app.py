@@ -717,11 +717,30 @@ def logout():
     return redirect(url_for("index"))
 
 
+LISTING_NEW_COLS = ("landlord", "landlord_phone", "tenant", "tenant_phone", "key_money", "note")
+
+
+def listing_columns():
+    """listings 테이블에 실제로 있는 칸 이름(운영 DB 자동 마이그레이션 점검용)."""
+    try:
+        if USE_PG:
+            rows = q("SELECT column_name AS name FROM information_schema.columns "
+                     "WHERE table_name='listings'")
+        else:
+            rows = q("PRAGMA table_info(listings)")
+        return {r["name"] for r in rows}
+    except Exception:
+        return set()
+
+
 @app.get("/healthz")
 def healthz():
     try:
         q("SELECT 1 AS ok")
-        return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"), seed=_seed_status)
+        cols = listing_columns()
+        return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"), seed=_seed_status,
+                       columns={"ok": set(LISTING_NEW_COLS) <= cols,
+                                "missing": [c for c in LISTING_NEW_COLS if c not in cols]})
     except Exception as e:
         return jsonify(ok=False, error=str(e)), 500
 
