@@ -781,7 +781,7 @@
   }
 
   function renderFilters(){
-    var dongs = [];
+    var dongs = (D.dongs || ["잠실동","신천동","풍납동","송파동","석촌동","삼전동","가락동","문정동","장지동","방이동","오금동","거여동","마천동"]).slice();
     (D.listings || []).forEach(function(l){ if (l.dong && dongs.indexOf(l.dong) < 0) dongs.push(l.dong); });
     if (state.dong && dongs.indexOf(state.dong) < 0) dongs.push(state.dong);
     fillSelect($("fDong"), dongs, "전체 동", state.dong);
@@ -1136,7 +1136,7 @@
     }
 
     var byD = d.by_dong || {};
-    var dongs = ["잠실동","삼전동","송파동","석촌동","방이동"].filter(function(k){ return byD[k]; });
+    var dongs = (D.dongs && D.dongs.length ? D.dongs : ["잠실동","신천동","풍납동","송파동","석촌동","삼전동","가락동","문정동","장지동","방이동","오금동","거여동","마천동"]).slice();
     Object.keys(byD).forEach(function(k){ if (dongs.indexOf(k) < 0) dongs.push(k); });
     fillSelect($("cDong"), dongs, "전체 동", CV.f.dong);
     if (CV.f.dong && $("cDong").value !== CV.f.dong){ CV.f.dong = ""; $("cDong").value = ""; savePrefsC(); }
