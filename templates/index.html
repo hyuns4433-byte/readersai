@@ -111,6 +111,7 @@
     font-size:13px; font-weight:700; border-radius:10px; padding:8px 14px; cursor:pointer;
   }
   .add:active{opacity:.85}
+  .mbtns{display:flex; align-items:center; gap:6px}
 
   /* ── 매물 표찰 ── */
   .grid{display:grid; grid-template-columns:minmax(0,1fr); gap:10px}
@@ -299,6 +300,14 @@
   .cfilters .tri{display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; min-width:0}
   .count2{font-size:12px; color:var(--muted); margin:0 0 9px; line-height:1.5}
   .count2 b{color:var(--ink)}
+  .crow{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 9px}
+  .crow .count2{margin:0; flex:1; min-width:0}
+  .cfreset{
+    flex:0 0 auto; font-family:inherit; font-size:12px; font-weight:600; color:var(--green2);
+    background:transparent; border:1px solid var(--line); border-radius:999px;
+    padding:5px 11px; cursor:pointer; white-space:nowrap;
+  }
+  .cfreset:active{opacity:.85}
 
   .cs .head{gap:6px; align-items:center}
   .cs .rt{
@@ -485,7 +494,10 @@
     </div>
     <div class="metarow">
       <span class="count" id="countText">불러오는 중…</span>
-      <button class="add" id="btnAdd" type="button"{% if not admin %} hidden{% endif %}>＋ 매물 등록</button>
+      <div class="mbtns">
+        <button class="mini ghost" id="btnXlsx" type="button">엑셀 저장</button>
+        <button class="add" id="btnAdd" type="button"{% if not admin %} hidden{% endif %}>＋ 매물 등록</button>
+      </div>
     </div>
     <div class="grid" id="grid"></div>
     <div class="empty" id="empty" hidden></div>
@@ -513,7 +525,10 @@
       </div>
     </div>
 
-    <p class="count2" id="cCount"></p>
+    <div class="crow">
+      <p class="count2" id="cCount"></p>
+      <button class="cfreset" id="cReset" type="button" hidden>전체 보기</button>
+    </div>
 
     <div class="place" id="place">
       <div class="pt">
@@ -1045,7 +1060,7 @@
       tools.appendChild(a);
     }
     if (D.admin){
-      var bEdit = el("button", "mini ghost", "수정");
+      var bEdit = el("button", "mini ghost", "상세");
       bEdit.type = "button";
       bEdit.setAttribute("data-act", "edit");
       tools.appendChild(bEdit);
@@ -1126,8 +1141,9 @@
     try {
       var p = JSON.parse(sessionStorage.getItem("leaders.cprefs") || "null");
       if (p && typeof p === "object"){
-        if (typeof p.q === "string") CV.f.q = p.q;
-        if (typeof p.realtor === "string") CV.f.realtor = p.realtor;
+        // 검색어·부동산 선택은 저장·복원하지 않는다 — 새로 열면 항상 전체 부동산이 보이도록.
+        CV.f.q = "";
+        CV.f.realtor = "";
         if (typeof p.dong === "string") CV.f.dong = p.dong;
         if (typeof p.type === "string") CV.f.type = p.type;
         if (typeof p.trade === "string") CV.f.trade = p.trade;
@@ -1137,7 +1153,31 @@
     } catch(e){}
   }
   function savePrefsC(){
-    try { sessionStorage.setItem("leaders.cprefs", JSON.stringify(CV.f)); } catch(e){}
+    try {
+      sessionStorage.setItem("leaders.cprefs", JSON.stringify({
+        dong: CV.f.dong, type: CV.f.type, trade: CV.f.trade,
+        floor: CV.f.floor, pycat: CV.f.pycat
+      }));
+    } catch(e){}
+  }
+
+  function anyCompFilter(){
+    var f = CV.f;
+    return !!(f.q || f.realtor || f.dong || f.type || f.trade || f.floor || f.pycat);
+  }
+  function syncCompReset(){
+    var b = $("cReset");
+    if (b) b.hidden = !(anyCompFilter() && CV.data && CV.data.total);
+  }
+  function resetCompFilters(){
+    CV.f.q = ""; CV.f.realtor = ""; CV.f.dong = ""; CV.f.type = "";
+    CV.f.trade = ""; CV.f.floor = ""; CV.f.pycat = "";
+    CV.sel = null;
+    if ($("cq")) $("cq").value = "";
+    savePrefsC();
+    renderRealtorChips();
+    renderRivalsFilters();
+    renderCompList();
   }
 
   function compDate(d){
@@ -1583,11 +1623,13 @@
     } else if (!CV.cur.length){
       CV.sel = null;
     }
+    syncCompReset();
   }
 
   function renderRivalsError(msg){
     $("cGrid").textContent = "";
     $("cCount").textContent = "";
+    syncCompReset();
     var empty = $("cEmpty");
     empty.textContent = "";
     empty.hidden = false;
@@ -2196,7 +2238,7 @@
     state.form.trade = item ? item.trade : "월세";
     state.form.status = item ? item.status : "계약가능";
 
-    $("sheetTitle").textContent = item ? "매물 수정" : "매물 등록";
+    $("sheetTitle").textContent = item ? "매물 상세" : "매물 등록";
     $("fName").value = item ? item.name || "" : "";
     $("fAddr").value = item ? item.addr || "" : "";
     $("fFloor").value = item ? item.floor || "" : "";
@@ -2349,6 +2391,7 @@
     $("fFloor").addEventListener("change", function(e){ state.floor = e.target.value; savePrefs(); renderBoard(); });
     $("fPy").addEventListener("change", function(e){ state.pycat = e.target.value; savePrefs(); renderBoard(); });
     $("btnAdd").addEventListener("click", function(){ openSheet(null); });
+    if ($("btnXlsx")) $("btnXlsx").addEventListener("click", function(){ location.href = "api/listings.xlsx"; });
     if ($("btnKey")) $("btnKey").addEventListener("click", openKeySheet);
     $("btnCancel").addEventListener("click", closeSheet);
     $("btnSave").addEventListener("click", saveSheet);
@@ -2373,6 +2416,7 @@
     $("addr").addEventListener("keydown", function(e){ if (e.key === "Enter"){ e.preventDefault(); doLookup($("addr").value, false); } });
 
     $("cq").addEventListener("input", function(e){ CV.f.q = e.target.value; savePrefsC(); renderCompList(); });
+    if ($("cReset")) $("cReset").addEventListener("click", resetCompFilters);
     $("cRealtor").addEventListener("change", function(e){ pickRealtor(e.target.value); });
     $("cDong").addEventListener("change", function(e){ CV.f.dong = e.target.value; savePrefsC(); renderCompList(); });
     $("cType").addEventListener("change", function(e){ CV.f.type = e.target.value; savePrefsC(); renderCompList(); });

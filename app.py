@@ -1096,6 +1096,68 @@ def delete_listing(lid):
     return jsonify(ok=True, deleted=lid)
 
 
+@app.get("/api/listings.xlsx")
+def listings_xlsx():
+    """내 매물 전체를 엑셀(.xlsx)로 내려준다. 로그인한 팀원만(공개 목록에 넣지 않는다)."""
+    init_db()
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    cols = [
+        ("상태", 10), ("물건명", 26), ("동", 9), ("주소", 34), ("유형", 8),
+        ("거래", 8), ("가격", 14), ("권리금(만원)", 13), ("전용평수", 10), ("층", 8),
+        ("임대인", 12), ("임대인 전화번호", 17), ("임차인", 12), ("임차인 전화번호", 17),
+        ("매물 설명", 40), ("간략 메모(내부용)", 32), ("담당", 10),
+        ("원본 링크", 34), ("등록일", 12), ("수정일", 12),
+    ]
+    rows = q("SELECT * FROM listings ORDER BY updated_at DESC, id DESC")
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "내 매물"
+    ws.append([c[0] for c in cols])
+
+    head_font = Font(bold=True, color="FFFFFFFF")
+    head_fill = PatternFill("solid", fgColor="FF0F766E")
+    for i in range(1, len(cols) + 1):
+        cell = ws.cell(row=1, column=i)
+        cell.font = head_font
+        cell.fill = head_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+    for i, (_, w) in enumerate(cols, 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+
+    for r in rows:
+        ws.append([
+            r["status"], r["name"], r["dong"], r["addr"], r["type"], r["trade"],
+            r["price"], r["key_money"],
+            (float(r["pyeong"]) if r["pyeong"] is not None else ""),
+            r["floor"], r["landlord"], r["landlord_phone"], r["tenant"], r["tenant_phone"],
+            r["memo"], r["note"], r["agent"], r["source_url"],
+            (r["created_at"] or "")[:10], (r["updated_at"] or "")[:10],
+        ])
+        row_i = ws.max_row
+        for col_i in (15, 16, 18):
+            ws.cell(row=row_i, column=col_i).alignment = Alignment(wrap_text=True, vertical="top")
+        ws.cell(row=row_i, column=9).number_format = "0.0"
+
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = f"A1:{get_column_letter(len(cols))}{max(ws.max_row, 1)}"
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    fname = "leaders_listings_" + datetime.now(KST).strftime("%Y%m%d") + ".xlsx"
+    return Response(
+        buf.getvalue(),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{fname}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @app.post("/api/settings")
 def settings():
     init_db()

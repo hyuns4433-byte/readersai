@@ -3,3 +3,4 @@ gunicorn~=23.0
 requests~=2.32
 psycopg2-binary~=2.9
 reportlab~=4.2
+openpyxl~=3.1
