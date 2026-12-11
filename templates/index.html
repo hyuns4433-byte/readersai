@@ -483,6 +483,13 @@
   </nav>
 
   <section class="view" id="viewBoard">
+    <div class="metarow">
+      <span class="count" id="countText">불러오는 중…</span>
+      <div class="mbtns">
+        <button class="mini ghost" id="btnXlsx" type="button" title="필터와 상관없이 내 매물 전체를 엑셀로 저장">엑셀 저장</button>
+        <button class="add" id="btnAdd" type="button"{% if not admin %} hidden{% endif %}>＋ 매물 등록</button>
+      </div>
+    </div>
     <div class="statusbar" id="statusbar"></div>
     <div class="filters">
       <input id="q" type="search" placeholder="물건명·주소·메모 검색" autocomplete="off">
@@ -491,13 +498,6 @@
       <select id="fTrade" aria-label="거래"></select>
       <select id="fFloor" aria-label="층 구분"></select>
       <select id="fPy" aria-label="전용평수 구간"></select>
-    </div>
-    <div class="metarow">
-      <span class="count" id="countText">불러오는 중…</span>
-      <div class="mbtns">
-        <button class="mini ghost" id="btnXlsx" type="button">엑셀 저장</button>
-        <button class="add" id="btnAdd" type="button"{% if not admin %} hidden{% endif %}>＋ 매물 등록</button>
-      </div>
     </div>
     <div class="grid" id="grid"></div>
     <div class="empty" id="empty" hidden></div>
