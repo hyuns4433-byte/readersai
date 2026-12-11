@@ -11,6 +11,7 @@
 민감한 값은 코드에 넣지 않습니다. 모두 환경변수로만 받습니다.
 """
 
+import io
 import json
 import os
 import re
@@ -18,15 +19,17 @@ import secrets
 import sqlite3
 import threading
 import time
+import urllib.parse
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FuturesTimeout
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from html import escape as html_escape
 
 import requests
-from flask import (Flask, abort, jsonify, redirect, render_template, request,
-                   session, url_for)
+from flask import (Flask, Response, abort, jsonify, redirect, render_template,
+                   request, session, url_for)
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -719,7 +722,7 @@ def view_share(sid):
     sid = clean(sid, 32)
     rows = q("SELECT id, title, payload, created_at FROM shares WHERE id=?", (sid,))
     if not rows:
-        return render_template("share.html", not_found=True, title="리더스 홈", items=[], created_at=""), 404
+        return render_template("share.html", not_found=True, sid="", title="리더스 홈", items=[], created_at=""), 404
     r = rows[0]
     try:
         items = json.loads(r["payload"])
@@ -728,10 +731,138 @@ def view_share(sid):
     return render_template(
         "share.html",
         not_found=False,
+        sid=r["id"],
         title=r["title"] or f"추천 매물 {len(items)}건",
         items=items,
         created_at=(r["created_at"] or "")[:10],
     )
+
+
+def _pdf_font():
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    if "Nanum" in pdfmetrics.getRegisteredFontNames():
+        return "Nanum"
+    font_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "NanumGothic.ttf")
+    if os.path.exists(font_path):
+        pdfmetrics.registerFont(TTFont("Nanum", font_path))
+        return "Nanum"
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+    pdfmetrics.registerFont(UnicodeCIDFont("HYGothic-Medium"))
+    return "HYGothic-Medium"
+
+
+def _build_share_pdf(title, items, created_at=""):
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    font = _pdf_font()
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf, pagesize=A4,
+        leftMargin=15 * mm, rightMargin=15 * mm,
+        topMargin=16 * mm, bottomMargin=16 * mm,
+        title=title or "리더스 홈 추천 매물",
+    )
+    ink = colors.HexColor("#111827")
+    muted = colors.HexColor("#4b5563")
+    teal = colors.HexColor("#0f766e")
+    tint = colors.HexColor("#f8fafc")
+
+    st_brand = ParagraphStyle("brand", fontName=font, fontSize=9, textColor=teal, leading=12)
+    st_title = ParagraphStyle("title", fontName=font, fontSize=16, textColor=ink, leading=21, spaceAfter=2)
+    st_sub = ParagraphStyle("sub", fontName=font, fontSize=9.5, textColor=muted, leading=13, spaceAfter=10)
+    st_it_title = ParagraphStyle("it_title", fontName=font, fontSize=11.5, textColor=ink, leading=16)
+    st_it_tag = ParagraphStyle("it_tag", fontName=font, fontSize=9, textColor=teal, leading=13, alignment=2)
+    st_addr = ParagraphStyle("addr", fontName=font, fontSize=9.5, textColor=muted, leading=13, spaceBefore=2, spaceAfter=3)
+    st_price = ParagraphStyle("price", fontName=font, fontSize=12.5, textColor=teal, leading=16, spaceAfter=3)
+    st_spec = ParagraphStyle("spec", fontName=font, fontSize=9.5, textColor=ink, leading=13, spaceAfter=2)
+    st_memo = ParagraphStyle("memo", fontName=font, fontSize=9, textColor=muted, leading=13, spaceBefore=3)
+    st_foot = ParagraphStyle("foot", fontName=font, fontSize=8.5, textColor=muted, leading=12, alignment=1, spaceBefore=8)
+
+    story = [
+        Paragraph("리더스공인중개사사무소 · 송파구 상가·사무실·건물", st_brand),
+        Paragraph(html_escape(title or f"추천 매물 {len(items)}건"), st_title),
+        Paragraph(html_escape(f"총 {len(items)}건" + (f" · {created_at}" if created_at else "")), st_sub),
+    ]
+
+    w = A4[0] - 30 * mm
+    for idx, it in enumerate(items, 1):
+        name = html_escape(str(it.get("name") or it.get("addr") or "추천 매물"))
+        tag = html_escape(" · ".join(x for x in [it.get("type"), it.get("trade")] if x))
+        addr = html_escape(str(it.get("addr") or ""))
+        price = html_escape(str(it.get("price") or "-"))
+        unit = "매매가" if it.get("trade") == "매매" else "보증금 / 월세"
+
+        specs = []
+        py = it.get("pyeong")
+        ae = it.get("area_excl")
+        if py:
+            specs.append(f"전용 {float(py):.1f}평 ({float(py) * 3.305785:.1f}㎡)")
+        elif ae:
+            specs.append(f"전용 {float(ae) / 3.305785:.1f}평 ({float(ae):.1f}㎡)")
+        if it.get("floor"):
+            specs.append(f"층 {it['floor']}")
+        if it.get("dong"):
+            specs.append(str(it["dong"]))
+
+        inner = [
+            [
+                Paragraph(f"{idx}. {name}", st_it_title),
+                Paragraph(tag, st_it_tag),
+            ]
+        ]
+        if addr:
+            inner.append([Paragraph(addr, st_addr), ""])
+        inner.append([Paragraph(f"{price}  <font size='8.5' color='#4b5563'>({unit})</font>", st_price), ""])
+        if specs:
+            inner.append([Paragraph(html_escape(" · ".join(specs)), st_spec), ""])
+        if it.get("memo"):
+            inner.append([Paragraph(html_escape(str(it["memo"])), st_memo), ""])
+
+        tbl = Table(inner, colWidths=[w * 0.72, w * 0.28])
+        style_cmds = [
+            ("BOX", (0, 0), (-1, -1), 1.0, ink),
+            ("BACKGROUND", (0, 0), (-1, 0), tint),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 9),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+            ("TOPPADDING", (0, 0), (-1, 0), 7),
+            ("BOTTOMPADDING", (0, -1), (-1, -1), 7),
+            ("TOPPADDING", (0, 1), (-1, -1), 2),
+            ("BOTTOMPADDING", (0, 0), (-1, -2), 2),
+        ]
+        for r_i in range(1, len(inner)):
+            style_cmds.append(("SPAN", (0, r_i), (1, r_i)))
+        tbl.setStyle(TableStyle(style_cmds))
+        story.append(tbl)
+        story.append(Spacer(1, 5 * mm))
+
+    story.append(Paragraph("리더스공인중개사사무소 · 문의 시 매물 번호를 말씀해 주세요", st_foot))
+    doc.build(story)
+    return buf.getvalue()
+
+
+@app.get("/s/<sid>.pdf")
+def view_share_pdf(sid):
+    init_db()
+    sid = clean(sid, 32)
+    rows = q("SELECT id, title, payload, created_at FROM shares WHERE id=?", (sid,))
+    if not rows:
+        abort(404)
+    r = rows[0]
+    try:
+        items = json.loads(r["payload"])
+    except Exception:
+        items = []
+    title = r["title"] or f"추천 매물 {len(items)}건"
+    pdf_bytes = _build_share_pdf(title, items, (r["created_at"] or "")[:10])
+    fname = re.sub(r'[\\/:*?"<>|]+', "_", title).strip() or "leaders_listings"
+    disp = f"attachment; filename=\"leaders_{sid}.pdf\"; filename*=UTF-8''{urllib.parse.quote(fname + '.pdf')}"
+    return Response(pdf_bytes, mimetype="application/pdf", headers={"Content-Disposition": disp})
 
 
 # ---------------------------------------------------------------- 화면

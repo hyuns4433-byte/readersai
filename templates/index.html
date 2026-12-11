@@ -637,6 +637,7 @@
     <div class="err" id="shareErr"></div>
     <div class="sheet-foot">
       <button class="cancel" id="shareClose" type="button">닫기</button>
+      <button class="save" id="sharePdf" type="button">PDF 저장</button>
       <button class="save" id="shareGen" type="button">링크 생성</button>
       <button class="save" id="shareCopy" type="button" hidden>링크 복사</button>
       <button class="save" id="shareNative" type="button" hidden>공유하기</button>
@@ -2351,6 +2352,7 @@
   /* ── 손님 전용 링크 선택 ── */
   var PICKED = new Map();
   var lastShareUrl = "";
+  var lastShareId = "";
   function updatePickBar(){
     var bar = $("pickBar");
     if (!bar) return;
@@ -2374,6 +2376,7 @@
   }
   function resetShareModal(){
     lastShareUrl = "";
+    lastShareId = "";
     $("shareTitle").value = "";
     $("shareResult").hidden = true;
     $("shareUrlBox").textContent = "";
@@ -2418,6 +2421,7 @@
         if (!r.ok || !j.ok){
           $("shareErr").textContent = j.error || "링크 생성에 실패했습니다.";
         } else {
+          lastShareId = j.id;
           lastShareUrl = j.url;
           $("shareUrlBox").textContent = j.url;
           $("shareResult").hidden = false;
@@ -2429,6 +2433,44 @@
         $("shareErr").textContent = "연결 오류가 발생했습니다.";
       } finally {
         btn.disabled = false; btn.textContent = "링크 생성";
+      }
+    });
+  }
+  if ($("sharePdf")){
+    $("sharePdf").addEventListener("click", async function(){
+      $("shareErr").textContent = "";
+      if (lastShareId){
+        window.location.href = "/s/" + encodeURIComponent(lastShareId) + ".pdf";
+        return;
+      }
+      var btn = $("sharePdf");
+      btn.disabled = true; btn.textContent = "PDF 만드는 중…";
+      try {
+        var r = await fetch("/api/shares", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: $("shareTitle").value.trim(),
+            items: Array.from(PICKED.values())
+          })
+        });
+        var j = await r.json();
+        if (!r.ok || !j.ok){
+          $("shareErr").textContent = j.error || "PDF 생성에 실패했습니다.";
+        } else {
+          lastShareId = j.id;
+          lastShareUrl = j.url;
+          $("shareUrlBox").textContent = j.url;
+          $("shareResult").hidden = false;
+          $("shareGen").hidden = true;
+          $("shareCopy").hidden = false;
+          if (navigator.share) $("shareNative").hidden = false;
+          window.location.href = "/s/" + encodeURIComponent(j.id) + ".pdf";
+        }
+      } catch(e){
+        $("shareErr").textContent = "연결 오류가 발생했습니다.";
+      } finally {
+        btn.disabled = false; btn.textContent = "PDF 저장";
       }
     });
   }

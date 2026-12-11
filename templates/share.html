@@ -96,9 +96,14 @@
       <span style="font-size:12.5px">링크 주소를 다시 확인해 주세요.</span>
     </div>
     {% else %}
-    <div class="summary">
-      <h1>{{ title }}</h1>
-      <span>총 {{ items|length }}건{% if created_at %} · {{ created_at }}{% endif %}</span>
+    <div class="summary" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+      <div>
+        <h1>{{ title }}</h1>
+        <span>총 {{ items|length }}건{% if created_at %} · {{ created_at }}{% endif %}</span>
+      </div>
+      {% if sid %}
+      <a class="btn" href="/s/{{ sid }}.pdf" download>PDF 저장</a>
+      {% endif %}
     </div>
 
     <div class="list">
