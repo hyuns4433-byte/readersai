@@ -320,14 +320,14 @@ def main():
     real_call, real_page = leaders.call, leaders._call_page
 
     def only_ho(url, params, budget_s=3.5):
-        # 대장이 hoNm으로 걸러 준 것처럼 그 호의 행만 돌려준다
+        # 전유공용면적 조회가 hoNm으로 걸러 준 것처럼 그 호의 행만 돌려준다
         ho = params.get("hoNm")
         if ho not in ("203", "203호"):
             return "00", "", [], 0
-        if "Pubuse" in url:
-            return "00", "", [{"hoNm": "203호", "flrNoNm": "2층", "exposPubuseGbCdNm": "전유", "area": "49.58"},
-                               {"hoNm": "203호", "flrNoNm": "2층", "exposPubuseGbCdNm": "공용", "area": "6.61"}], 2
-        return "00", "", [{"hoNm": "203호", "flrNoNm": "2층", "mainPurpsCdNm": "소매점"}], 1
+        return "00", "", [{"hoNm": "203호", "flrNoNm": "2층", "exposPubuseGbCdNm": "전유",
+                            "mainPurpsCdNm": "소매점", "area": "49.58"},
+                           {"hoNm": "203호", "flrNoNm": "2층", "exposPubuseGbCdNm": "공용",
+                            "area": "6.61"}], 2
 
     leaders._call_page = only_ho
     leaders.current_datakey = lambda: "test-key"
@@ -344,9 +344,7 @@ def main():
 
         # 대장이 필터를 무시하고 다른 호를 돌려줘도 그 호를 보여 주지 않는다
         leaders._call_page = lambda url, params, budget_s=3.5: (
-            ("00", "", [{"hoNm": "108호", "flrNoNm": "1층", "mainPurpsCdNm": "소매점"}], 1)
-            if "Pubuse" not in url else
-            ("00", "", [{"hoNm": "108호", "exposPubuseGbCdNm": "전유", "area": "33.06"}], 1))
+            "00", "", [{"hoNm": "108호", "flrNoNm": "1층", "exposPubuseGbCdNm": "전유", "area": "33.06"}], 1)
         r = c.post("/api/building/expos/unit", json={"dong": "방이동", "jibun": "47", "hoNm": "203호"})
         check(r.status_code == 404, f"다른 호만 오면 404로 막음 (실제 {r.status_code})")
 

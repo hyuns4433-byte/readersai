@@ -1913,10 +1913,11 @@ def _expos_sums(view_units):
 
 @app.post("/api/building/expos/unit")
 def building_expos_unit():
-    """전유부에서 한 호실의 전유·공용면적만 다시 받는다.
+    """한 호실의 전유·공용면적만 다시 받는다.
 
     호실이 수백 개인 건물은 전유공용면적을 다 받을 수 없어 화면에 일부 호실의 면적이
-    비어 있다. 손님에게 보낼 호를 골랐을 때 그 호만 dongNm/hoNm으로 다시 조회한다.
+    비어 있다. 손님에게 보낼 호를 골랐을 때 그 호만 hoNm으로 다시 조회해 채운다.
+    (전유부 조회는 hoNm을 걸러 주지 않지만 전유공용면적 조회는 걸러 준다.)
     """
     init_db()
     if not is_admin():
@@ -1950,58 +1951,31 @@ def building_expos_unit():
     if dong_nm:
         bp["dongNm"] = dong_nm
 
-    payload = {"units": [], "count": 0}
-    unit = None
-    last_code, last_msg = None, ""
-    dbg = []
-    if d.get("debug_probe"):
-        nf, nt, c1, m1 = _fetch_pages(f"{BRS_BASE}/getBrExposInfo", dict(bp), 50, 1,
-                                      time.time() + 5, 2.6, 1.6)
-        fl, ft, c2, m2 = _fetch_pages(f"{BRS_BASE}/getBrExposInfo", dict(bp, hoNm=ho), 50, 1,
-                                      time.time() + 5, 2.6, 1.6)
-        anf, ant, c3, m3 = _fetch_pages(f"{BRS_BASE}/getBrExposPubuseAreaInfo", dict(bp), 50, 1,
-                                        time.time() + 5, 2.6, 1.6)
-        afl, aft, c4, m4 = _fetch_pages(f"{BRS_BASE}/getBrExposPubuseAreaInfo", dict(bp, hoNm=ho),
-                                        50, 1, time.time() + 5, 2.6, 1.6)
-        return jsonify(ok=True, probe={
-            "nofilter": {"code": c1, "msg": m1, "rows": len(nf), "total": nt,
-                         "hos": [i.get("hoNm") for i in nf[:3]]},
-            "filter": {"code": c2, "msg": m2, "rows": len(fl), "total": ft,
-                       "hos": [i.get("hoNm") for i in fl[:3]]},
-            "area_nofilter": {"code": c3, "msg": m3, "rows": len(anf), "total": ant,
-                              "hos": [i.get("hoNm") for i in anf[:3]]},
-            "area_filter": {"code": c4, "msg": m4, "rows": len(afl), "total": aft,
-                            "hos": [i.get("hoNm") for i in afl[:3]]},
-        })
-    # 대장의 호 표기가 '203'인지 '203호'인지 건물마다 다르다. 한 번 더 시도해 본다.
-    for want in [ho, re.sub(r"\s*호$", "", ho)]:
-        if not want:
+    unit, last_code, last_msg = None, None, ""
+    want_key = _expos_key("", ho)
+    tried = set()
+    # 대장의 호 표기가 '203'인지 '203호'인지 건물마다 다르다. 둘 다 시도한다.
+    for want in (ho, re.sub(r"\s*호$", "", ho)):
+        if not want or want in tried:
             continue
-        q = dict(bp, hoNm=want)
-        deadline = time.time() + 5.0
-        expos, _, e_code, e_msg = _fetch_pages(
-            f"{BRS_BASE}/getBrExposInfo", q, 50, 1, deadline, 2.6, 1.6)
-        last_code, last_msg = e_code, e_msg
-        dbg.append({"want": want, "code": e_code, "msg": e_msg, "rows": len(expos),
-                    "hos": [str(i.get("hoNm") or "") for i in expos[:6]]})
-        key = _expos_key("", want)
-        hit = [u for u in _expos_units(expos, [])["units"] if _expos_key("", u["ho"]) == key]
-        if not hit:
-            continue  # 대장에 그 호가 없다(다른 호를 엉뜃 보여 주지 않는다)
-        area, _, _, _ = _fetch_pages(f"{BRS_BASE}/getBrExposPubuseAreaInfo", q, 100, 2,
-                                     deadline, 2.6, 1.6)
-        merged = _expos_units(expos, area)["units"]
-        hit = [u for u in merged if _expos_key("", u["ho"]) == key]
+        tried.add(want)
+        area, _area_total, code, msg = _fetch_pages(
+            f"{BRS_BASE}/getBrExposPubuseAreaInfo", dict(bp, hoNm=want), 100, 2,
+            time.time() + 5.0, 2.8, 1.6)
+        last_code, last_msg = code, msg
+        hit = [u for u in _expos_units([], area)["units"]
+               if _expos_key("", u["ho"]) == want_key]
         if hit:
             unit = hit[0]
-            payload = {"units": merged, "count": len(merged)}
             break
 
     if not unit:
         # 대장이 응답하지 않은 것과 '그 호가 없음'을 구분해 알린다.
         if str(last_code) not in ("00", "000"):
-            return jsonify(ok=False, error="대장 응답이 느려 이 호실 면적을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.", debug=dbg), 502
-        return jsonify(ok=False, error="대장에서 이 호실을 찾지 못했습니다.", debug=dbg), 404
+            return jsonify(ok=False,
+                           error="대장 응답이 느려 이 호실 면적을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요."), 502
+        return jsonify(ok=False,
+                       error="대장에서 이 호실의 전유·공용면적을 찾지 못했습니다."), 404
     return jsonify(ok=True, unit=unit)
 
 
