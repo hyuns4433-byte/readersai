@@ -1952,13 +1952,16 @@ def building_expos_unit():
 
     payload = {"units": [], "count": 0}
     unit = None
+    last_code, last_msg = None, ""
     # 대장의 호 표기가 '203'인지 '203호'인지 건물마다 다르다. 한 번 더 시도해 본다.
     for want in [ho, re.sub(r"\s*호$", "", ho)]:
         if not want:
             continue
         q = dict(bp, hoNm=want)
         deadline = time.time() + 5.0
-        expos, _, _, _ = _fetch_pages(f"{BRS_BASE}/getBrExposInfo", q, 50, 1, deadline, 2.6, 1.6)
+        expos, _, e_code, e_msg = _fetch_pages(
+            f"{BRS_BASE}/getBrExposInfo", q, 50, 1, deadline, 2.6, 1.6)
+        last_code, last_msg = e_code, e_msg
         key = _expos_key("", want)
         hit = [u for u in _expos_units(expos, [])["units"] if _expos_key("", u["ho"]) == key]
         if not hit:
@@ -1973,6 +1976,9 @@ def building_expos_unit():
             break
 
     if not unit:
+        # 대장이 응답하지 않은 것과 '그 호가 없음'을 구분해 알린다.
+        if str(last_code) not in ("00", "000"):
+            return jsonify(ok=False, error="대장 응답이 느려 이 호실 면적을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요."), 502
         return jsonify(ok=False, error="대장에서 이 호실을 찾지 못했습니다."), 404
     return jsonify(ok=True, unit=unit)
 
