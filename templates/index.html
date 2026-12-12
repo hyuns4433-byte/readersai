@@ -2269,7 +2269,7 @@
       chips.appendChild(a);
       var b = el("button", "lk", "다시 조회");
       b.type = "button";
-      b.addEventListener("click", function(){ doLookup(res.address, true); });
+      b.addEventListener("click", function(){ doLookup(lookupAddr(res), true); });
       chips.appendChild(b);
       head.appendChild(chips);
     }
@@ -2908,6 +2908,13 @@
     applyZone();
     draw();
     return c;
+  }
+
+  /* 주소 확인 결과가 '방이동, 송파구…'처럼 번지 없는 표기여도 다시 조회는 지번으로 한다. */
+  function lookupAddr(res){
+    var d = String((res && res.dong) || ""), j = String((res && res.jibun) || "");
+    if (d && j) return "송파구 " + d + " " + j;
+    return String((res && res.address) || "");
   }
 
   function doLookup(addr, refresh){
