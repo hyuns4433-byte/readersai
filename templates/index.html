@@ -2429,6 +2429,15 @@
   function numTxt(n){
     return (Math.round((Number(n) || 0) * 10) / 10).toLocaleString("ko-KR");
   }
+  /* 전유·공용처럼 대장 원문과 맞춰야 하는 면적은 소수 둘째 자리까지 적는다(27.47㎡). */
+  function num2Txt(n){
+    var v = Math.round((Number(n) || 0) * 100) / 100;
+    try {
+      return v.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    } catch(e){
+      return v.toFixed(2);
+    }
+  }
   function pyTxt(n){
     var v = Number(n) || 0;
     return v ? f1(v / PYEONG_M2) : "";
@@ -2488,7 +2497,7 @@
       td.className = "a";
       var n = Number(v) || 0;
       if (!n){ td.textContent = "-"; return td; }
-      td.appendChild(document.createTextNode(numTxt(n) + "㎡"));
+      td.appendChild(document.createTextNode(num2Txt(n) + "㎡"));
       td.appendChild(el("span", "py", pyTxt(n) + "평"));
       return td;
     }
@@ -2696,7 +2705,7 @@
           tda.className = "a";
           var ar = Number(r.area) || 0;
           if (ar){
-            tda.appendChild(document.createTextNode(numTxt(ar) + "㎡"));
+            tda.appendChild(document.createTextNode(num2Txt(ar) + "㎡"));
             tda.appendChild(el("span", "py", pyTxt(ar) + "평"));
           } else {
             tda.textContent = "-";
