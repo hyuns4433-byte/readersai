@@ -1951,6 +1951,7 @@ def building_expos_unit():
         bp["dongNm"] = dong_nm
 
     payload = {"units": [], "count": 0}
+    unit = None
     # 대장의 호 표기가 '203'인지 '203호'인지 건물마다 다르다. 한 번 더 시도해 본다.
     for want in [ho, re.sub(r"\s*호$", "", ho)]:
         if not want:
@@ -1958,14 +1959,19 @@ def building_expos_unit():
         q = dict(bp, hoNm=want)
         deadline = time.time() + 5.0
         expos, _, _, _ = _fetch_pages(f"{BRS_BASE}/getBrExposInfo", q, 50, 1, deadline, 2.6, 1.6)
+        key = _expos_key("", want)
+        hit = [u for u in _expos_units(expos, [])["units"] if _expos_key("", u["ho"]) == key]
+        if not hit:
+            continue  # 대장에 그 호가 없다(다른 호를 엉뜃 보여 주지 않는다)
         area, _, _, _ = _fetch_pages(f"{BRS_BASE}/getBrExposPubuseAreaInfo", q, 100, 2,
                                      deadline, 2.6, 1.6)
-        payload = _expos_units(expos, area)
-        if payload["units"]:
+        merged = _expos_units(expos, area)["units"]
+        hit = [u for u in merged if _expos_key("", u["ho"]) == key]
+        if hit:
+            unit = hit[0]
+            payload = {"units": merged, "count": len(merged)}
             break
 
-    unit = next((u for u in payload["units"] if u.get("total")), None)
-    unit = unit or (payload["units"][0] if payload["units"] else None)
     if not unit:
         return jsonify(ok=False, error="대장에서 이 호실을 찾지 못했습니다."), 404
     return jsonify(ok=True, unit=unit)

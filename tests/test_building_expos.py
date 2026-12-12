@@ -341,6 +341,16 @@ def main():
         check(u.get("total") == 56.19 and u.get("use") == "소매점", "합계와 용도")
         r = c.post("/api/building/expos/unit", json={"dong": "방이동", "jibun": "47", "hoNm": "999호"})
         check(r.status_code == 404, f"없는 호 → 404 (실제 {r.status_code})")
+
+        # 대장이 필터를 무시하고 다른 호를 돌려줘도 그 호를 보여 주지 않는다
+        leaders._call_page = lambda url, params, budget_s=3.5: (
+            ("00", "", [{"hoNm": "108호", "flrNoNm": "1층", "mainPurpsCdNm": "소매점"}], 1)
+            if "Pubuse" not in url else
+            ("00", "", [{"hoNm": "108호", "exposPubuseGbCdNm": "전유", "area": "33.06"}], 1))
+        r = c.post("/api/building/expos/unit", json={"dong": "방이동", "jibun": "47", "hoNm": "203호"})
+        check(r.status_code == 404, f"다른 호만 오면 404로 막음 (실제 {r.status_code})")
+
+        leaders._call_page = only_ho
         r = c.post("/api/building/expos/unit", json={"dong": "", "jibun": "", "hoNm": "203호"})
         check(r.status_code == 400, f"주소 없음 → 400 (실제 {r.status_code})")
     finally:
