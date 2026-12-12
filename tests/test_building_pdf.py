@@ -154,6 +154,74 @@ def main():
     r = c2.get("/s/nonexistent")
     check(r.status_code == 404, "손님 링크 공개 경로는 그대로 404")
 
+    print("[7] 건축물대장 손님 공유 - 로그인 전 잠금")
+    r = c2.post("/api/building/shares", json=SAMPLE)
+    check(r.status_code == 401, f"로그인 전 POST /api/building/shares → 401 (실제 {r.status_code})")
+    check((r.get_json() or {}).get("ok") is False, "401 응답은 ok=false JSON")
+
+    print("[8] 손님 공유 링크 생성")
+    r = c.post("/api/building/shares", json=SAMPLE)
+    check(r.status_code == 200, f"로그인 후 POST /api/building/shares → 200 (실제 {r.status_code})")
+    j = r.get_json() or {}
+    bid = j.get("id") or ""
+    check(j.get("ok") is True, "ok=true")
+    check(bool(re.fullmatch(r"[a-z0-9]{8}", bid)), f"8자리 ID (실제 {bid!r})")
+    check(j.get("url", "").endswith("/b/" + bid), f"url = /b/<id> (실제 {j.get('url')})")
+    check(j.get("pdf_url", "").endswith("/b/" + bid + ".pdf"), f"pdf_url = /b/<id>.pdf (실제 {j.get('pdf_url')})")
+
+    r = c.post("/api/building/shares", json={"address": "방이동 62-12", "building": {"title": {}, "floors": []}})
+    check(r.status_code == 400, f"자료가 없으면 400 (실제 {r.status_code})")
+
+    print("[9] 손님 페이지(/b/<id>) - 로그인 없이")
+    r = c2.get("/b/" + bid)
+    check(r.status_code == 200, f"비로그인 GET /b/<id> → 200 (실제 {r.status_code})")
+    html = r.get_data(as_text=True)
+    for needle in ["리더스 부동산 행정사", "리더스부동산 연결", "010-8913-1255", "02-423-7797",
+                   "tel:01089131255", "표제부", "층별 개요", "대지위치", "위례성대로12길 7",
+                   "리더스빌딩", "제2종근린생활시설", "232.6m²", "70.4평", "정부24·세움터"]:
+        check(needle in html, f"손님 페이지에 '{needle}' 있음")
+    check(("/b/" + bid + ".pdf") in html, "손님 페이지에 PDF 저장 링크(/b/<id>.pdf) 있음")
+    # 층별개요는 지하 → 지상 차례로 정리된다.
+    tail = html.split("층별 개요")[-1]
+    order = [tail.index(x) for x in ["창고", "소매점", "사무소"] if x in tail]
+    check(len(order) == 3 and order == sorted(order), "손님 페이지 층별개요가 지하 → 지상 순")
+    check("리더스 홈" not in html and "경쟁" not in html, "관리자 화면 요소는 손님 페이지에 없음")
+
+    print("[10] 손님 PDF(/b/<id>.pdf) - 로그인 없이")
+    r = c2.get("/b/" + bid + ".pdf")
+    check(r.status_code == 200, f"비로그인 GET /b/<id>.pdf → 200 (실제 {r.status_code})")
+    check(r.data[:4] == b"%PDF", "응답이 PDF 바이트로 시작")
+    check(r.headers.get("Content-Type", "").startswith("application/pdf"), "Content-Type application/pdf")
+    disp = r.headers.get("Content-Disposition", "")
+    check("attachment" in disp and "filename*=UTF-8''" in disp, f"첨부 파일명 헤더: {disp}")
+    check("%EA%B1%B4%EC%B6%95%EB%AC%BC%EB%8C%80%EC%9E%A5_%EB%B0%A9%EC%9D%B4%EB%8F%9962-12.pdf" in disp,
+          f"파일명이 '건축물대장_방이동62-12.pdf' (실제 {disp})")
+    gtext, gpages = pdf_text(r.data)
+    for needle in ["리더스 부동산 행정사", "표제부", "리더스빌딩", "층별 개요", "정부24·세움터"]:
+        check(needle in gtext, f"손님 PDF 글자에 '{needle}' 있음")
+    print(f"  · 쪽수 {gpages}, 크기 {len(r.data):,} bytes")
+
+    print("[11] 없는 공유 ID → 404")
+    r = c2.get("/b/zzzzzzzz")
+    check(r.status_code == 404, f"없는 ID 페이지 → 404 (실제 {r.status_code})")
+    r = c2.get("/b/zzzzzzzz.pdf")
+    check(r.status_code == 404, f"없는 ID PDF → 404 (실제 {r.status_code})")
+    r = c2.get("/b/" + bid)
+    check(r.status_code == 200, "/b/<id> 경로가 .pdf 라우트에 먹히지 않음")
+
+    print("[12] 공유 링크는 그때의 표제부를 그대로 보관")
+    r = c.post("/api/building/shares", json={
+        "address": "서울특별시 송파구 방이동 62-12", "jibun": "62-12", "dong": "방이동",
+        "road_address": "서울특별시 송파구 위례성대로12길 7",
+        "building": {"title": {"platPlc": "서울특별시 송파구 방이동 62-12", "bldNm": "두번째빌딩"},
+                     "floors": [{"gb": "지상", "floor": "1", "use": "소매점", "area": "80.5"}]},
+    })
+    bid2 = (r.get_json() or {}).get("id") or ""
+    check(r.status_code == 200 and bid2 and bid2 != bid, "같은 자료로 또 만들어도 새 ID")
+    html2 = c2.get("/b/" + bid2).get_data(as_text=True)
+    check("두번째빌딩" in html2, "두 번째 링크는 그 자료만 보여 줌")
+    check("리더스빌딩" not in html2, "다른 링크의 내용은 섞이지 않음")
+
     print("\n모두 통과")
 
 

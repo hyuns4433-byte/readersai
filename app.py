@@ -378,6 +378,10 @@ SCHEMA_SQLITE = [
         title TEXT NOT NULL DEFAULT '',
         payload TEXT NOT NULL,
         created_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS building_shares (
+        id TEXT PRIMARY KEY,
+        payload TEXT NOT NULL,
+        created_at TEXT NOT NULL)""",
 ]
 
 SCHEMA_PG = [
@@ -434,6 +438,10 @@ SCHEMA_PG = [
     """CREATE TABLE IF NOT EXISTS shares (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL DEFAULT '',
+        payload TEXT NOT NULL,
+        created_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS building_shares (
+        id TEXT PRIMARY KEY,
         payload TEXT NOT NULL,
         created_at TEXT NOT NULL)""",
 ]
@@ -745,6 +753,7 @@ def is_admin():
 PUBLIC_ENDPOINTS = {
     "healthz", "login", "do_login", "logout",
     "view_share", "view_share_pdf", "static",
+    "view_building_share", "view_building_share_pdf",
 }
 
 
@@ -1389,6 +1398,43 @@ def building_pdf():
         return jsonify(ok=False, error="로그인이 필요합니다."), 401
 
     d = request.get_json(silent=True) or {}
+    p = _building_request(d)
+    if not _building_title_rows(p["title"]) and not p["floors"]:
+        return jsonify(ok=False, error="표제부·층별개요 자료가 없습니다. 주소를 먼저 조회해 주세요."), 400
+
+    issued = datetime.now(KST).strftime("%Y-%m-%d %H:%M")
+
+    try:
+        pdf_bytes = _build_building_pdf(p["address"], p["jibun"], p["road_address"],
+                                        p["title"], p["floors"], issued)
+    except Exception as e:  # noqa: BLE001 — PDF 라이브러리 오류를 500 JSON으로 돌려준다
+        app.logger.exception("building pdf failed")
+        return jsonify(ok=False, error=f"PDF를 만들지 못했습니다. ({type(e).__name__})"), 500
+
+    fname = _building_file_name(p["dong"], p["jibun"], p["title"], p["address"])
+    disp = ("attachment; filename=\"building.pdf\"; "
+            f"filename*=UTF-8''{urllib.parse.quote(fname)}")
+    return Response(pdf_bytes, mimetype="application/pdf",
+                    headers={"Content-Disposition": disp, "Cache-Control": "no-store"})
+
+
+# ---------------------------------------------------------------- 건축물대장 손님 공유
+
+# 손님 링크 ID에 쓰는 글자(0·o·1·l 처럼 헷갈리는 글자는 뺏다).
+BID_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+
+
+def _new_bid():
+    """손님 링크용 8자리 ID. 이미 쓰는 ID면 다시 뽑는다."""
+    for _ in range(8):
+        bid = "".join(secrets.choice(BID_ALPHABET) for _ in range(8))
+        if not q("SELECT 1 AS y FROM building_shares WHERE id=?", (bid,)):
+            return bid
+    return "".join(secrets.choice(BID_ALPHABET) for _ in range(8))
+
+
+def _building_request(d):
+    """요청 JSON → 저장·PDF에 쓰는 건축물대장 자료(주소·표제부·층별개요)."""
     b = d.get("building") if isinstance(d.get("building"), dict) else {}
     raw_title = b.get("title") if isinstance(b.get("title"), dict) else {}
     raw_floors = b.get("floors") if isinstance(b.get("floors"), list) else []
@@ -1406,28 +1452,133 @@ def building_pdf():
             "area": clean(it.get("area"), 40),
         })
 
-    if not _building_title_rows(title) and not floors:
-        return jsonify(ok=False, error="표제부·층별개요 자료가 없습니다. 주소를 먼저 조회해 주세요."), 400
-
     # 문서 첫머리 주소는 대장에 적힌 대지위치를 쓴다(지오코더가 돌려준 긴 주소 대신).
     address = (clean(title.get("platPlc"), 160) or clean(d.get("address"), 160)
                or clean(title.get("newPlatPlc"), 160))
-    jibun = clean(d.get("jibun"), 40)
-    dong = clean(d.get("dong"), 20)
-    road = clean(d.get("road_address"), 160) or clean(title.get("newPlatPlc"), 160)
-    issued = datetime.now(KST).strftime("%Y-%m-%d %H:%M")
+    return {
+        "address": address,
+        "jibun": clean(d.get("jibun"), 40),
+        "dong": clean(d.get("dong"), 20),
+        "road_address": clean(d.get("road_address"), 160) or clean(title.get("newPlatPlc"), 160),
+        "title": title,
+        "floors": floors,
+    }
 
-    try:
-        pdf_bytes = _build_building_pdf(address, jibun, road, title, floors, issued)
-    except Exception as e:  # noqa: BLE001 — PDF 라이브러리 오류를 500 JSON으로 돌려준다
-        app.logger.exception("building pdf failed")
-        return jsonify(ok=False, error=f"PDF를 만들지 못했습니다. ({type(e).__name__})"), 500
 
+def _building_file_name(dong, jibun, title, address):
+    """내려받는 파일 이름: 건축물대장_{동}{번지}.pdf."""
     base = f"{dong}{jibun}" if (dong and jibun) else (
-        title.get("bldNm") or title.get("platPlc") or address or "건축물대장")
+        (title or {}).get("bldNm") or (title or {}).get("platPlc") or address or "건축물대장")
     base = re.sub(r"[\\/:*?\"<>|]+", "_", str(base))
     base = re.sub(r"\s+", "", base)[:60] or "건축물대장"
-    fname = f"건축물대장_{base}.pdf"
+    return f"건축물대장_{base}.pdf"
+
+
+def _get_building_share(bid):
+    """건축물대장 공유 자료 1건(없으면 None)."""
+    bid = clean(bid, 16)
+    if not bid:
+        return None
+    rows = q("SELECT id, payload, created_at FROM building_shares WHERE id=?", (bid,))
+    if not rows:
+        return None
+    r = rows[0]
+    try:
+        payload = json.loads(r["payload"])
+    except Exception:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    payload["id"] = r["id"]
+    payload["created_at"] = r["created_at"] or ""
+    return payload
+
+
+@app.post("/api/building/shares")
+def create_building_share():
+    """표제부·층별개요를 손님이 열 수 있는 링크로 저장한다(로그인 전용)."""
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+
+    d = request.get_json(silent=True) or {}
+    p = _building_request(d)
+    if not _building_title_rows(p["title"]) and not p["floors"]:
+        return jsonify(ok=False, error="공유할 표제부·층별개요 자료가 없습니다. 주소를 먼저 조회해 주세요."), 400
+
+    bid = _new_bid()
+    x(
+        "INSERT INTO building_shares(id, payload, created_at) VALUES(?,?,?)",
+        (bid, json.dumps({
+            "address": p["address"], "jibun": p["jibun"], "dong": p["dong"],
+            "road_address": p["road_address"],
+            "building": {"title": p["title"], "floors": p["floors"]},
+        }, ensure_ascii=False), now_iso()),
+    )
+    base = request.host_url.rstrip("/")
+    return jsonify(ok=True, id=bid, url=f"{base}/b/{bid}", pdf_url=f"{base}/b/{bid}.pdf")
+
+
+@app.get("/b/<bid>")
+def view_building_share(bid):
+    """손님에게 보낸 건축물대장 표제부 페이지(로그인 없이 열린다)."""
+    init_db()
+    p = _get_building_share(bid)
+    if not p:
+        return render_template("building_share.html", not_found=True, bid="",
+                               address="", jibun="", road="", issued="",
+                               title_rows=[], floors=[], floor_count=0, pdf_url=""), 404
+
+    b = p.get("building") or {}
+    title = b.get("title") if isinstance(b.get("title"), dict) else {}
+    raw_floors = b.get("floors") if isinstance(b.get("floors"), list) else []
+
+    floors = []
+    for f in sorted([x for x in raw_floors if isinstance(x, dict)], key=_floor_order):
+        gb = str(f.get("gb") or "")
+        fl = str(f.get("floor") or "")
+        floors.append({
+            "gb": gb,
+            "floor": fl + ("" if fl.endswith("층") else "층") if fl else "",
+            "use": str(f.get("use") or ""),
+            "area": _pdf_value(f.get("area"), "area"),
+        })
+
+    return render_template(
+        "building_share.html",
+        not_found=False,
+        bid=p["id"],
+        address=p.get("address") or "",
+        jibun=p.get("jibun") or "",
+        road=p.get("road_address") or "",
+        issued=(p.get("created_at") or "").replace("T", " ")[:16],
+        title_rows=_building_title_rows(title),
+        floors=floors,
+        floor_count=len(raw_floors),
+        pdf_url=f"/b/{p['id']}.pdf",
+    )
+
+
+@app.get("/b/<bid>.pdf")
+def view_building_share_pdf(bid):
+    """손님이 링크에서 바로 내려받는 표제부 PDF(로그인 없이 열린다)."""
+    init_db()
+    p = _get_building_share(bid)
+    if not p:
+        abort(404)
+    b = p.get("building") or {}
+    title = b.get("title") if isinstance(b.get("title"), dict) else {}
+    floors = b.get("floors") if isinstance(b.get("floors"), list) else []
+    issued = (p.get("created_at") or "").replace("T", " ")[:16]
+
+    try:
+        pdf_bytes = _build_building_pdf(p.get("address") or "", p.get("jibun") or "",
+                                        p.get("road_address") or "", title, floors, issued)
+    except Exception:  # noqa: BLE001 — 손님 화면에는 PDF 오류를 500으로만 알린다
+        app.logger.exception("building share pdf failed")
+        abort(500)
+
+    fname = _building_file_name(p.get("dong"), p.get("jibun"), title, p.get("address"))
     disp = ("attachment; filename=\"building.pdf\"; "
             f"filename*=UTF-8''{urllib.parse.quote(fname)}")
     return Response(pdf_bytes, mimetype="application/pdf",

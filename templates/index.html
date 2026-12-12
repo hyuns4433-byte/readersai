@@ -244,7 +244,9 @@
       border:1px solid var(--line); border-radius:8px; padding:5px 9px; background:var(--card)}
   .lk.pdfbtn{background:var(--green2); border-color:var(--green2); color:#fff; font-weight:700}
   .lk.pdfbtn:disabled{opacity:.55; cursor:default}
-  @media (prefers-color-scheme: dark){ .lk{color:#e6d7ae} }
+  .lk.sharebtn{background:var(--ink); border-color:var(--ink); color:var(--card); font-weight:700}
+  .lk.sharebtn:disabled{opacity:.55; cursor:default}
+  @media (prefers-color-scheme: dark){ .lk{color:#e6d7ae} .lk.pdfbtn{color:#fff} .lk.sharebtn{color:#111827} }
   .skeleton{color:var(--muted); font-size:13px; padding:20px 4px; text-align:center}
 
   /* ── 신축 규모 가계산 ── */
@@ -419,6 +421,20 @@
     font-size:13px; padding:12px 13px; border-radius:11px; cursor:pointer;
   }
   .err{color:#b3452f; font-size:12px; min-height:16px; margin-top:6px}
+
+  /* ── 건축물대장 손님 공유 팝업 ── */
+  .bs-acts{
+    display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:12px;
+    border-top:1px solid var(--line); padding-top:12px;
+  }
+  .bs-acts button{
+    font-family:inherit; font-size:13.5px; font-weight:700; padding:12px 8px; border-radius:11px;
+    border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer;
+  }
+  .bs-acts button.strong{background:var(--green2); border-color:var(--green2); color:#fff}
+  .bs-acts button.wide{grid-column:1 / -1}
+  .bs-acts button[hidden]{display:none}
+  .bs-acts button:disabled{opacity:.55; cursor:default}
 
   /* ── 토스트 ── */
   .toast{
@@ -750,6 +766,29 @@
       <button class="save" id="shareGen" type="button">링크 생성</button>
       <button class="save" id="shareCopy" type="button" hidden>링크 복사</button>
       <button class="save" id="shareNative" type="button" hidden>공유하기</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-back" id="bshareModal" hidden>
+  <div class="sheet">
+    <div class="grip"></div>
+    <h2>건축물대장 손님 공유</h2>
+    <p class="sub" id="bshareSub">손님에게 보낼 표제부 링크입니다. 손님은 링크에서 표제부·층별개요를 보고 바로 전화하거나 PDF로 받을 수 있습니다.</p>
+    <div id="bshareResult" hidden>
+      <div class="fld">
+        <label>공유 주소</label>
+        <div class="share-url" id="bshareUrlBox"></div>
+      </div>
+      <div class="err" id="bshareErr"></div>
+      <div class="bs-acts">
+        <button class="strong" id="bshareCopy" type="button">링크 복사</button>
+        <button id="bshareOpen" type="button">링크 열기</button>
+        <button id="bsharePdf" type="button">PDF 저장</button>
+        <button id="bshareFile" type="button" hidden>PDF 파일 바로 공유</button>
+        <button id="bshareNative" type="button" hidden>공유하기</button>
+        <button id="bshareClose" type="button" class="wide">닫기</button>
+      </div>
     </div>
   </div>
 </div>
@@ -2035,6 +2074,80 @@
     }).then(done, done);
   }
 
+  /* ── 건축물대장 표제부 → 손님 공유 ──
+     서버(POST api/building/shares)에 표제부를 저장해 손님이 열 수 있는 링크를 만들고,
+     휴대폰이면 바로 공유 시트를 띄운다. 안 되면 링크 복사·열기·PDF를 고르는 팝업을 쓴다. */
+  var BSHARE = { url: "", pdf: "", title: "", fname: "" };
+
+  function buildingShareBody(res){
+    var b = (res && res.building) || {};
+    return {
+      address: (res && res.address) || "",
+      jibun: (res && res.jibun) || "",
+      dong: (res && res.dong) || "",
+      road_address: (b.title && b.title.newPlatPlc) || "",
+      building: { title: b.title || {}, floors: b.floors || [] }
+    };
+  }
+
+  function buildingShareTitle(res){
+    var t = ((res && res.building) || {}).title || {};
+    var tail = t.bldNm || (res && res.address) || "";
+    return "건축물대장 표제부" + (tail ? " · " + tail : "") + " (리더스부동산)";
+  }
+
+  function nativeShareLink(){
+    if (!BSHARE.url || !navigator.share) return;
+    try {
+      navigator.share({ title: BSHARE.title, text: BSHARE.title, url: BSHARE.url })
+        .then(function(){ $("bshareModal").hidden = true; },
+              function(){});  /* 취소·미지원 → 팝업에 둔다 */
+    } catch(e){}
+  }
+
+  function openBuildingShare(){
+    $("bshareUrlBox").textContent = BSHARE.url;
+    $("bshareErr").textContent = "";
+    $("bshareResult").hidden = false;
+    $("bshareNative").hidden = !navigator.share;
+    $("bshareFile").hidden = !(navigator.share && navigator.canShare);
+    $("bshareModal").hidden = false;
+    nativeShareLink();
+  }
+
+  function shareBuilding(btn, res){
+    var label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "링크 만드는 중…";
+    function done(){ btn.disabled = false; btn.textContent = label; }
+    fetch("api/building/shares", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(buildingShareBody(res))
+    }).then(function(r){
+      if (r.status === 401){
+        location.href = "/login?next=" + encodeURIComponent(location.pathname);
+        throw new Error("로그인이 필요합니다.");
+      }
+      return r.json().catch(function(){ return {}; }).then(function(j){
+        if (!r.ok || !j.ok){
+          throw new Error((j && j.error) || ("공유 링크를 만들지 못했습니다. (" + r.status + ")"));
+        }
+        return j;
+      });
+    }).then(function(j){
+      var origin = location.origin;
+      BSHARE.url = j.url || (origin + "/b/" + j.id);
+      BSHARE.pdf = j.pdf_url || (origin + "/b/" + j.id + ".pdf");
+      BSHARE.title = buildingShareTitle(res);
+      BSHARE.fname = buildingPdfName(res);
+      openBuildingShare();
+    }).catch(function(e){
+      toast((e && e.message) || "공유 링크를 만들지 못했습니다.");
+    }).then(done, done);
+  }
+
   function renderLookup(res){
     var out = $("lookupOut");
     out.textContent = "";
@@ -2104,6 +2217,11 @@
       pbtn.title = "건축물대장 표제부를 손님에게 보낼 PDF로 저장";
       pbtn.addEventListener("click", function(){ saveBuildingPdf(pbtn, res); });
       pbar.appendChild(pbtn);
+      var sbtn = el("button", "lk sharebtn", "손님 공유");
+      sbtn.type = "button";
+      sbtn.title = "표제부를 손님이 열 수 있는 링크로 보내기(카카오톡·문자)";
+      sbtn.addEventListener("click", function(){ shareBuilding(sbtn, res); });
+      pbar.appendChild(sbtn);
       bc.appendChild(pbar);
       if (IN_APP_BROWSER){
         bc.appendChild(el("div", "when", "카카오톡 같은 앱 안에서는 파일이 바로 안 보일 수 있습니다. 오른쪽 위 ⋯ → ‘다른 브라우저로 열기’로 받아 주세요."));
@@ -2919,6 +3037,62 @@
           url: lastShareUrl
         });
       } catch(e){}
+    });
+  }
+
+  if ($("bshareClose")){
+    $("bshareClose").addEventListener("click", function(){ $("bshareModal").hidden = true; });
+  }
+  if ($("bshareCopy")){
+    $("bshareCopy").addEventListener("click", async function(){
+      if (!BSHARE.url) return;
+      try {
+        await navigator.clipboard.writeText(BSHARE.url);
+        toast("건축물대장 공유 링크가 복사되었습니다.");
+      } catch(e){
+        toast("링크를 길게 눌러 복사해 주세요.");
+      }
+    });
+  }
+  if ($("bshareOpen")){
+    $("bshareOpen").addEventListener("click", function(){
+      if (BSHARE.url) window.open(BSHARE.url, "_blank", "noopener");
+    });
+  }
+  if ($("bsharePdf")){
+    $("bsharePdf").addEventListener("click", function(){
+      if (BSHARE.pdf) location.href = BSHARE.pdf;
+    });
+  }
+  if ($("bshareNative")){
+    $("bshareNative").addEventListener("click", function(){ nativeShareLink(); });
+  }
+  if ($("bshareFile")){
+    $("bshareFile").addEventListener("click", async function(){
+      if (!BSHARE.pdf) return;
+      var b = $("bshareFile");
+      var label = b.textContent;
+      b.disabled = true; b.textContent = "PDF 준비 중…";
+      try {
+        var r = await fetch(BSHARE.pdf, { credentials: "same-origin" });
+        if (!r.ok) throw new Error("pdf");
+        var blob = await r.blob();
+        var name = BSHARE.fname || "건축물대장_표제부.pdf";
+        var cd = r.headers.get("Content-Disposition") || "";
+        var m = cd.match(/filename\*=UTF-8''([^;]+)/i);
+        if (m){ try { name = decodeURIComponent(m[1]); } catch(e){} }
+        var file = new File([blob], name, { type: "application/pdf" });
+        if (!navigator.canShare || !navigator.canShare({ files: [file] })){
+          toast("이 브라우저에서는 PDF 파일을 바로 보낼 수 없습니다. ‘PDF 저장’을 눌러 주세요.");
+          return;
+        }
+        await navigator.share({ files: [file], title: BSHARE.title, text: BSHARE.title + "\n" + BSHARE.url });
+      } catch(e){
+        if (e && e.name === "AbortError") return;
+        toast("PDF 파일을 바로 공유하지 못했습니다. ‘PDF 저장’을 눌러 주세요.");
+      } finally {
+        b.disabled = false; b.textContent = label;
+      }
     });
   }
 
