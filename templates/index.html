@@ -481,15 +481,19 @@
     background:var(--card); border:1.25px solid var(--line); border-radius:9px; padding:8px 10px;
   }
   .expos-head input::placeholder{color:var(--muted); font-size:12px}
-  .etbl-wrap{overflow-x:auto; margin-top:8px; -webkit-overflow-scrolling:touch}
-  table.etbl{width:100%; min-width:342px; border-collapse:collapse; font-size:12.2px}
+  .etbl-wrap{overflow-x:auto; margin-top:8px; -webkit-overflow-scrolling:touch; max-width:920px}
+  table.etbl{width:100%; min-width:342px; max-width:920px; border-collapse:collapse; font-size:12.2px; table-layout:fixed}
+  table.etbl col.c-name{width:17%}
+  table.etbl col.c-floor{width:9%}
+  table.etbl col.c-use{width:32%}
+  table.etbl col.c-area{width:14%}
   table.etbl th, table.etbl td{border-bottom:1px dashed var(--line); padding:6px 4px; text-align:right;
     font-variant-numeric:tabular-nums; vertical-align:top}
   table.etbl th{font-size:11px; color:var(--muted); font-weight:700; background:var(--card); text-align:right}
   table.etbl th.l, table.etbl td.l{text-align:left}
   table.etbl td.n{font-weight:800; white-space:nowrap}
   table.etbl td.f{white-space:nowrap; color:var(--muted)}
-  table.etbl td.u{font-size:11.5px; color:var(--muted); word-break:break-all}
+  table.etbl td.u{font-size:11.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   table.etbl td.a{white-space:nowrap}
   table.etbl td .py{display:block; font-size:10.5px; color:var(--muted); font-weight:600}
   table.etbl tbody tr:last-child td{border-bottom:0}
