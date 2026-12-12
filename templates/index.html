@@ -3842,7 +3842,7 @@
       : (HV.err ? "목록을 불러오지 못했습니다" : "아직 수집된 주택 매물이 0건입니다");
     $("hSub").textContent = total
       ? span + " 수집 " + total + "건 · 마지막 갱신 " +
-        (HV.data.updated_at ? compDate(HV.data.updated_at) : "-")
+        (HV.data.updated_at ? compDate(String(HV.data.updated_at).slice(0, 10)) : "-")
       : (HV.err ? "목록을 불러오지 못했습니다. 잠시 뒤 탭을 다시 열어 주세요."
                 : "송파구 주택(다세대·다가구·연립·단독) 전세·월세·매매");
     renderHousingChips();
