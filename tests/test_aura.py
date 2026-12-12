@@ -53,9 +53,10 @@ def main():
         'id="viewAura"',
         'data-aura="want"', 'data-aura="have"',
         ">구합니다<", ">매물있어요<",
-        'id="awType"', 'id="awTrade"', 'id="awDate"',
+        'id="awType"', 'id="awTrade"', 'id="awDate"', 'id="awPy"',
         'id="awTypeChips"', 'id="awTradeChips"', 'id="awCount"',
-        'id="ahMatrix"', 'id="ahDong"', 'id="ahType"', 'id="ahTrade"',
+        'id="ahMatrix"', 'id="ahDong"', 'id="ahType"', 'id="ahTrade"', 'id="ahPy"',
+        "포룸", "희망 평수", "전용 평수", "전체 평수", "10~20평", "30평 이상",
         "송파아우라 연동 전입니다.",
         "내일 로그인 후 ‘구합니다’ 글이 룸·금액별로 정리되어 표시됩니다.",
         "내일 로그인 후 동별 ‘매물있어요’ 현황이 정리되어 표시됩니다.",
@@ -78,6 +79,10 @@ def main():
     check((j.get("want") or {}).get("rows") == [], "want.rows 는 빈 배열")
     check((j.get("have") or {}).get("rows") == [], "have.rows 는 빈 배열")
     check((j.get("have") or {}).get("by_dong") == {}, "have.by_dong 는 빈 객체")
+    check(j.get("types") == ["원룸", "투룸", "쓰리룸", "포룸", "상가", "사무실", "건물·주택"],
+          f"유형 목록(포룸 포함): {j.get('types')}")
+    check(j.get("py_bands") == ["~10평", "10~20평", "20~30평", "30평 이상"],
+          f"평수 구간: {j.get('py_bands')}")
 
     print("[5] 기존 API도 그대로")
     r = c.get("/api/load")

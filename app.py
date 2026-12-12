@@ -2507,15 +2507,20 @@ def aura_summary():
 
     화면(`송파아우라` 탭)은 이 응답 모양에 맞춰 미리 만들어 두었다. 게시글 수집을
     붙일 때 아래를 채우면 화면이 그대로 그린다. 숫자는 게시글에서 센다.
-    - want.rows: 구합니다 글 [{date,type,trade,price,dong,title,author,url}]
-    - have.rows: 매물있어요 글 [{date,dong,type,trade,price,title,author,url}]
+    - want.rows: 구합니다 글 [{date,type,trade,price,py,dong,title,author,url}]
+    - have.rows: 매물있어요 글 [{date,dong,type,trade,price,py,title,author,url}]
     - have.by_dong: {동: {유형: 건수, total: 건수}}
+    type 은 AURA_TYPES 중 하나(원룸·투룸·쓰리룸·포룸·상가·사무실·건물·주택),
+    py 는 희망/전용 평수(숫자, 예: 18.1).
     """
     return jsonify(
         ok=True,
         ready=False,
         updated_at=None,
         source="송파아우라(property2016.cafe24.com)",
+        types=["원룸", "투룸", "쓰리룸", "포룸", "상가", "사무실", "건물·주택"],
+        trades=["월세", "전세", "매매"],
+        py_bands=["~10평", "10~20평", "20~30평", "30평 이상"],
         want={"rows": []},
         have={"rows": [], "by_dong": {}},
     )

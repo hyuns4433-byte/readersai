@@ -415,11 +415,12 @@
   .achip b{font-size:11.5px; font-weight:800; color:var(--ink); font-variant-numeric:tabular-nums}
   .achip[data-on="1"]{background:var(--green2); border-color:var(--green2); color:#fff}
   .achip[data-on="1"] b{color:#fff}
-  .afilters{display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin:10px 0 0}
+  .afilters{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:10px 0 0}
   .afilters input{grid-column:1 / -1}
+  .afilters .wide{grid-column:1 / -1}
+  .afilters #ahPy{grid-column:1 / -1}
   .afilters select{font-size:13px; padding-left:9px; padding-right:24px}
-  .afilters.wide2{grid-template-columns:1fr 1fr}
-  .afilters.wide2 #ahDong{grid-column:1 / -1}
+  table.etbl.a6{min-width:470px}
   .aura-tbl .etbl-wrap{margin-top:0}
   .aura-tbl .empty{border:0; background:transparent; padding:20px 8px 8px}
   table.etbl.mx{min-width:560px}
@@ -441,10 +442,8 @@
   }
   .hs .price{margin:5px 0 2px}
   @media (min-width:820px){
-    .afilters{grid-template-columns:1.7fr repeat(3, minmax(0,1fr))}
-    .afilters input{grid-column:auto}
-    .afilters.wide2{grid-template-columns:1.2fr 1fr 1fr}
-    .afilters.wide2 #ahDong{grid-column:auto}
+    .afilters{grid-template-columns:1.7fr repeat(4, minmax(0,1fr))}
+    .afilters input, .afilters .wide, .afilters #ahPy{grid-column:auto}
   }
   /* 탭이 5개가 되어도 좁은 화면에서 한 줄에 들어가게. 작은 화면에서는 건수 배지를 숨긴다. */
   @media (max-width:560px){
@@ -795,6 +794,7 @@
         <input id="awQ" type="search" placeholder="구하는 내용·지역 검색 (예: 방이동 투룸, 상가 1층)" autocomplete="off">
         <select id="awType" aria-label="유형·룸 구분"></select>
         <select id="awTrade" aria-label="거래·금액 구분"></select>
+        <select id="awPy" aria-label="희망 평수"></select>
         <select id="awDate" aria-label="게시 날짜"></select>
       </div>
 
@@ -813,13 +813,13 @@
 
       <div class="card aura-tbl">
         <div class="etbl-wrap">
-          <table class="etbl">
+          <table class="etbl a6">
             <colgroup>
-              <col style="width:13%"><col style="width:13%"><col style="width:22%"><col style="width:14%"><col style="width:38%">
+              <col style="width:11%"><col style="width:11%"><col style="width:19%"><col style="width:12%"><col style="width:12%"><col style="width:35%">
             </colgroup>
             <thead>
               <tr>
-                <th class="l">게시일</th><th class="l">유형</th><th class="l">거래·금액</th><th class="l">지역</th><th class="l">구하는 내용</th>
+                <th class="l">게시일</th><th class="l">유형</th><th class="l">거래·금액</th><th class="l">희망 평수</th><th class="l">지역</th><th class="l">구하는 내용</th>
               </tr>
             </thead>
             <tbody id="awRows"></tbody>
@@ -844,10 +844,11 @@
         <p class="aura-note">동별로 어떤 유형의 ‘매물있어요’ 글이 올라왔는지 한 표에 모읍니다. 표는 좌우로 넘겨 볼 수 있습니다.</p>
       </div>
 
-      <div class="afilters wide2">
-        <select id="ahDong" aria-label="동 선택"></select>
+      <div class="afilters">
+        <select class="wide" id="ahDong" aria-label="동 선택"></select>
         <select id="ahType" aria-label="유형 구분"></select>
         <select id="ahTrade" aria-label="거래 구분"></select>
+        <select id="ahPy" aria-label="전용 평수"></select>
       </div>
 
       <div class="crow" style="margin-top:11px">
@@ -856,13 +857,13 @@
 
       <div class="card aura-tbl">
         <div class="etbl-wrap">
-          <table class="etbl">
+          <table class="etbl a6">
             <colgroup>
-              <col style="width:14%"><col style="width:14%"><col style="width:13%"><col style="width:21%"><col style="width:38%">
+              <col style="width:12%"><col style="width:11%"><col style="width:10%"><col style="width:18%"><col style="width:12%"><col style="width:37%">
             </colgroup>
             <thead>
               <tr>
-                <th class="l">동</th><th class="l">유형</th><th class="l">거래</th><th class="l">금액</th><th class="l">매물 요약</th>
+                <th class="l">동</th><th class="l">유형</th><th class="l">거래</th><th class="l">금액</th><th class="l">전용 평수</th><th class="l">매물 요약</th>
               </tr>
             </thead>
             <tbody id="ahRows"></tbody>
@@ -3314,11 +3315,13 @@
 
   /* ── 송파아우라 ──
      화면 틀 + 데이터 자리. 서버 /api/aura/summary 가 ready:true 와 함께
-       want: {rows:[{date,type,trade,price,dong,title,author,url}]}
+       want: {rows:[{date,type,trade,price,py,dong,title,author,url}]}
        have: {rows:[...], by_dong:{동:{유형:건수, total:건수}}}
-     를 주면 그대로 그린다. 연동 전(ready:false)에는 '연동 전' 안내와 '–' 자리만 보인다. */
-  var AURA_TYPES = ["원룸", "투룸", "쓰리룸+", "상가", "사무실", "건물·주택"];
+     를 주면 그대로 그린다. 연동 전(ready:false)에는 '연동 전' 안내와 '–' 자리만 보인다.
+     type 은 원룸·투룸·쓰리룸·포룸·상가·사무실·건물·주택 중 하나, py 는 전용/희망 평수(숫자). */
+  var AURA_TYPES = ["원룸", "투룸", "쓰리룸", "포룸", "상가", "사무실", "건물·주택"];
   var AURA_TRADES = ["월세", "전세", "매매"];
+  var AURA_PY = ["~10평", "10~20평", "20~30평", "30평 이상"];
   var AURA_DONGS = ["잠실동", "신천동", "풍납동", "송파동", "석촌동", "삼전동", "가락동",
                     "문정동", "장지동", "방이동", "오금동", "거여동", "마천동"];
   var AURA_DATES = [["2", "최근 2일"], ["7", "최근 7일"], ["30", "최근 30일"], ["", "전체 기간"]];
@@ -3326,13 +3329,13 @@
     busy: false,
     data: null,
     f: {
-      want: { q: "", type: "", trade: "", date: "2" },
-      have: { dong: "", type: "", trade: "" }
+      want: { q: "", type: "", trade: "", py: "", date: "2" },
+      have: { dong: "", type: "", trade: "", py: "" }
     }
   };
   var AURA_SEL = {
-    want: { type: "awType", trade: "awTrade" },
-    have: { dong: "ahDong", type: "ahType", trade: "ahTrade" }
+    want: { type: "awType", trade: "awTrade", py: "awPy" },
+    have: { dong: "ahDong", type: "ahType", trade: "ahTrade", py: "ahPy" }
   };
 
   function auraReady(){
@@ -3349,15 +3352,29 @@
     if (!isFinite(t)) return 0;
     return (Date.now() - t) / 86400000;
   }
+  function auraPyCat(v){
+    var n = Number(v) || 0;
+    if (!n) return "";
+    if (n <= 10) return "~10평";
+    if (n <= 20) return "10~20평";
+    if (n <= 30) return "20~30평";
+    return "30평 이상";
+  }
+  function auraPyText(v){
+    var n = Number(v);
+    if (!isFinite(n) || n <= 0) return v ? String(v) : "";
+    return f1(n) + "평";
+  }
   function auraFiltered(kind){
     var f = AURA.f[kind];
     return auraRows(kind).filter(function(r){
       if (f.type && r.type !== f.type) return false;
       if (f.trade && r.trade !== f.trade) return false;
+      if (f.py && auraPyCat(r.py) !== f.py) return false;
       if (kind === "want"){
         if (f.date && r.date && auraDaysAgo(r.date) > Number(f.date)) return false;
         if (f.q){
-          var hay = [r.title, r.text, r.dong, r.type, r.trade, r.price, r.author].join(" ");
+          var hay = [r.title, r.text, r.dong, r.type, r.trade, r.price, r.py, r.author].join(" ");
           if (hay.indexOf(f.q) < 0) return false;
         }
       } else if (f.dong && r.dong !== f.dong){
@@ -3384,6 +3401,7 @@
   function fillAuraFilters(){
     auraFillSelect($("awType"), "전체 유형·룸", AURA_TYPES);
     auraFillSelect($("awTrade"), "전체 거래", AURA_TRADES);
+    auraFillSelect($("awPy"), "전체 평수", AURA_PY);
     var d = $("awDate");
     d.textContent = "";
     AURA_DATES.forEach(function(p){
@@ -3395,6 +3413,7 @@
     auraFillSelect($("ahDong"), "전체 동", AURA_DONGS);
     auraFillSelect($("ahType"), "전체 유형", AURA_TYPES);
     auraFillSelect($("ahTrade"), "전체 거래", AURA_TRADES);
+    auraFillSelect($("ahPy"), "전체 평수", AURA_PY);
   }
   function auraChips(host, kind, dim, values){
     if (!host) return;
@@ -3452,6 +3471,7 @@
       tr.appendChild(auraTd("f", r.date));
       tr.appendChild(auraTd("f", r.type));
       tr.appendChild(auraTd("f", [r.trade, r.price].filter(Boolean).join(" · ")));
+      tr.appendChild(auraTd("n", auraPyText(r.py)));
       tr.appendChild(auraTd("f", r.dong));
       auraCell(tr, "l", r);
       tb.appendChild(tr);
@@ -3507,6 +3527,7 @@
       tr.appendChild(auraTd("f", r.type));
       tr.appendChild(auraTd("f", r.trade));
       tr.appendChild(auraTd("f", r.price));
+      tr.appendChild(auraTd("n", auraPyText(r.py)));
       auraCell(tr, "l", r);
       rb.appendChild(tr);
     });
@@ -4059,6 +4080,7 @@
     $("awQ").addEventListener("input", function(e){ AURA.f.want.q = e.target.value; renderAuraWant(); });
     $("awType").addEventListener("change", function(e){ AURA.f.want.type = e.target.value; renderAuraWant(); });
     $("awTrade").addEventListener("change", function(e){ AURA.f.want.trade = e.target.value; renderAuraWant(); });
+    $("awPy").addEventListener("change", function(e){ AURA.f.want.py = e.target.value; renderAuraWant(); });
     $("awDate").addEventListener("change", function(e){ AURA.f.want.date = e.target.value; renderAuraWant(); });
     $("hq").addEventListener("input", function(e){ HV.f.q = e.target.value; renderHousing(); });
     $("hType").addEventListener("change", function(e){ HV.f.htype = e.target.value; renderHousing(); });
@@ -4077,6 +4099,7 @@
     $("ahDong").addEventListener("change", function(e){ AURA.f.have.dong = e.target.value; renderAuraHave(); });
     $("ahType").addEventListener("change", function(e){ AURA.f.have.type = e.target.value; renderAuraHave(); });
     $("ahTrade").addEventListener("change", function(e){ AURA.f.have.trade = e.target.value; renderAuraHave(); });
+    $("ahPy").addEventListener("change", function(e){ AURA.f.have.py = e.target.value; renderAuraHave(); });
     $("q").addEventListener("input", function(e){ state.q = e.target.value; savePrefs(); renderBoard(); });
     $("fDong").addEventListener("change", function(e){ state.dong = e.target.value; savePrefs(); renderBoard(); });
     $("fType").addEventListener("change", function(e){ state.type = e.target.value; savePrefs(); renderBoard(); });
