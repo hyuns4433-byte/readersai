@@ -1911,6 +1911,66 @@ def _expos_sums(view_units):
     }
 
 
+@app.post("/api/building/expos/unit")
+def building_expos_unit():
+    """전유부에서 한 호실의 전유·공용면적만 다시 받는다.
+
+    호실이 수백 개인 건물은 전유공용면적을 다 받을 수 없어 화면에 일부 호실의 면적이
+    비어 있다. 손님에게 보낼 호를 골랐을 때 그 호만 dongNm/hoNm으로 다시 조회한다.
+    """
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+
+    key = current_datakey()
+    if not key:
+        return jsonify(ok=False, error="인증키가 연결되지 않았습니다."), 400
+
+    d = request.get_json(silent=True) or {}
+    dong = clean(d.get("dong"), 30)
+    jibun = clean(d.get("jibun"), 20)
+    bun, ji = "", "0000"
+    m = re.match(r"(\d+)(?:\s*-\s*(\d+))?", jibun)
+    if dong in DONG_CD and m:
+        bun = m.group(1).zfill(4)
+        ji = (m.group(2) or "0").zfill(4)
+    else:
+        d2, b2, j2 = parse_bjdong(clean(d.get("address"), 160))
+        dong, bun, ji = d2, b2, j2
+    if dong not in DONG_CD or not bun:
+        return jsonify(ok=False, error="주소의 동·번지를 알 수 없습니다."), 400
+
+    ho = clean(d.get("hoNm"), 30)
+    if not ho:
+        return jsonify(ok=False, error="호수를 알려 주세요."), 400
+
+    bp = {"serviceKey": key, "sigunguCd": SIGUNGU_CD, "bjdongCd": DONG_CD[dong],
+          "platGbCd": "0", "bun": bun, "ji": ji, "_type": "json"}
+    dong_nm = clean(d.get("dongNm"), 30)
+    if dong_nm:
+        bp["dongNm"] = dong_nm
+
+    payload = {"units": [], "count": 0}
+    # 대장의 호 표기가 '203'인지 '203호'인지 건물마다 다르다. 한 번 더 시도해 본다.
+    for want in [ho, re.sub(r"\s*호$", "", ho)]:
+        if not want:
+            continue
+        q = dict(bp, hoNm=want)
+        deadline = time.time() + 5.0
+        expos, _, _, _ = _fetch_pages(f"{BRS_BASE}/getBrExposInfo", q, 50, 1, deadline, 2.6, 1.6)
+        area, _, _, _ = _fetch_pages(f"{BRS_BASE}/getBrExposPubuseAreaInfo", q, 100, 2,
+                                     deadline, 2.6, 1.6)
+        payload = _expos_units(expos, area)
+        if payload["units"]:
+            break
+
+    unit = next((u for u in payload["units"] if u.get("total")), None)
+    unit = unit or (payload["units"][0] if payload["units"] else None)
+    if not unit:
+        return jsonify(ok=False, error="대장에서 이 호실을 찾지 못했습니다."), 404
+    return jsonify(ok=True, unit=unit)
+
+
 @app.get("/b/<bid>")
 def view_building_share(bid):
     """손님에게 보낸 건축물대장 표제부·전유부 페이지(로그인 없이 열린다)."""

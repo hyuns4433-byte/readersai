@@ -312,6 +312,39 @@ def main():
               "전유부가 비었다고 오류 안내를 넣지 않음")
     finally:
         leaders.call, leaders._call_page, leaders.geocode, leaders.current_datakey = real_call, real_page, real_geo, real_key
+    print("[17] 한 호실 면적만 다시 받기(/api/building/expos/unit)")
+    r = leaders.app.test_client().post("/api/building/expos/unit",
+                                       json={"dong": "방이동", "jibun": "47", "hoNm": "203호"})
+    check(r.status_code == 401, f"로그인 전 → 401 (실제 {r.status_code})")
+
+    real_call, real_page = leaders.call, leaders._call_page
+
+    def only_ho(url, params, budget_s=3.5):
+        # 대장이 hoNm으로 걸러 준 것처럼 그 호의 행만 돌려준다
+        ho = params.get("hoNm")
+        if ho not in ("203", "203호"):
+            return "00", "", [], 0
+        if "Pubuse" in url:
+            return "00", "", [{"hoNm": "203호", "flrNoNm": "2층", "exposPubuseGbCdNm": "전유", "area": "49.58"},
+                               {"hoNm": "203호", "flrNoNm": "2층", "exposPubuseGbCdNm": "공용", "area": "6.61"}], 2
+        return "00", "", [{"hoNm": "203호", "flrNoNm": "2층", "mainPurpsCdNm": "소매점"}], 1
+
+    leaders._call_page = only_ho
+    leaders.current_datakey = lambda: "test-key"
+    try:
+        r = c.post("/api/building/expos/unit", json={"dong": "방이동", "jibun": "47", "hoNm": "203호"})
+        j = r.get_json() or {}
+        u = j.get("unit") or {}
+        check(r.status_code == 200 and j.get("ok") is True, f"한 호실 조회 200 (실제 {r.status_code})")
+        check(u.get("ho") == "203호" and u.get("exclu") == 49.58 and u.get("pubuse") == 6.61,
+              f"전유 49.58 / 공용 6.61 (실제 {u.get('exclu')} / {u.get('pubuse')})")
+        check(u.get("total") == 56.19 and u.get("use") == "소매점", "합계와 용도")
+        r = c.post("/api/building/expos/unit", json={"dong": "방이동", "jibun": "47", "hoNm": "999호"})
+        check(r.status_code == 404, f"없는 호 → 404 (실제 {r.status_code})")
+        r = c.post("/api/building/expos/unit", json={"dong": "", "jibun": "", "hoNm": "203호"})
+        check(r.status_code == 400, f"주소 없음 → 400 (실제 {r.status_code})")
+    finally:
+        leaders.call, leaders._call_page = real_call, real_page
 
     print("\n모두 통과")
 
