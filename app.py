@@ -1422,9 +1422,12 @@ def _fetch_expos(bp, key, deadline):
     expos, area = [], []
     code, msg = None, ""
     expos_total = 0
+    # as_completed 예산(6초) 안에 반드시 끝나도록 스스로 시한을 잡는다.
+    # (넘기면 이 조회 전체가 '건너뛴 조회'가 되어 전유부가 통째로 빠진다)
+    stop_at = min(time.time() + 3.6, deadline - 0.8)
 
     e_code, e_msg, e_items, e_total = _call_page(
-        f"{BRS_BASE}/getBrExposInfo", dict(bp, numOfRows="200", pageNo="1"), 3.0)
+        f"{BRS_BASE}/getBrExposInfo", dict(bp, numOfRows="200", pageNo="1"), 2.2)
     if str(e_code) in ("00", "000"):
         code, expos, expos_total = e_code, e_items, e_total
     else:
@@ -1432,9 +1435,11 @@ def _fetch_expos(bp, key, deadline):
 
     total = 0
     for page in range(1, EXPOS_AREA_MAX_PAGES + 1):
+        if page > 1 and time.time() > stop_at:
+            break
         c, m, items, n_total = _call_page(
             f"{BRS_BASE}/getBrExposPubuseAreaInfo",
-            dict(bp, numOfRows=str(EXPOS_AREA_PAGE_ROWS), pageNo=str(page)), 3.0)
+            dict(bp, numOfRows=str(EXPOS_AREA_PAGE_ROWS), pageNo=str(page)), 2.2)
         if str(c) not in ("00", "000"):
             if code is None:
                 code, msg = c, m
@@ -1446,13 +1451,12 @@ def _fetch_expos(bp, key, deadline):
         area.extend(items)
         if not items or (total and len(area) >= total):
             break
-        if time.time() > deadline - 1.2:
-            break
 
     payload = _expos_units(expos, area)
     payload["total"] = expos_total or 0
     # 호실이 아주 많은 건물(대단지 아파트 등)은 첫 장만 받는다. 그 사실을 화면에 적는다.
     payload["partial"] = bool(expos_total and expos_total > payload["count"])
+    payload["areaPartial"] = bool(total and total > len(area))
     if str(code) in ("00", "000"):
         code, msg = "00", ""
         payload["error"] = ""
