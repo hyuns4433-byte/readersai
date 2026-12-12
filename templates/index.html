@@ -242,6 +242,8 @@
   .chips{display:flex; gap:6px; flex-wrap:wrap; margin-top:8px}
   .lk{display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--green2); text-decoration:none;
       border:1px solid var(--line); border-radius:8px; padding:5px 9px; background:var(--card)}
+  .lk.pdfbtn{background:var(--green2); border-color:var(--green2); color:#fff; font-weight:700}
+  .lk.pdfbtn:disabled{opacity:.55; cursor:default}
   @media (prefers-color-scheme: dark){ .lk{color:#e6d7ae} }
   .skeleton{color:var(--muted); font-size:13px; padding:20px 4px; text-align:center}
 
@@ -1880,6 +1882,7 @@
   }
 
   var TITLE_FIELDS = [
+    ["bldNm", "건물명"],
     ["platPlc", "대지위치"],
     ["newPlatPlc", "도로명 주소"],
     ["regstrKindCdNm", "대장 종류"],
@@ -1895,12 +1898,15 @@
     ["vlRat", "용적률", "pct"],
     ["grndFlrCnt", "지상층수", "floor"],
     ["ugrndFlrCnt", "지하층수", "floor"],
+    ["height", "높이", "meter"],
     ["hhldCnt", "세대수", "num"],
     ["hoCnt", "호수", "num"],
     ["rideUseElvtCnt", "승용 승강기", "num"],
     ["emgenUseElvtCnt", "비상용 승강기", "num"],
     ["indrAutoUtcnt", "옥내 주차", "num"],
     ["oudrAutoUtcnt", "옥외 주차", "num"],
+    ["pmsDay", "허가일", "date"],
+    ["stcnsDay", "착공일", "date"],
     ["useAprDay", "사용승인일", "date"]
   ];
 
@@ -1913,6 +1919,7 @@
       if (f[2] === "area") s = fmtArea(s);
       else if (f[2] === "pct") s = s + "%";
       else if (f[2] === "floor") s = s + "층";
+      else if (f[2] === "meter") s = s + "m";
       else if (f[2] === "date" && /^\d{8}$/.test(s)) s = s.slice(0,4) + "." + s.slice(4,6) + "." + s.slice(6);
       else if (f[2] === "num") s = Number(s).toLocaleString("ko-KR");
       out.push([f[1], s]);
@@ -1927,6 +1934,88 @@
     if (sub) h.appendChild(el("small", null, sub));
     c.appendChild(h);
     return c;
+  }
+
+  /* ── 건축물대장 표제부 → PDF 저장 ──
+     손님에게 보낼 표제부를 서버(POST api/building/pdf)에서 PDF로 받아 내려받는다.
+     카카오톡·사파리 인앱처럼 <a download>가 안 먹는 브라우저는 새 창으로 연다. */
+  var IN_APP_BROWSER = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|Line\//i.test(navigator.userAgent || "");
+
+  function buildingPdfName(res){
+    var t = (res && res.building && res.building.title) || {};
+    var base = (res && res.dong && res.jibun) ? (res.dong + res.jibun)
+             : (t.bldNm || t.platPlc || (res && res.address) || "건축물대장");
+    base = String(base).replace(/[\\/:*?"<>|]+/g, "_").replace(/\s+/g, "").slice(0, 60);
+    return "건축물대장_" + (base || "건축물대장") + ".pdf";
+  }
+
+  function saveBlobFile(blob, name){
+    var url = URL.createObjectURL(blob);
+    if (window.navigator && window.navigator.msSaveOrOpenBlob){
+      window.navigator.msSaveOrOpenBlob(blob, name);
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+      return true;
+    }
+    var a = document.createElement("a");
+    var canDownload = ("download" in a);
+    a.href = url;
+    a.download = name;
+    a.rel = "noopener";
+    a.style.display = "none";
+    document.body.appendChild(a);
+    try { a.click(); } catch(e){ canDownload = false; }
+    setTimeout(function(){
+      if (a.parentNode) a.parentNode.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 8000);
+    if (!canDownload){
+      var w = window.open(url, "_blank");
+      return !!w;
+    }
+    return true;
+  }
+
+  function saveBuildingPdf(btn, res){
+    var b = (res && res.building) || {};
+    var body = {
+      address: (res && res.address) || "",
+      jibun: (res && res.jibun) || "",
+      dong: (res && res.dong) || "",
+      road_address: (b.title && b.title.newPlatPlc) || "",
+      building: { title: b.title || {}, floors: b.floors || [] }
+    };
+    var label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "PDF 만드는 중…";
+    function done(){ btn.disabled = false; btn.textContent = label; }
+    fetch("api/building/pdf", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(body)
+    }).then(function(r){
+      if (r.status === 401){
+        location.href = "/login?next=" + encodeURIComponent(location.pathname);
+        throw new Error("로그인이 필요합니다.");
+      }
+      if (!r.ok){
+        return r.json().catch(function(){ return {}; }).then(function(j){
+          throw new Error((j && (j.error || j.message)) || ("PDF를 만들지 못했습니다. (" + r.status + ")"));
+        });
+      }
+      var name = buildingPdfName(res);
+      var cd = r.headers.get("Content-Disposition") || "";
+      var m = cd.match(/filename\*=UTF-8''([^;]+)/i);
+      if (m){ try { name = decodeURIComponent(m[1]); } catch(e){} }
+      return r.blob().then(function(blob){ return { blob: blob, name: name }; });
+    }).then(function(out){
+      if (!out || !out.blob || !out.blob.size) throw new Error("PDF 자료를 받지 못했습니다.");
+      var opened = saveBlobFile(out.blob, out.name);
+      toast(opened ? ("PDF를 저장했습니다. " + out.name)
+                   : "팝업이 막혔습니다. 브라우저에서 팝업을 허용한 뒤 다시 눌러 주세요.");
+    }).catch(function(e){
+      toast((e && e.message) || "PDF를 만들지 못했습니다.");
+    }).then(done, done);
   }
 
   function renderLookup(res){
@@ -1990,6 +2079,19 @@
     var bt = res.building && res.building.title ? res.building.title : {};
     var bc = sectionCard("건축물대장 · 표제부", res.building && res.building.floors && res.building.floors.length ? "층별개요 포함" : "");
     var rows = titleRows(bt);
+    var bFloors = (res.building && res.building.floors) || [];
+    if (rows.length || bFloors.length){
+      var pbar = el("div", "chips");
+      var pbtn = el("button", "lk pdfbtn", "PDF 저장");
+      pbtn.type = "button";
+      pbtn.title = "건축물대장 표제부를 손님에게 보낼 PDF로 저장";
+      pbtn.addEventListener("click", function(){ saveBuildingPdf(pbtn, res); });
+      pbar.appendChild(pbtn);
+      bc.appendChild(pbar);
+      if (IN_APP_BROWSER){
+        bc.appendChild(el("div", "when", "카카오톡 같은 앱 안에서는 파일이 바로 안 보일 수 있습니다. 오른쪽 위 ⋯ → ‘다른 브라우저로 열기’로 받아 주세요."));
+      }
+    }
     if (rows.length){
       var dl = el("dl", "kv");
       rows.forEach(function(r){

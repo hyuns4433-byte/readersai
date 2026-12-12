@@ -1110,6 +1110,315 @@ def view_share_pdf(sid):
     return Response(pdf_bytes, mimetype="application/pdf", headers={"Content-Disposition": disp})
 
 
+# ---------------------------------------------------------------- 건축물대장 · 표제부 PDF
+
+# 표제부에서 PDF로 옮기는 항목. 화면(templates/index.html TITLE_FIELDS)과 같은 이름·차례다.
+BUILDING_TITLE_FIELDS = [
+    ("bldNm", "건물명", ""),
+    ("regstrKindCdNm", "대장 종류", ""),
+    ("platPlc", "대지위치", ""),
+    ("newPlatPlc", "도로명 주소", ""),
+    ("mainPurpsCdNm", "주용도", ""),
+    ("etcPurps", "기타용도", ""),
+    ("strctCdNm", "구조", ""),
+    ("roofCdNm", "지붕", ""),
+    ("platArea", "대지면적", "area"),
+    ("archArea", "건축면적", "area"),
+    ("totArea", "연면적", "area"),
+    ("vlRatEstmTotArea", "용적률산정 연면적", "area"),
+    ("bcRat", "건폐율", "pct"),
+    ("vlRat", "용적률", "pct"),
+    ("grndFlrCnt", "지상층수", "floor"),
+    ("ugrndFlrCnt", "지하층수", "floor"),
+    ("height", "높이", "meter"),
+    ("hhldCnt", "세대수", "num"),
+    ("hoCnt", "호수", "num"),
+    ("rideUseElvtCnt", "승용 승강기", "num"),
+    ("emgenUseElvtCnt", "비상용 승강기", "num"),
+    ("indrAutoUtcnt", "옥내 주차", "num"),
+    ("oudrAutoUtcnt", "옥외 주차", "num"),
+    ("pmsDay", "허가일", "date"),
+    ("stcnsDay", "착공일", "date"),
+    ("useAprDay", "사용승인일", "date"),
+]
+
+
+def _pdf_num(v):
+    """'1,234.5' 같은 값에서 숫자만 뽑는다."""
+    s = re.sub(r"[^0-9.\-]", "", str(v if v is not None else ""))
+    try:
+        return float(s)
+    except ValueError:
+        return 0.0
+
+
+def _pdf_value(v, kind=""):
+    """표제부·층별개요 값을 PDF에 넣을 글자로 바꾼다.
+
+    면적은 화면처럼 '1,234.5m² (373.5평)'으로 함께 적는다. ㎡(U+33A1)는
+    NanumGothic에 글자가 없어 네모로 나오므로 m²를 쓴다(공유 PDF와 같은 방식).
+    """
+    s = re.sub(r"\s+", " ", str(v if v is not None else "")).strip()
+    if not s:
+        return ""
+    if kind == "area":
+        n = _pdf_num(s)
+        return f"{n:,.1f}m² ({n / PYEONG:,.1f}평)" if n else s
+    if kind == "pct":
+        n = _pdf_num(s)
+        return f"{n:g}%" if n else s
+    if kind == "floor":
+        n = _pdf_num(s)
+        return f"{int(n)}층" if n else s
+    if kind == "meter":
+        n = _pdf_num(s)
+        return f"{n:g}m" if n else s
+    if kind == "num":
+        n = _pdf_num(s)
+        return f"{int(n):,}" if n else s
+    if kind == "date" and re.fullmatch(r"\d{8}", s):
+        return f"{s[:4]}.{s[4:6]}.{s[6:]}"
+    return s
+
+
+def _building_title_rows(title):
+    """표제부 dict → [[항목, 값], ...] (값이 있는 항목만)."""
+    rows = []
+    for key, label, kind in BUILDING_TITLE_FIELDS:
+        raw = title.get(key)
+        if raw is None:
+            continue
+        if str(raw).strip() in ("", "0"):
+            continue
+        val = _pdf_value(raw, kind)
+        if val:
+            rows.append([label, val])
+    return rows
+
+
+def _build_building_pdf(address, jibun, road, title, floors, issued_at=""):
+    """건축물대장 표제부·층별개요를 손님에게 보낼 1~2장짜리 PDF로 만든다."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import (KeepTogether, Paragraph, SimpleDocTemplate,
+                                    Spacer, Table, TableStyle)
+
+    font = _pdf_font()
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf, pagesize=A4,
+        leftMargin=13 * mm, rightMargin=13 * mm,
+        topMargin=13 * mm, bottomMargin=15 * mm,
+        title="건축물대장 표제부", author="리더스 부동산 행정사",
+    )
+    ink = colors.HexColor("#111827")
+    muted = colors.HexColor("#4b5563")
+    teal = colors.HexColor("#0f766e")
+    tint = colors.HexColor("#f1f5f9")
+    grid = colors.HexColor("#d1d5db")
+    w = A4[0] - 26 * mm
+
+    st_shop = ParagraphStyle("b_shop", fontName=font, fontSize=13.5, textColor=teal, leading=17)
+    st_brand = ParagraphStyle("b_brand", fontName=font, fontSize=8.8, textColor=muted, leading=12)
+    st_contact = ParagraphStyle("b_contact", fontName=font, fontSize=9.2, textColor=ink, leading=13)
+    st_title = ParagraphStyle("b_title", fontName=font, fontSize=17, textColor=ink, leading=22, spaceBefore=7)
+    st_addr = ParagraphStyle("b_addr", fontName=font, fontSize=11.5, textColor=ink, leading=16,
+                             wordWrap="CJK", spaceBefore=2)
+    st_meta = ParagraphStyle("b_meta", fontName=font, fontSize=9, textColor=muted, leading=13, wordWrap="CJK")
+    st_sec = ParagraphStyle("b_sec", fontName=font, fontSize=11.5, textColor=teal, leading=15)
+    st_lab = ParagraphStyle("b_lab", fontName=font, fontSize=8.8, textColor=muted, leading=12, wordWrap="CJK")
+    st_val = ParagraphStyle("b_val", fontName=font, fontSize=9.2, textColor=ink, leading=12.5, wordWrap="CJK")
+    st_th = ParagraphStyle("b_th", fontName=font, fontSize=9, textColor=muted, leading=12)
+    st_td = ParagraphStyle("b_td", fontName=font, fontSize=9.2, textColor=ink, leading=12.5, wordWrap="CJK")
+    st_foot = ParagraphStyle("b_foot", fontName=font, fontSize=8.3, textColor=muted, leading=12,
+                             alignment=1, spaceBefore=6)
+
+    story = [
+        Paragraph("리더스 부동산 행정사", st_shop),
+        Paragraph("리더스공인중개사사무소 · 송파구 상가·사무실·건물 · 행정사", st_brand),
+        Spacer(1, 2.5 * mm),
+    ]
+
+    contact_tbl = Table(
+        [[Paragraph(
+            "<link href='tel:01089131255' color='#0f766e'><b>☎ 리더스부동산 연결 · 010-8913-1255</b></link>"
+            "<font color='#9ca3af'>&#160;&#160;|&#160;&#160;</font>"
+            "<font color='#4b5563'>사무실 </font>"
+            "<link href='tel:024237797' color='#0f766e'><b>02-423-7797</b></link>",
+            st_contact)]],
+        colWidths=[w],
+    )
+    contact_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f8fafc")),
+        ("BOX", (0, 0), (-1, -1), 0.9, teal),
+        ("LEFTPADDING", (0, 0), (-1, -1), 9),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    story.append(contact_tbl)
+
+    story.append(Paragraph("건축물대장 · 표제부", st_title))
+    if address:
+        story.append(Paragraph(html_escape(address), st_addr))
+    meta = []
+    if jibun:
+        meta.append(f"지번 {html_escape(jibun)}")
+    if road and road != address:
+        meta.append(f"도로명 {html_escape(road)}")
+    meta.append(f"발급일시 {html_escape(issued_at or datetime.now(KST).strftime('%Y-%m-%d %H:%M'))}")
+    story.append(Paragraph(" · ".join(meta), st_meta))
+    story.append(Spacer(1, 4 * mm))
+
+    def section(label):
+        t = Table([[Paragraph(html_escape(label), st_sec)]], colWidths=[w])
+        t.setStyle(TableStyle([
+            ("LINEBELOW", (0, 0), (-1, -1), 1.2, teal),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 8),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ]))
+        return t
+
+    rows = _building_title_rows(title)
+    if rows:
+        # 4열(항목·값 두 쌍) 표. 항목이 홀수면 마지막 칸을 비워 둔다.
+        pairs = []
+        for i in range(0, len(rows), 2):
+            left = rows[i]
+            right = rows[i + 1] if i + 1 < len(rows) else ["", ""]
+            pairs.append([
+                Paragraph(html_escape(left[0]), st_lab), Paragraph(html_escape(left[1]), st_val),
+                Paragraph(html_escape(right[0]), st_lab), Paragraph(html_escape(right[1]), st_val),
+            ])
+        tbl = Table(pairs, colWidths=[w * 0.18, w * 0.32, w * 0.18, w * 0.32], repeatRows=0)
+        style = [
+            ("GRID", (0, 0), (-1, -1), 0.4, grid),
+            ("BOX", (0, 0), (-1, -1), 0.9, ink),
+            ("BACKGROUND", (0, 0), (0, -1), tint),
+            ("BACKGROUND", (2, 0), (2, -1), tint),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 5),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]
+        tbl.setStyle(TableStyle(style))
+        story.append(KeepTogether([section("표제부"), Spacer(1, 1.5 * mm), tbl]))
+    else:
+        story.append(section("표제부"))
+        story.append(Paragraph("표제부 자료가 없습니다.", st_meta))
+
+    if floors:
+        head = [Paragraph(html_escape(x), st_th) for x in ("구분", "층", "주용도", "면적")]
+        body = [head]
+        for f in floors[:60]:
+            body.append([
+                Paragraph(html_escape(f.get("gb") or ""), st_td),
+                Paragraph(html_escape(f.get("floor") or ""), st_td),
+                Paragraph(html_escape(f.get("use") or ""), st_td),
+                Paragraph(html_escape(_pdf_value(f.get("area"), "area")), st_td),
+            ])
+        ftbl = Table(body, colWidths=[w * 0.16, w * 0.14, w * 0.40, w * 0.30], repeatRows=1)
+        ftbl.setStyle(TableStyle([
+            ("GRID", (0, 0), (-1, -1), 0.4, grid),
+            ("BOX", (0, 0), (-1, -1), 0.9, ink),
+            ("BACKGROUND", (0, 0), (-1, 0), tint),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 5),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ("TOPPADDING", (0, 0), (-1, -1), 3.5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+        ]))
+        story.append(Spacer(1, 3 * mm))
+        head_flow = [section(f"층별 개요 · {len(floors)}개 층"), Spacer(1, 1.5 * mm)]
+        if len(body) <= 22:
+            # 짧은 표는 제목과 같이 두어 쪽 아래에 제목만 남지 않게 한다.
+            story.append(KeepTogether(head_flow + [ftbl]))
+        else:
+            story += head_flow
+            story.append(ftbl)
+
+    story.append(Paragraph(
+        "※ 본 자료는 건축물대장 조회 요약본이며, 공적 증명서 발급은 정부24·세움터를 이용해 주세요.",
+        st_foot))
+    story.append(Paragraph(
+        "리더스공인중개사사무소 · 문의 시 위 주소를 말씀해 주세요<br/>"
+        "<link href='tel:01089131255' color='#0f766e'>휴대폰 010-8913-1255</link>"
+        " · <link href='tel:024237797' color='#0f766e'>사무실 02-423-7797</link>",
+        st_foot))
+
+    def _page_foot(canv, _doc):
+        canv.saveState()
+        canv.setFont(font, 7.5)
+        canv.setFillColor(muted)
+        canv.drawString(13 * mm, 8 * mm, "리더스 부동산 행정사 · 010-8913-1255 · 02-423-7797")
+        canv.drawRightString(A4[0] - 13 * mm, 8 * mm, f"{canv.getPageNumber()}쪽")
+        canv.restoreState()
+
+    doc.build(story, onFirstPage=_page_foot, onLaterPages=_page_foot)
+    return buf.getvalue()
+
+
+@app.post("/api/building/pdf")
+def building_pdf():
+    """공적장부에서 조회한 건축물대장 표제부·층별개요를 손님에게 보낼 PDF로 만든다.
+
+    화면(BEFORE_REQUEST `_guard`)이 /api/*를 로그인 전용으로 막고, 여기서도 한 번 더
+    확인해 401 JSON으로 답한다.
+    """
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+
+    d = request.get_json(silent=True) or {}
+    b = d.get("building") if isinstance(d.get("building"), dict) else {}
+    raw_title = b.get("title") if isinstance(b.get("title"), dict) else {}
+    raw_floors = b.get("floors") if isinstance(b.get("floors"), list) else []
+
+    title = {str(k): clean(v, 200) for k, v in raw_title.items()
+             if isinstance(v, (str, int, float)) and not isinstance(v, bool)}
+    floors = []
+    for it in raw_floors[:80]:
+        if not isinstance(it, dict):
+            continue
+        floors.append({
+            "gb": clean(it.get("gb"), 20),
+            "floor": clean(it.get("floor"), 20),
+            "use": clean(it.get("use"), 60),
+            "area": clean(it.get("area"), 40),
+        })
+
+    if not _building_title_rows(title) and not floors:
+        return jsonify(ok=False, error="표제부·층별개요 자료가 없습니다. 주소를 먼저 조회해 주세요."), 400
+
+    address = (clean(d.get("address"), 160) or clean(title.get("newPlatPlc"), 160)
+               or clean(title.get("platPlc"), 160))
+    jibun = clean(d.get("jibun"), 40)
+    dong = clean(d.get("dong"), 20)
+    road = clean(d.get("road_address"), 160) or clean(title.get("newPlatPlc"), 160)
+    issued = datetime.now(KST).strftime("%Y-%m-%d %H:%M")
+
+    try:
+        pdf_bytes = _build_building_pdf(address, jibun, road, title, floors, issued)
+    except Exception as e:  # noqa: BLE001 — PDF 라이브러리 오류를 500 JSON으로 돌려준다
+        app.logger.exception("building pdf failed")
+        return jsonify(ok=False, error=f"PDF를 만들지 못했습니다. ({type(e).__name__})"), 500
+
+    base = f"{dong}{jibun}" if (dong and jibun) else (
+        title.get("bldNm") or title.get("platPlc") or address or "건축물대장")
+    base = re.sub(r"[\\/:*?\"<>|]+", "_", str(base))
+    base = re.sub(r"\s+", "", base)[:60] or "건축물대장"
+    fname = f"건축물대장_{base}.pdf"
+    disp = ("attachment; filename=\"building.pdf\"; "
+            f"filename*=UTF-8''{urllib.parse.quote(fname)}")
+    return Response(pdf_bytes, mimetype="application/pdf",
+                    headers={"Content-Disposition": disp, "Cache-Control": "no-store"})
+
+
 # ---------------------------------------------------------------- 화면
 
 
