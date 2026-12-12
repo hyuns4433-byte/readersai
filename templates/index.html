@@ -334,6 +334,28 @@
   .cs.tr-mae .spine{background:var(--brass)}
   .cs[data-sel="1"]{border-color:var(--brass); box-shadow:0 0 0 2px rgba(179,135,44,.3), var(--shadow)}
 
+  /* 계약·노출종료 매물: 카드 전체를 회색·붉은 톤으로 살짝 죽이고 상단에 배지를 단다 */
+  .cs.gone{background:#f7f3f2; border-color:#ddc9c3; box-shadow:none}
+  .cs.gone .spine{background:#a89b96}
+  .cs.gone .rt{color:#8a4a3c}
+  .cs.gone .price{opacity:.72}
+  .cs.gone .price .num{text-decoration:line-through; text-decoration-thickness:1px; text-decoration-color:#b98b80}
+  .cs.gone .addr{color:var(--muted)}
+  .gone-badge{
+    display:inline-flex; align-items:center; gap:5px; margin:0 0 6px;
+    font-size:11px; font-weight:700; letter-spacing:.2px; color:#8a3a29;
+    background:#f1e2dd; border:1px solid #d9bcb3; border-radius:6px; padding:2px 7px;
+    font-variant-numeric:tabular-nums;
+  }
+  .gone-badge::before{content:"●"; font-size:8px; color:#b3543f}
+  .cs.gone .mini.gone-act{color:#8a3a29; border-color:#d9bcb3}
+  @media (prefers-color-scheme: dark){
+    .cs.gone{background:#251f1e; border-color:#4b3c37}
+    .cs.gone .rt{color:#e7bdb0}
+    .gone-badge{background:#3a2a25; border-color:#5d453d; color:#f0cfc4}
+    .cs.gone .mini.gone-act{color:#f0cfc4; border-color:#5d453d}
+  }
+
   .place{
     margin:0 0 10px; background:var(--card); border:1px solid var(--line); border-radius:12px;
     overflow:hidden; box-shadow:var(--shadow); scroll-margin-top:56px;
@@ -540,6 +562,11 @@
         <select id="cFloor" aria-label="층 구분"></select>
         <select id="cPy" aria-label="전용평수 구간"></select>
         <select id="cElev" aria-label="엘리베이터"></select>
+        <select id="cStatus" aria-label="노출 상태">
+          <option value="">전체 상태</option>
+          <option value="노출중">노출중만</option>
+          <option value="노출종료">계약·종료만</option>
+        </select>
       </div>
     </div>
 
@@ -1166,11 +1193,12 @@
   }
 
   /* ── 경쟁 매물 ── */
-  var CCOLS = ["n","r","d","a","la","ln","t","b","tr","p","e","py","f","dr","cd","s","el","u","sd"];
+  var CCOLS = ["n","r","d","a","la","ln","t","b","tr","p","e","py","f","dr","cd","s","el","u","sd","st","gd"];
+  var CSTATUS = ["노출중", "노출종료"];
   var CV = {
     loaded: false, busy: false, data: null, cur: [], sel: null, err: "",
     date: "", picked: false,
-    f: { q: "", realtor: "", dong: "", type: "", trade: "", floor: "", pycat: "", elev: "" }
+    f: { q: "", realtor: "", dong: "", type: "", trade: "", floor: "", pycat: "", elev: "", status: "" }
   };
 
   function loadPrefsC(){
@@ -1186,6 +1214,7 @@
         if (typeof p.floor === "string" && (!p.floor || FLOOR_CATS.indexOf(p.floor) >= 0)) CV.f.floor = p.floor;
         if (typeof p.pycat === "string" && (!p.pycat || PY_CATS.indexOf(p.pycat) >= 0)) CV.f.pycat = p.pycat;
         if (typeof p.elev === "string" && (!p.elev || ELEV_CATS.indexOf(p.elev) >= 0)) CV.f.elev = p.elev;
+        if (typeof p.status === "string" && CSTATUS.indexOf(p.status) >= 0) CV.f.status = p.status;
       }
     } catch(e){}
   }
@@ -1193,14 +1222,14 @@
     try {
       sessionStorage.setItem("leaders.cprefs", JSON.stringify({
         dong: CV.f.dong, type: CV.f.type, trade: CV.f.trade,
-        floor: CV.f.floor, pycat: CV.f.pycat, elev: CV.f.elev
+        floor: CV.f.floor, pycat: CV.f.pycat, elev: CV.f.elev, status: CV.f.status
       }));
     } catch(e){}
   }
 
   function anyCompFilter(){
     var f = CV.f;
-    return !!(f.q || f.realtor || f.dong || f.type || f.trade || f.floor || f.pycat || f.elev ||
+    return !!(f.q || f.realtor || f.dong || f.type || f.trade || f.floor || f.pycat || f.elev || f.status ||
               (CV.date && CV.date !== "all"));
   }
   function syncCompReset(){
@@ -1210,10 +1239,11 @@
   function resetCompFilters(){
     var needReload = !!(CV.date && CV.date !== "all");
     CV.f.q = ""; CV.f.realtor = ""; CV.f.dong = ""; CV.f.type = "";
-    CV.f.trade = ""; CV.f.floor = ""; CV.f.pycat = ""; CV.f.elev = "";
+    CV.f.trade = ""; CV.f.floor = ""; CV.f.pycat = ""; CV.f.elev = ""; CV.f.status = "";
     CV.date = "all";
     CV.sel = null;
     if ($("cq")) $("cq").value = "";
+    if ($("cStatus")) $("cStatus").value = "";
     savePrefsC();
     renderRealtorChips();
     renderRivalsFilters();
@@ -1226,6 +1256,10 @@
     return /^\d{8}$/.test(d) ? d.slice(0,4) + "." + d.slice(4,6) + "." + d.slice(6,8)
       : /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.slice(0,4) + "." + d.slice(5,7) + "." + d.slice(8,10) : (d || "-");
   }
+  /* 오늘 날짜(KST) — 계약·종료 표시의 기준일 */
+  function todayISO(){
+    return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  }
   function compObj(row, cols){
     var use = cols || CCOLS, o = {};
     for (var i = 0; i < use.length; i++) o[use[i]] = row[i];
@@ -1236,12 +1270,12 @@
      보기 전용 링크는 fetch가 막히지만 이 저장값은 그대로 보인다. */
   var COMP_KEY = "leaders.comp.snapshot";
   var COMP_STAMP = "leaders.comp.stamp";
-  function saveCompSnapshot(){
+  function saveCompSnapshot(force){
     try {
       if (!CV.data || !CV.data.items || !CV.data.items.length) return;
       var d = CV.data;
       var stamp = [d.date, d.total, d.items.length, d.synced_at || ""].join("|");
-      if (localStorage.getItem(COMP_STAMP) === stamp) return;
+      if (!force && localStorage.getItem(COMP_STAMP) === stamp) return;
       var rows = d.items.map(function(o){
         return CCOLS.map(function(k){ return o[k] === undefined ? "" : o[k]; });
       });
@@ -1417,6 +1451,7 @@
     if (CV.f.pycat && $("cPy").value !== CV.f.pycat){ CV.f.pycat = ""; $("cPy").value = ""; savePrefsC(); }
     fillSelect($("cElev"), ELEV_CATS, "전체 엘리베이터", CV.f.elev);
     if (CV.f.elev && $("cElev").value !== CV.f.elev){ CV.f.elev = ""; $("cElev").value = ""; savePrefsC(); }
+    if ($("cStatus")) $("cStatus").value = CV.f.status || "";
   }
 
   function filteredComps(){
@@ -1432,6 +1467,10 @@
         var elv = x.el || "";
         if (CV.f.elev === "미확인" ? elv !== "" : elv !== CV.f.elev) return false;
       }
+      if (CV.f.status){
+        var st = x.st || "노출중";
+        if (CV.f.status === "노출종료" ? st !== "노출종료" : st === "노출종료") return false;
+      }
       if (!q) return true;
       var hay = [x.r, x.a, x.s, x.d, x.t, x.b, x.n, x.tr, x.p].join(" ").toLowerCase();
       return hay.indexOf(q) >= 0;
@@ -1440,11 +1479,21 @@
 
   function buildCompCard(x, idx){
     var pkey = "c:" + (x.n || idx);
-    var card = el("article", "slip cs" + (x.tr === "매매" ? " tr-mae" : "") + (PICKED.has(pkey) ? " picked" : ""));
+    var gone = x.st === "노출종료";
+    var cls = "slip cs" + (x.tr === "매매" ? " tr-mae" : "") + (gone ? " gone" : "") +
+              (PICKED.has(pkey) ? " picked" : "");
+    var card = el("article", cls);
     card.setAttribute("data-idx", idx);
     if (CV.sel && CV.sel === x) card.setAttribute("data-sel", "1");
+    if (gone) card.setAttribute("data-gone", "1");
 
     var body = el("div", "body");
+
+    if (gone){
+      var badge = el("span", "gone-badge", "계약·종료" + (x.gd ? " (" + compDate(x.gd) + ")" : ""));
+      badge.title = "계약됐거나 내려간 매물입니다" + (x.gd ? " · " + compDate(x.gd) + " 기준" : "");
+      body.appendChild(badge);
+    }
 
     var head = el("div", "head");
     var cb = el("input", "pick-cb");
@@ -1513,6 +1562,12 @@
     var bm = el("button", "mini", "지도");
     bm.type = "button"; bm.setAttribute("data-act", "map");
     tools.appendChild(bm);
+    if (x.n){
+      var bg = el("button", "mini gone-act", gone ? "되돌리기" : "계약·종료");
+      bg.type = "button"; bg.setAttribute("data-act", gone ? "ungone" : "gone");
+      bg.title = gone ? "다시 노출중으로 되돌립니다" : "이 매물을 계약·종료로 표시합니다";
+      tools.appendChild(bg);
+    }
     if (x.a){
       var bl = el("button", "mini ghost", "공적장부");
       bl.type = "button"; bl.setAttribute("data-act", "ledger");
@@ -1562,6 +1617,7 @@
     if (it.sd) meta.push("등록 " + compDate(it.sd).slice(5));
     if (it.cd) meta.push("확인 " + compDate(it.cd).slice(5));
     if (it.el) meta.push("엘리베이터 " + it.el);
+    if (it.st === "노출종료") meta.push("계약·종료" + (it.gd ? " " + compDate(it.gd) : ""));
     $("placeMeta").textContent = meta.join(" · ");
 
     var box = $("placeMap");
@@ -1636,6 +1692,25 @@
     if (CV.f.realtor) window.scrollTo(0, 0);
   }
 
+  /* 카드에서 바로 계약·종료 표시(또는 되돌리기). 서버에 남기고 화면·저장본을 함께 고친다. */
+  function markCompGone(it, gone){
+    if (!it) return;
+    var no = String(it.n || "").trim();
+    if (!no){ toast("매물번호가 없어 표시할 수 없습니다"); return; }
+    var body = gone
+      ? { date: todayISO(), article_nos: [no] }
+      : { date: "", undo: true, article_nos: [no] };
+    api("api/competitors/mark-gone", { method: "POST", body: body }).then(function(j){
+      it.st = gone ? "노출종료" : "노출중";
+      it.gd = gone ? (j.date || body.date) : "";
+      if (CV.data) CV.data.synced_at = j.synced_at || CV.data.synced_at;
+      saveCompSnapshot(true);
+      renderRivalsMetaOnly();
+      renderCompList();
+      toast(gone ? "계약·종료로 표시했습니다" : "다시 노출중으로 되돌렸습니다");
+    }).catch(function(e){ toast((e && e.message) || "표시를 바꾸지 못했습니다"); });
+  }
+
   function renderCompList(){
     if (!CV.data) return;
     var grid = $("cGrid");
@@ -1653,6 +1728,9 @@
       var parts = Object.keys(m).map(function(k){ return k + " " + m[k]; });
       ct.textContent = CV.f.realtor + " · " + CV.cur.length + "건" +
         (parts.length ? " — " + parts.join(" · ") : "");
+    } else if (CV.f.status){
+      ct.textContent = (CV.f.status === "노출종료" ? "계약·종료 " : "노출중 ") +
+        CV.cur.length + "건 / 전체 " + d.total + "건 · 매물을 누르면 지도에 위치가 표시됩니다";
     } else if (CV.cur.length === d.total){
       ct.textContent = "전체 " + d.total + "건 · 매물을 누르면 지도에 위치가 표시됩니다";
     } else {
@@ -1698,14 +1776,7 @@
     empty.appendChild(rb);
   }
 
-  function renderRivals(){
-    var d = CV.data;
-    var sub = $("rivalsSub");
-    if (!d){
-      sub.textContent = CV.err ? "⚠ " + CV.err : "불러오는 중…";
-      if (CV.err) renderRivalsError(CV.err);
-      return;
-    }
+  function rivalsMetaText(d){
     var daySel = (d.date && d.date !== "all") ? d.date : "";
     var meta = daySel
       ? compDate(daySel) + " 하루 " + (d.total || 0).toLocaleString("ko-KR") +
@@ -1715,8 +1786,26 @@
     if (!d.total) meta = daySel ? compDate(daySel) + " 자료가 없습니다" : "아직 경쟁 매물 자료가 없습니다";
     if (d.partial) meta += " · " + (d.shown || (d.items || []).length) + "건만 실었습니다";
     if (CV.fromSnap) meta += " · 저장된 목록";
-    sub.textContent = meta;
-    if (CV.err) sub.textContent += " · ⚠ 새로 고치지 못했습니다: " + CV.err;
+    var gone = (d.items || []).filter(function(x){ return x.st === "노출종료"; }).length;
+    if (gone) meta += " · 계약·종료 " + gone + "건";
+    if (CV.err) meta += " · ⚠ 새로 고치지 못했습니다: " + CV.err;
+    return meta;
+  }
+  function renderRivalsMetaOnly(){
+    if (!CV.data) return;
+    var sub = $("rivalsSub");
+    if (sub) sub.textContent = rivalsMetaText(CV.data);
+  }
+
+  function renderRivals(){
+    var d = CV.data;
+    var sub = $("rivalsSub");
+    if (!d){
+      sub.textContent = CV.err ? "⚠ " + CV.err : "불러오는 중…";
+      if (CV.err) renderRivalsError(CV.err);
+      return;
+    }
+    sub.textContent = rivalsMetaText(d);
 
     var ds = $("cDate");
     if (ds){
@@ -2505,6 +2594,7 @@
     $("cFloor").addEventListener("change", function(e){ CV.f.floor = e.target.value; savePrefsC(); renderCompList(); });
     $("cPy").addEventListener("change", function(e){ CV.f.pycat = e.target.value; savePrefsC(); renderCompList(); });
     $("cElev").addEventListener("change", function(e){ CV.f.elev = e.target.value; savePrefsC(); renderCompList(); });
+    if ($("cStatus")) $("cStatus").addEventListener("change", function(e){ CV.f.status = e.target.value; savePrefsC(); renderCompList(); });
     if ($("cDate")) $("cDate").addEventListener("change", function(e){
       CV.date = e.target.value || "all";
       loadRivals(true);
@@ -2518,6 +2608,8 @@
       if (!it) return;
       var act = e.target.getAttribute && e.target.getAttribute("data-act");
       if (act === "ledger"){ goLedger(it.a); return; }
+      if (act === "gone"){ markCompGone(it, true); return; }
+      if (act === "ungone"){ markCompGone(it, false); return; }
       selectPlace(it, card, false);
     });
 

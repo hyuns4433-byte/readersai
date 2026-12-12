@@ -93,6 +93,10 @@ app.config.update(
 
 KST = timezone(timedelta(hours=9))
 STATUSES = ["계약가능", "협의중", "보류", "완료"]
+# 경쟁 매물 노출 상태: 모니터링에 잡혀 있으면 '노출중', 계약·내림으로 표시하면 '노출종료'.
+COMP_STATUSES = ["노출중", "노출종료"]
+COMP_STATUS_ON = "노출중"
+COMP_STATUS_GONE = "노출종료"
 TYPES = ["상가", "사무실", "건물", "빌라"]
 TRADES = ["월세", "매매"]
 SH_KIND = "단독·다가구 매매"
@@ -363,6 +367,8 @@ SCHEMA_SQLITE = [
         confirm_date TEXT NOT NULL DEFAULT '',
         memo TEXT NOT NULL DEFAULT '',
         elevator TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT '노출중',
+        gone_date TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
         synced_at TEXT NOT NULL)""",
     """CREATE UNIQUE INDEX IF NOT EXISTS ux_comp ON competitors(snap_date, article_no)""",
@@ -419,6 +425,8 @@ SCHEMA_PG = [
         confirm_date TEXT NOT NULL DEFAULT '',
         memo TEXT NOT NULL DEFAULT '',
         elevator TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT '노출중',
+        gone_date TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
         synced_at TEXT NOT NULL)""",
     """CREATE UNIQUE INDEX IF NOT EXISTS ux_comp ON competitors(snap_date, article_no)""",
@@ -455,6 +463,29 @@ def migrate_listings():
     _add_column("competitors", "elevator")
 
 
+def migrate_competitors():
+    """경쟁 매물에 노출 상태(status)·노출종료일(gone_date) 칸을 붙인다.
+
+    기본값을 '노출중'으로 잡아야 이미 쌓인 경쟁 매물이 그대로 보인다.
+    (운영 중인 Postgres·SQLite 둘 다 같은 결과가 되도록 따로 처리한다)
+    """
+    try:
+        if USE_PG:
+            x("ALTER TABLE competitors ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT '노출중'")
+            x("ALTER TABLE competitors ADD COLUMN IF NOT EXISTS gone_date TEXT NOT NULL DEFAULT ''")
+        else:
+            have = {r["name"] for r in q("PRAGMA table_info(competitors)")}
+            if "status" not in have:
+                x("ALTER TABLE competitors ADD COLUMN status TEXT NOT NULL DEFAULT '노출중'")
+            if "gone_date" not in have:
+                x("ALTER TABLE competitors ADD COLUMN gone_date TEXT NOT NULL DEFAULT ''")
+        # 예전에 빈 값으로 붙었을 수 있는 행을 정상 상태로 되돌린다.
+        x("UPDATE competitors SET status='노출중' WHERE status IS NULL OR status=''")
+        x("UPDATE competitors SET gone_date='' WHERE gone_date IS NULL")
+    except Exception as e:  # 권한이 없어도 서비스는 뜨게 둔다
+        app.logger.warning("competitors.status/gone_date 마이그레이션 건너뜀: %s", e)
+
+
 def init_db():
     if _schema_ready["done"]:
         return
@@ -464,6 +495,7 @@ def init_db():
         for stmt in (SCHEMA_PG if USE_PG else SCHEMA_SQLITE):
             x(stmt)
         migrate_listings()
+        migrate_competitors()
         _schema_ready["done"] = True
     seed_if_empty()
 
@@ -665,11 +697,12 @@ def comp_item(r):
         "s": r["memo"],
         "el": norm_elevator(r.get("elevator")) or elevator_from_text(r["memo"]),
         "u": r["source_url"], "sd": r["snap_date"],
+        "st": (r.get("status") or COMP_STATUS_ON), "gd": (r.get("gone_date") or ""),
     }
 
 
 COMP_COLS = ["n", "r", "d", "a", "la", "ln", "t", "b", "tr", "p", "e", "py",
-             "f", "dr", "cd", "s", "el", "u", "sd"]
+             "f", "dr", "cd", "s", "el", "u", "sd", "st", "gd"]
 
 
 # ---------------------------------------------------------------- 로그인
@@ -803,21 +836,39 @@ def listing_columns():
         return set()
 
 
+def competitor_columns():
+    """competitors 테이블에 실제로 있는 칸 이름(노출 상태·종료일 칸 점검용)."""
+    try:
+        if USE_PG:
+            rows = q("SELECT column_name AS name FROM information_schema.columns "
+                     "WHERE table_name='competitors'")
+        else:
+            rows = q("PRAGMA table_info(competitors)")
+        return {r["name"] for r in rows}
+    except Exception:
+        return set()
+
+
+COMP_NEW_COLS = ("status", "gone_date")
+
+
 @app.get("/healthz")
 def healthz():
     try:
         q("SELECT 1 AS ok")
         cols = listing_columns()
+        ccols = competitor_columns()
         try:
             import openpyxl  # noqa: F401 — 엑셀 저장이 실제로 동작할 수 있는지
             excel_ok = True
         except Exception:
             excel_ok = False
+        missing = [c for c in LISTING_NEW_COLS if c not in cols]
+        missing += [c for c in COMP_NEW_COLS if c not in ccols]
         return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"), seed=_seed_status,
                        commit=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],
                        excel=excel_ok,
-                       columns={"ok": set(LISTING_NEW_COLS) <= cols,
-                                "missing": [c for c in LISTING_NEW_COLS if c not in cols]})
+                       columns={"ok": not missing, "missing": missing})
     except Exception as e:
         return jsonify(ok=False, error=str(e)), 500
 
@@ -1965,13 +2016,16 @@ def _norm_comp(it, day, now):
         comp_elevator(it),
         clean(pick(it, "u", "url", "source_url", "원본"), 400),
         now,
+        COMP_STATUS_ON,   # 모니터링에 다시 잡힌 매물은 항상 '노출중'으로 되돌린다
+        "",               # gone_date 도 비운다
     )
 
 
 COMP_INSERT = """INSERT INTO competitors
    (snap_date,article_no,realtor,dong,addr,lat,lng,type,btype,trade,price,
-    area_excl,pyeong,floor,dir,confirm_date,memo,elevator,source_url,synced_at)
-   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""
+    area_excl,pyeong,floor,dir,confirm_date,memo,elevator,source_url,synced_at,
+    status,gone_date)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""
 
 
 def _save_competitors(day, items, mode="replace"):
@@ -2028,6 +2082,55 @@ def competitors_sync():
     synced, total = _save_competitors(day, items, mode)
     return jsonify(ok=True, date=day, mode=mode, synced=synced, total=total,
                    synced_at=now_iso())
+
+
+@app.post("/api/competitors/mark-gone")
+def competitors_mark_gone():
+    """경쟁 매물을 계약·노출종료로 표시한다.
+
+    본문: {"date": "2026-12-12", "article_nos": ["12345", ...]}
+      → 그 매물번호들의 status='노출종료', gone_date=date
+    undo: true 를 같이 보내면 반대로 '노출중'으로 되돌린다.
+    (같은 매물번호가 다시 /api/competitors/sync 로 들어오면 자동으로 노출중이 된다)
+    """
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="관리자만 표시할 수 있습니다."), 403
+    d = request.get_json(silent=True) or {}
+    undo = bool(d.get("undo"))
+    day = clean(d.get("date"), 10)
+    if not undo and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day or ""):
+        return jsonify(ok=False, error="date는 2026-12-12 형식으로 보내 주세요."), 400
+    if undo:
+        day = ""
+
+    raw = d.get("article_nos")
+    if isinstance(raw, (str, int)):
+        raw = [raw]
+    if not isinstance(raw, list) or not raw:
+        return jsonify(ok=False, error="article_nos가 비어 있습니다."), 400
+    nos = []
+    for v in raw:
+        s = str(v if v is not None else "").strip()[:40]
+        if s and s not in nos:
+            nos.append(s)
+    if not nos:
+        return jsonify(ok=False, error="article_nos가 비어 있습니다."), 400
+    if len(nos) > 3000:
+        return jsonify(ok=False, error="한 번에 3000건까지 표시할 수 있습니다."), 400
+
+    status = COMP_STATUS_ON if undo else COMP_STATUS_GONE
+    updated = 0
+    with tx():
+        for i in range(0, len(nos), 400):
+            chunk = nos[i:i + 400]
+            marks = ",".join(["?"] * len(chunk))
+            updated += x(
+                f"UPDATE competitors SET status=?, gone_date=? WHERE article_no IN ({marks})",
+                tuple([status, day] + chunk),
+            )
+    return jsonify(ok=True, date=day, status=status, updated=updated,
+                   requested=len(nos), article_nos=nos, synced_at=now_iso())
 
 
 # ---------------------------------------------------------------- 실행
