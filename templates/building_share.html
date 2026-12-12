@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#ffffff">
-<title>건축물대장 · 표제부 · 리더스부동산 · 행정사</title>
+<title>건축물대장 · 표제부·전유부 · 리더스부동산 · 행정사</title>
 <style>
   :root{
     --paper:#ffffff; --card:#ffffff; --ink:#111827; --muted:#52525b; --line:#111827;
@@ -93,6 +93,16 @@
   table.floors td.u{width:36%}
   table.floors td.a{width:28%; text-align:right; font-variant-numeric:tabular-nums}
   table.floors tbody tr:nth-child(even) td{background:#fcfcfd}
+  table.expos td.n{width:22%; font-weight:800}
+  table.expos td.f{width:10%; white-space:nowrap}
+  table.expos td.u{width:24%; font-size:12px; color:var(--muted)}
+  table.expos td.a{width:14.6%; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+  table.expos thead th{background:var(--chip); color:var(--muted); font-size:11px; font-weight:700; text-align:right}
+  table.expos thead th.l{text-align:left}
+  table.expos td .py{display:block; font-size:10.5px; color:var(--muted); font-weight:600}
+  table.expos tbody tr:nth-child(even) td{background:#fcfcfd}
+  table.expos tfoot td{background:var(--chip); font-weight:800; border-top:1.5px solid var(--line)}
+  .unit-note{margin:6px 0 0; font-size:11px; color:var(--muted)}
   .none{font-size:12.5px; color:var(--muted); padding:10px 0}
   .note{margin:16px 0 0; font-size:11.5px; color:var(--muted); line-height:1.55; text-align:center}
   footer{margin:22px 14px 0; text-align:center; font-size:12px; color:var(--muted)}
@@ -161,7 +171,7 @@
     <section class="doc">
       <div class="dochead">
         <div>
-          <h1>건축물대장 · 표제부</h1>
+          <h1>건축물대장 · 표제부{% if expos_units %} · 전유부{% endif %}</h1>
           {% if issued %}<div class="when">발급일시 {{ issued }}</div>{% endif %}
         </div>
         {% if pdf_url %}
@@ -207,6 +217,43 @@
       </table>
       {% else %}
       <div class="none">층별개요 자료가 없습니다.</div>
+      {% endif %}
+
+      <h2 class="sec">전유부 (호실별 전유·공용면적){% if expos_units %} <small>{{ expos_count }}개 호실{% if expos_filter %} · {{ expos_filter }} 선택{% endif %}</small>{% endif %}</h2>
+      {% if expos_units %}
+      <table class="expos">
+        <thead>
+          <tr>
+            <th class="l">동·호</th><th class="l">층</th><th class="l">용도</th>
+            <th>전유</th><th>공용</th><th>합계</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for u in expos_units %}
+          <tr>
+            <td class="n">{{ u.name }}</td>
+            <td class="f">{{ u.floor }}</td>
+            <td class="u">{{ u.use }}</td>
+            <td class="a">{{ u.exclu }}<span class="py">{{ u.exclu_py }}</span></td>
+            <td class="a">{{ u.pubuse }}<span class="py">{{ u.pubuse_py }}</span></td>
+            <td class="a">{{ u.total }}<span class="py">{{ u.total_py }}</span></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+        {% if expos_units|length > 1 %}
+        <tfoot>
+          <tr>
+            <td class="n" colspan="3">합계 · {{ expos_units|length }}개 호실</td>
+            <td class="a">{{ expos_sum.exclu }}<span class="py">{{ expos_sum.exclu_py }}</span></td>
+            <td class="a">{{ expos_sum.pubuse }}<span class="py">{{ expos_sum.pubuse_py }}</span></td>
+            <td class="a">{{ expos_sum.total }}<span class="py">{{ expos_sum.total_py }}</span></td>
+          </tr>
+        </tfoot>
+        {% endif %}
+      </table>
+      <p class="unit-note">면적 단위는 ㎡이고, 작은 숫자는 평입니다.</p>
+      {% else %}
+      <div class="none">일반건축물이거나 전유부 자료가 없습니다.</div>
       {% endif %}
 
       <p class="note">※ 본 자료는 건축물대장 조회 요약본이며, 공적 증명서 발급은 정부24·세움터를 이용해 주세요.</p>

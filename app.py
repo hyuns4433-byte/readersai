@@ -1218,8 +1218,224 @@ def _floor_order(f):
     return (2, n)
 
 
-def _build_building_pdf(address, jibun, road, title, floors, issued_at=""):
-    """건축물대장 표제부·층별개요를 손님에게 보낼 1~2장짜리 PDF로 만든다."""
+# ---------------------------------------------------------------- 건축물대장 전유부
+
+# 집합건물은 호실이 수백~수천 개다. 브라우저로 보내는 자료와 PDF가 지나치게 커지지
+# 않게 호실 수·페이지 수를 제한하고, 넘치면 화면에 '앞부분만'이라고 적는다.
+EXPOS_UNIT_CAP = 400
+EXPOS_AREA_PAGE_ROWS = 100
+EXPOS_AREA_MAX_PAGES = 6
+HOUSE_PRICE_CAP = 200
+
+
+def _won_kr(n):
+    """원 단위 금액 → '3억 5,000만' 같은 읽기 쉬운 표기(1억 미만은 '5,000만')."""
+    n = int(round(n or 0))
+    if n <= 0:
+        return ""
+    eok, rest = divmod(n, 100_000_000)
+    man, won_rest = divmod(rest, 10_000)
+    if eok:
+        return f"{eok}억" + (f" {man:,}만" if man else "")
+    if man:
+        return f"{man:,}만"
+    return f"{won_rest:,}"
+
+
+def _house_prices(items, cap=HOUSE_PRICE_CAP):
+    """getBrHsprcInfo(공동주택가격) 응답 → 동·호별 공시가격 목록.
+
+    한 호실에 기준일이 다른 자료가 여러 벌 올 수 있어 (동, 호)마다 기준일이 가장
+    늦은 한 건만 남긴다. 공동주택이 아니면 빈 목록을 돌려준다 — 오류가 아니다.
+    """
+    best = {}
+    for it in items or []:
+        if not isinstance(it, dict):
+            continue
+        price = _pdf_num(it.get("hsprc") or it.get("주택가격"))
+        if price <= 0:
+            continue
+        dong = str(it.get("dongNm") or "").strip()
+        ho = str(it.get("hoNm") or "").strip()
+        crtn = str(it.get("crtnDay") or "").strip()
+        key = _expos_key(dong, ho)
+        if key in best and best[key].get("_crtn", "") >= crtn:
+            continue
+        best[key] = {
+            "dong": dong,
+            "ho": ho,
+            "bldNm": str(it.get("bldNm") or "").strip(),
+            "bylotCnt": str(it.get("bylotCnt") or "").strip(),
+            "price": int(round(price)),
+            "crtnDay": (_pdf_value(crtn, "date") if re.fullmatch(r"\d{8}", crtn) else crtn),
+            "_crtn": crtn,
+        }
+    rows = sorted(best.values(),
+                  key=lambda r: (r["dong"], _pdf_num(re.sub(r"[^0-9.\-]", "", r["ho"])), r["ho"]))
+    for r in rows:
+        r.pop("_crtn", None)
+        r["priceTxt"] = _won_kr(r["price"])
+        r["priceNum"] = f"{r['price']:,}"
+    return {"rows": rows[:cap], "count": len(rows), "truncated": len(rows) > cap}
+
+
+def _expos_gb(row):
+    """전유공용면적 행의 전유/공용 구분 이름. 코드값만 와도 받아 준다."""
+    nm = str((row or {}).get("exposPubuseGbCdNm") or "").strip()
+    if nm:
+        return nm
+    cd = str((row or {}).get("exposPubuseGbCd") or "").strip()
+    return {"1": "전유", "2": "공용"}.get(cd, "")
+
+
+def _expos_key(dong, ho):
+    """호실 묶음 키 — '101동'·'1203호'의 띄어쓰기 차이만 맞춘다."""
+    return (re.sub(r"\s+", "", str(dong or "")), re.sub(r"\s+", "", str(ho or "")))
+
+
+def _expos_units(expos_items, area_items, cap=EXPOS_UNIT_CAP):
+    """전유부(getBrExposInfo)·전유공용면적(getBrExposPubuseAreaInfo) → 호실별 정리.
+
+    같은 동·호의 행을 하나로 묶어 전유면적 + 공용면적 = 합계를 낸다. 면적은 ㎡ 숫자만
+    담고 평 환산은 화면·PDF에서 한다. 전유부 자료가 아예 없으면(일반건축물 등)
+    빈 목록을 돌려준다 — 오류가 아니다.
+    """
+    units, order = {}, []
+
+    def slot(dong, ho):
+        k = _expos_key(dong, ho)
+        u = units.get(k)
+        if u is None:
+            u = {"dong": str(dong or "").strip(), "ho": str(ho or "").strip(),
+                 "floor": "", "use": "", "etc": "", "strct": "",
+                 "exclu": 0.0, "pubuse": 0.0, "areaRows": 0}
+            units[k] = u
+            order.append(k)
+        return u
+
+    for it in expos_items or []:
+        if not isinstance(it, dict):
+            continue
+        if not (str(it.get("dongNm") or "").strip() or str(it.get("hoNm") or "").strip()):
+            continue  # 동·호가 모두 빈 행은 호실이 아니다
+        u = slot(it.get("dongNm"), it.get("hoNm"))
+        u["floor"] = u["floor"] or str(it.get("flrNoNm") or it.get("flrNo") or "").strip()
+        u["use"] = u["use"] or str(it.get("mainPurpsCdNm") or "").strip()
+        u["etc"] = u["etc"] or str(it.get("etcPurps") or "").strip()
+        u["strct"] = u["strct"] or str(it.get("strctCdNm") or "").strip()
+
+    for it in area_items or []:
+        if not isinstance(it, dict):
+            continue
+        if not (str(it.get("dongNm") or "").strip() or str(it.get("hoNm") or "").strip()):
+            continue
+        u = slot(it.get("dongNm"), it.get("hoNm"))
+        area = _pdf_num(it.get("area"))
+        u["floor"] = u["floor"] or str(it.get("flrNoNm") or "").strip()
+        u["use"] = u["use"] or str(it.get("mainPurpsCdNm") or "").strip()
+        u["etc"] = u["etc"] or str(it.get("etcPurps") or "").strip()
+        u["strct"] = u["strct"] or str(it.get("strctCdNm") or "").strip()
+        if area <= 0:
+            continue
+        # 이름이 비어 있으면 전유로 본다(전유공용면적은 전유·공용 두 갈래뿐이다).
+        if "공용" in _expos_gb(it):
+            u["pubuse"] += area
+        else:
+            u["exclu"] += area
+        u["areaRows"] += 1
+
+    def sort_key(u):
+        return (u["dong"], _pdf_num(re.sub(r"[^0-9.\-]", "", u["ho"])), u["ho"], u["floor"])
+
+    out = [units[k] for k in order]
+    out.sort(key=sort_key)
+    for u in out:
+        u["exclu"] = round(u["exclu"], 2)
+        u["pubuse"] = round(u["pubuse"], 2)
+        u["total"] = round(u["exclu"] + u["pubuse"], 2)
+
+    return {
+        "units": out[:cap],
+        "count": len(out),
+        "areaRows": sum(u["areaRows"] for u in out),
+        "truncated": len(out) > cap,
+    }
+
+
+def _expos_filter_units(units, query):
+    """전유부 목록에서 '203호'·'A동' 같은 검색어로 호실을 고른다.
+
+    꼭 맞는 호가 있으면 그것만, 없으면 이름 일부가 걸리는 호를 돌려준다.
+    아무것도 걸리지 않으면 고르지 않은 것으로 보고 전체를 그대로 둔다.
+    반환: (호실 목록, 실제로 걸러졌으면 그 검색어, 아니면 "")
+    """
+    q = re.sub(r"\s+", "", str(query or "")).lower()
+    if not q or not units:
+        return list(units or []), ""
+    qh = q[:-1] if q.endswith("호") else q
+    exact, loose = [], []
+    for u in units:
+        ho = re.sub(r"\s+", "", str(u.get("ho") or "")).lower()
+        dong = re.sub(r"\s+", "", str(u.get("dong") or "")).lower()
+        h = ho[:-1] if ho.endswith("호") else ho
+        if q in (ho, dong + ho) or q == dong or (qh and qh == h):
+            exact.append(u)
+        elif q in dong + ho:
+            loose.append(u)
+    hits = exact or loose
+    if not hits:
+        return list(units or []), ""  # 걸리는 호가 없으면 빈 문서 대신 전체를 둔다
+    return hits, q
+
+
+def _fetch_expos(bp, key, deadline):
+    """전유부·전유공용면적을 조회해 호실별로 정리한다.
+
+    집합건물이 아니면 두 조회 모두 비어 오는데, 그때는 오류가 아니라 빈 목록이다.
+    전유공용면적은 호마다 행이 여러 개라 numOfRows(100)를 넘기면 totalCount까지
+    보고 다음 장을 이어 받는다(최대 EXPOS_AREA_MAX_PAGES장, 마감 시간 안에서).
+    반환: (resultCode, resultMsg, {"units": [...], "count": n, ...})
+    """
+    expos, area = [], []
+    code, msg = None, ""
+
+    e_code, e_msg, e_items = call(
+        f"{BRS_BASE}/getBrExposInfo", dict(bp, numOfRows="200", pageNo="1"), 3.0)
+    if str(e_code) in ("00", "000"):
+        code, expos = e_code, e_items
+    else:
+        code, msg = e_code, e_msg
+
+    total = 0
+    for page in range(1, EXPOS_AREA_MAX_PAGES + 1):
+        c, m, items, n_total = _call_page(
+            f"{BRS_BASE}/getBrExposPubuseAreaInfo",
+            dict(bp, numOfRows=str(EXPOS_AREA_PAGE_ROWS), pageNo=str(page)), 3.0)
+        if str(c) not in ("00", "000"):
+            if code is None:
+                code, msg = c, m
+            break
+        if code is None:
+            code, msg = c, ""
+        if page == 1:
+            total = n_total
+        area.extend(items)
+        if not items or (total and len(area) >= total):
+            break
+        if time.time() > deadline - 1.2:
+            break
+
+    payload = _expos_units(expos, area)
+    if str(code) in ("00", "000"):
+        code, msg = "00", ""
+        payload["error"] = ""
+    else:
+        payload["error"] = msg or "전유부를 조회하지 못했습니다."
+    return code, msg, payload
+
+
+def _build_building_pdf(address, jibun, road, title, floors, issued_at="", expos=None):
+    """건축물대장 표제부·층별개요·전유부를 손님에게 보낼 PDF로 만든다."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
@@ -1282,7 +1498,9 @@ def _build_building_pdf(address, jibun, road, title, floors, issued_at=""):
     ]))
     story.append(contact_tbl)
 
-    story.append(Paragraph("건축물대장 · 표제부", st_title))
+    expos_units = [u for u in ((expos or {}).get("units") or []) if isinstance(u, dict)]
+
+    story.append(Paragraph("건축물대장 · 표제부" + (" · 전유부" if expos_units else ""), st_title))
     if address:
         story.append(Paragraph(html_escape(address), st_addr))
     meta = []
@@ -1365,6 +1583,66 @@ def _build_building_pdf(address, jibun, road, title, floors, issued_at=""):
             story += head_flow
             story.append(ftbl)
 
+    if expos_units:
+        # 전유면적·공용면적은 ㎡와 평을 두 줄로 적는다(표 폭을 지키면서 둘 다 보이게).
+        def area_cell(v):
+            n = _pdf_num(v)
+            if not n:
+                return Paragraph("-", st_td)
+            return Paragraph(f"{n:,.1f}m²<br/><font color='#4b5563'>{n / PYEONG:,.1f}평</font>", st_td)
+
+        # 머리글은 두 줄짜리라 <br/>를 그대로 쓴다(아래 값들은 html_escape 한다).
+        head = [Paragraph(x, st_th) for x in
+                ("동·호", "층", "용도", "전유면적<br/>(㎡/평)", "공용면적<br/>(㎡/평)", "합계<br/>(㎡/평)")]
+        body = [head]
+        sum_e = sum_p = 0.0
+        for u in expos_units[:EXPOS_UNIT_CAP]:
+            name = " ".join(x for x in (u.get("dong") or "", u.get("ho") or "") if x).strip() or "-"
+            use = u.get("use") or ""
+            if u.get("etc"):
+                use = f"{use} ({u['etc']})" if use else u["etc"]
+            e, p = _pdf_num(u.get("exclu")), _pdf_num(u.get("pubuse"))
+            sum_e += e
+            sum_p += p
+            body.append([
+                Paragraph(html_escape(name), st_td),
+                Paragraph(html_escape(u.get("floor") or ""), st_td),
+                Paragraph(html_escape(use), st_td),
+                area_cell(e), area_cell(p), area_cell(e + p),
+            ])
+        if len(expos_units) > 1:
+            total_p = ParagraphStyle("b_total", parent=st_td, fontName=font)
+            body.append([
+                Paragraph(f"합계 · {len(expos_units)}개 호실", total_p),
+                Paragraph("", total_p), Paragraph("", total_p),
+                area_cell(sum_e), area_cell(sum_p), area_cell(sum_e + sum_p),
+            ])
+        etbl = Table(body, colWidths=[w * 0.20, w * 0.09, w * 0.23, w * 0.16, w * 0.16, w * 0.16],
+                     repeatRows=1)
+        e_style = [
+            ("GRID", (0, 0), (-1, -1), 0.4, grid),
+            ("BOX", (0, 0), (-1, -1), 0.9, ink),
+            ("BACKGROUND", (0, 0), (-1, 0), tint),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("ALIGN", (3, 0), (-1, -1), "RIGHT"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 4),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ]
+        if len(expos_units) > 1:
+            e_style.append(("BACKGROUND", (0, -1), (-1, -1), tint))
+        etbl.setStyle(TableStyle(e_style))
+        label = f"전유부 · {len(expos_units)}개 호실"
+        if (expos or {}).get("filter"):
+            label += f" · '{expos['filter']}'"
+        story.append(Spacer(1, 3 * mm))
+        if len(body) <= 12:
+            # 짧은 표는 제목과 함께 두어 쪽 아래에 제목만 남지 않게 한다.
+            story.append(KeepTogether([section(label), Spacer(1, 1.5 * mm), etbl]))
+        else:
+            story += [section(label), etbl]
+
     story.append(Paragraph(
         "※ 본 자료는 건축물대장 조회 요약본이며, 공적 증명서 발급은 정부24·세움터를 이용해 주세요.",
         st_foot))
@@ -1399,14 +1677,14 @@ def building_pdf():
 
     d = request.get_json(silent=True) or {}
     p = _building_request(d)
-    if not _building_title_rows(p["title"]) and not p["floors"]:
-        return jsonify(ok=False, error="표제부·층별개요 자료가 없습니다. 주소를 먼저 조회해 주세요."), 400
+    if not _building_title_rows(p["title"]) and not p["floors"] and not p["expos"]["units"]:
+        return jsonify(ok=False, error="표제부·층별개요·전유부 자료가 없습니다. 주소를 먼저 조회해 주세요."), 400
 
     issued = datetime.now(KST).strftime("%Y-%m-%d %H:%M")
 
     try:
         pdf_bytes = _build_building_pdf(p["address"], p["jibun"], p["road_address"],
-                                        p["title"], p["floors"], issued)
+                                        p["title"], p["floors"], issued, p["expos"])
     except Exception as e:  # noqa: BLE001 — PDF 라이브러리 오류를 500 JSON으로 돌려준다
         app.logger.exception("building pdf failed")
         return jsonify(ok=False, error=f"PDF를 만들지 못했습니다. ({type(e).__name__})"), 500
@@ -1434,10 +1712,12 @@ def _new_bid():
 
 
 def _building_request(d):
-    """요청 JSON → 저장·PDF에 쓰는 건축물대장 자료(주소·표제부·층별개요)."""
+    """요청 JSON → 저장·PDF에 쓰는 건축물대장 자료(주소·표제부·층별개요·전유부)."""
     b = d.get("building") if isinstance(d.get("building"), dict) else {}
     raw_title = b.get("title") if isinstance(b.get("title"), dict) else {}
     raw_floors = b.get("floors") if isinstance(b.get("floors"), list) else []
+    raw_expos = b.get("expos") if isinstance(b.get("expos"), dict) else {}
+    raw_units = raw_expos.get("units") if isinstance(raw_expos.get("units"), list) else []
 
     title = {str(k): clean(v, 200) for k, v in raw_title.items()
              if isinstance(v, (str, int, float)) and not isinstance(v, bool)}
@@ -1452,6 +1732,29 @@ def _building_request(d):
             "area": clean(it.get("area"), 40),
         })
 
+    units = []
+    for it in raw_units[:EXPOS_UNIT_CAP]:
+        if not isinstance(it, dict):
+            continue
+        u = {
+            "dong": clean(it.get("dong"), 30),
+            "ho": clean(it.get("ho"), 30),
+            "floor": clean(it.get("floor"), 20),
+            "use": clean(it.get("use"), 60),
+            "etc": clean(it.get("etc"), 80),
+            "strct": clean(it.get("strct"), 60),
+            "exclu": clean(it.get("exclu"), 20),
+            "pubuse": clean(it.get("pubuse"), 20),
+            "total": clean(it.get("total"), 20),
+        }
+        if not (u["dong"] or u["ho"] or u["exclu"] or u["pubuse"]):
+            continue
+        units.append(u)
+
+    # 호실을 골랐으면 그 호만 담는다(없는 호를 적었으면 전체를 그대로 둔다).
+    want = clean(d.get("expos_filter") or raw_expos.get("filter"), 30)
+    units, picked = _expos_filter_units(units, want)
+
     # 문서 첫머리 주소는 대장에 적힌 대지위치를 쓴다(지오코더가 돌려준 긴 주소 대신).
     address = (clean(title.get("platPlc"), 160) or clean(d.get("address"), 160)
                or clean(title.get("newPlatPlc"), 160))
@@ -1462,6 +1765,7 @@ def _building_request(d):
         "road_address": clean(d.get("road_address"), 160) or clean(title.get("newPlatPlc"), 160),
         "title": title,
         "floors": floors,
+        "expos": {"units": units, "filter": picked},
     }
 
 
@@ -1503,8 +1807,8 @@ def create_building_share():
 
     d = request.get_json(silent=True) or {}
     p = _building_request(d)
-    if not _building_title_rows(p["title"]) and not p["floors"]:
-        return jsonify(ok=False, error="공유할 표제부·층별개요 자료가 없습니다. 주소를 먼저 조회해 주세요."), 400
+    if not _building_title_rows(p["title"]) and not p["floors"] and not p["expos"]["units"]:
+        return jsonify(ok=False, error="공유할 표제부·층별개요·전유부 자료가 없습니다. 주소를 먼저 조회해 주세요."), 400
 
     bid = _new_bid()
     x(
@@ -1512,22 +1816,64 @@ def create_building_share():
         (bid, json.dumps({
             "address": p["address"], "jibun": p["jibun"], "dong": p["dong"],
             "road_address": p["road_address"],
-            "building": {"title": p["title"], "floors": p["floors"]},
+            "building": {"title": p["title"], "floors": p["floors"], "expos": p["expos"]},
         }, ensure_ascii=False), now_iso()),
     )
     base = request.host_url.rstrip("/")
     return jsonify(ok=True, id=bid, url=f"{base}/b/{bid}", pdf_url=f"{base}/b/{bid}.pdf")
 
 
+def _expos_view_units(expos):
+    """전유부 → 손님 페이지에 그릴 호실 줄. 면적은 ㎡와 평을 따로 담는다."""
+    out = []
+    for u in ((expos or {}).get("units") or []):
+        if not isinstance(u, dict):
+            continue
+
+        def txt(key):
+            n = _pdf_num(u.get(key))
+            return (f"{n:,.1f}", f"{n / PYEONG:,.1f}") if n else ("", "")
+
+        e, ep = txt("exclu")
+        p, pp = txt("pubuse")
+        t, tp = txt("total")
+        use = u.get("use") or ""
+        if u.get("etc"):
+            use = f"{use} ({u['etc']})" if use else u["etc"]
+        out.append({
+            "name": " ".join(x for x in (u.get("dong") or "", u.get("ho") or "") if x).strip() or "-",
+            "floor": u.get("floor") or "",
+            "use": use,
+            "exclu": e, "exclu_py": ep,
+            "pubuse": p, "pubuse_py": pp,
+            "total": t, "total_py": tp,
+        })
+    return out
+
+
+def _expos_sums(view_units):
+    """손님 페이지 전유부의 합계 줄(전유/공용/합계의 ㎡와 평)."""
+    e = sum(_pdf_num(u.get("exclu")) for u in view_units)
+    p = sum(_pdf_num(u.get("pubuse")) for u in view_units)
+    return {
+        "exclu": f"{e:,.1f}" if e else "", "exclu_py": f"{e / PYEONG:,.1f}" if e else "",
+        "pubuse": f"{p:,.1f}" if p else "", "pubuse_py": f"{p / PYEONG:,.1f}" if p else "",
+        "total": f"{e + p:,.1f}" if (e or p) else "",
+        "total_py": f"{(e + p) / PYEONG:,.1f}" if (e or p) else "",
+    }
+
+
 @app.get("/b/<bid>")
 def view_building_share(bid):
-    """손님에게 보낸 건축물대장 표제부 페이지(로그인 없이 열린다)."""
+    """손님에게 보낸 건축물대장 표제부·전유부 페이지(로그인 없이 열린다)."""
     init_db()
     p = _get_building_share(bid)
     if not p:
         return render_template("building_share.html", not_found=True, bid="",
                                address="", jibun="", road="", issued="",
-                               title_rows=[], floors=[], floor_count=0, pdf_url=""), 404
+                               title_rows=[], floors=[], floor_count=0, pdf_url="",
+                               expos_units=[], expos_count=0, expos_filter="",
+                               expos_sum={}), 404
 
     b = p.get("building") or {}
     title = b.get("title") if isinstance(b.get("title"), dict) else {}
@@ -1544,6 +1890,8 @@ def view_building_share(bid):
             "area": _pdf_value(f.get("area"), "area"),
         })
 
+    view_units = _expos_view_units(b.get("expos"))
+    expos_meta = b.get("expos") if isinstance(b.get("expos"), dict) else {}
     return render_template(
         "building_share.html",
         not_found=False,
@@ -1555,13 +1903,17 @@ def view_building_share(bid):
         title_rows=_building_title_rows(title),
         floors=floors,
         floor_count=len(raw_floors),
+        expos_units=view_units,
+        expos_count=len(view_units) or int(expos_meta.get("count") or 0),
+        expos_filter=expos_meta.get("filter") or "",
+        expos_sum=_expos_sums(view_units),
         pdf_url=f"/b/{p['id']}.pdf",
     )
 
 
 @app.get("/b/<bid>.pdf")
 def view_building_share_pdf(bid):
-    """손님이 링크에서 바로 내려받는 표제부 PDF(로그인 없이 열린다)."""
+    """손님이 링크에서 바로 내려받는 표제부·전유부 PDF(로그인 없이 열린다)."""
     init_db()
     p = _get_building_share(bid)
     if not p:
@@ -1569,11 +1921,12 @@ def view_building_share_pdf(bid):
     b = p.get("building") or {}
     title = b.get("title") if isinstance(b.get("title"), dict) else {}
     floors = b.get("floors") if isinstance(b.get("floors"), list) else []
+    expos = b.get("expos") if isinstance(b.get("expos"), dict) else {}
     issued = (p.get("created_at") or "").replace("T", " ")[:16]
 
     try:
         pdf_bytes = _build_building_pdf(p.get("address") or "", p.get("jibun") or "",
-                                        p.get("road_address") or "", title, floors, issued)
+                                        p.get("road_address") or "", title, floors, issued, expos)
     except Exception:  # noqa: BLE001 — 손님 화면에는 PDF 오류를 500으로만 알린다
         app.logger.exception("building share pdf failed")
         abort(500)
@@ -1980,6 +2333,24 @@ def call(url, params, budget_s=3.5):
         return None, f"요청 실패({type(e).__name__})", []
 
 
+def _call_page(url, params, budget_s=3.5):
+    """call()처럼 부르되 totalCount까지 함께 돌려준다(전유공용면적 장 넘김용).
+
+    반환: (resultCode, resultMsg, items, totalCount)
+    """
+    try:
+        r = requests.get(url, params=params, timeout=(2.5, budget_s))
+    except requests.Timeout:
+        return None, "응답 지연", [], 0
+    except Exception as e:
+        return None, f"요청 실패({type(e).__name__})", [], 0
+    code, msg, items = parse_doc(r.text, r.status_code)
+    text = r.text or ""
+    m = re.search(r'"totalCount"\s*:\s*"?(\d+)"?', text) or \
+        re.search(r"<totalCount>\s*(\d+)\s*</totalCount>", text)
+    return code, msg, items, (int(m.group(1)) if m else 0)
+
+
 def parse_bjdong(text):
     """주소에서 (법정동, 번, 지)를 뽑는다. '방이동 62-12', '잠실동 12' 등."""
     dm = re.search(r"([가-힣]{1,6}동)", text or "")
@@ -2126,6 +2497,7 @@ def lookup_public(addr, key, deadline):
         }
         tasks.append(("title", f"{BRS_BASE}/getBrTitleInfo", dict(bp, numOfRows="5")))
         tasks.append(("floors", f"{BRS_BASE}/getBrFlrOulnInfo", dict(bp, numOfRows="60")))
+        tasks.append(("hsprc", f"{BRS_BASE}/getBrHsprcInfo", dict(bp, numOfRows="100")))
     elif dong in DONG_CD:
         notes.append("번지를 알 수 없습니다. '방이동 62-12'처럼 번지까지 넣으면 건축물대장 표제부·층별개요를 같이 보여 드립니다.")
 
@@ -2146,6 +2518,9 @@ def lookup_public(addr, key, deadline):
     budget = max(1.0, min(6.0, deadline - time.time()))
     pool = ThreadPoolExecutor(max_workers=8)
     futs = {pool.submit(call, url, params, 3.2): name for name, url, params in tasks}
+    if dong in DONG_CD and bun:
+        # 전유부·전유공용면적은 호실이 많아 스스로 장을 넘기므로 따로 맡긴다.
+        futs[pool.submit(_fetch_expos, bp, key, deadline)] = "expos"
     try:
         for fut in as_completed(futs, timeout=budget):
             results[futs[fut]] = fut.result()
@@ -2167,7 +2542,9 @@ def lookup_public(addr, key, deadline):
         first_code, first_msg = next(iter(key_errs.values()))
         key_err = KEY_ERROR_TXT.get(first_code) or (first_msg or "인증 오류가 발생했습니다.")
 
-    building = {"title": {}, "floors": []}
+    building = {"title": {}, "floors": [],
+                "expos": {"units": [], "count": 0, "areaRows": 0, "truncated": False},
+                "house_prices": {"rows": [], "count": 0, "truncated": False}}
     if not key_err:
         t_code, t_msg, t_items = results.get("title", (None, "", []))
         if t_items:
@@ -2187,6 +2564,15 @@ def lookup_public(addr, key, deadline):
             }
             for i in f_items
         ]
+
+        # 전유부(호실별 전유·공용면적). 일반건축물이면 비어 오는 것이 정상이다.
+        e_code, e_msg, e_payload = results.get("expos", (None, "", {}))
+        if isinstance(e_payload, dict) and e_payload.get("units"):
+            building["expos"] = e_payload
+
+        # 공동주택가격(대장 기준 공시가격). 공동주택이 아니면 비어 오는 것이 정상이다.
+        h_code, h_msg, h_items = results.get("hsprc", (None, "", []))
+        building["house_prices"] = _house_prices(h_items)
 
     deals = []
     dong_only = False
@@ -2234,7 +2620,9 @@ def lookup_public(addr, key, deadline):
 
     if key_err:
         notes = [key_err]
-        building = {"title": {}, "floors": []}
+        building = {"title": {}, "floors": [],
+                    "expos": {"units": [], "count": 0, "areaRows": 0, "truncated": False},
+                    "house_prices": {"rows": [], "count": 0, "truncated": False}}
     elif not dong and not road:
         notes.append("동이나 도로명을 알 수 없어 실거래가를 조회하지 않았습니다. '방이동 62-12'처럼 지번을 넣어 주세요.")
     elif not dong and road:
@@ -2332,11 +2720,13 @@ def lookup():
             "address": full, "geo": geo, "dong": nd,
             "jibun": (f"{int(nb)}" + (f"-{int(nj)}" if nj != "0000" else "")) if nb else "",
             "stage": "no_key",
-            "building": {"title": {}, "floors": []},
+            "building": {"title": {}, "floors": [],
+                         "expos": {"units": [], "count": 0, "areaRows": 0, "truncated": False},
+                         "house_prices": {"rows": [], "count": 0, "truncated": False}},
             "deals": [], "land_py": {}, "sh_trade": "", "sh_scope": "",
             "notes": [
                 "공공데이터포털 인증키가 아직 연결되지 않았습니다.",
-                "지금은 주소 좌표만 확인했습니다. 오른쪽 위 '인증키 설정'에서 키를 넣으면 건축물대장(표제부·층별개요)과 단독·다가구/상업·업무용/연립다세대 실거래가가 한 화면에 나옵니다.",
+                "지금은 주소 좌표만 확인했습니다. 오른쪽 위 '인증키 설정'에서 키를 넣으면 건축물대장(표제부·층별개요·전유부·공시가격)과 단독·다가구/상업·업무용/연립다세대 실거래가가 한 화면에 나옵니다.",
             ],
         }
     else:

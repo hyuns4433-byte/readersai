@@ -474,6 +474,27 @@
     .brand + .ico-btn, .brand + a.ico-btn{margin-left:auto}
   }
 
+  /* ── 공적장부 전유부 표(모바일에서도 넓게) ── */
+  .expos-head{display:flex; gap:7px; flex-wrap:wrap; align-items:center; margin-top:9px}
+  .expos-head input{
+    flex:1 1 190px; min-width:0; font-family:inherit; font-size:13px; color:var(--ink);
+    background:var(--card); border:1.25px solid var(--line); border-radius:9px; padding:8px 10px;
+  }
+  .expos-head input::placeholder{color:var(--muted); font-size:12px}
+  .etbl-wrap{overflow-x:auto; margin-top:8px; -webkit-overflow-scrolling:touch}
+  table.etbl{width:100%; min-width:342px; border-collapse:collapse; font-size:12.2px}
+  table.etbl th, table.etbl td{border-bottom:1px dashed var(--line); padding:6px 4px; text-align:right;
+    font-variant-numeric:tabular-nums; vertical-align:top}
+  table.etbl th{font-size:11px; color:var(--muted); font-weight:700; background:var(--card); text-align:right}
+  table.etbl th.l, table.etbl td.l{text-align:left}
+  table.etbl td.n{font-weight:800; white-space:nowrap}
+  table.etbl td.f{white-space:nowrap; color:var(--muted)}
+  table.etbl td.u{font-size:11.5px; color:var(--muted); word-break:break-all}
+  table.etbl td.a{white-space:nowrap}
+  table.etbl td .py{display:block; font-size:10.5px; color:var(--muted); font-weight:600}
+  table.etbl tbody tr:last-child td{border-bottom:0}
+  table.etbl tr.sum td{border-top:1px solid var(--line); font-weight:800; background:var(--chip)}
+
   @media (min-width:820px){
     .wrap{padding:0 18px 24px}
     .top{border-radius:0 0 14px 14px}
@@ -795,7 +816,7 @@
   <div class="sheet">
     <div class="grip"></div>
     <h2>건축물대장 손님 공유</h2>
-    <p class="sub" id="bshareSub">손님에게 보낼 표제부 링크입니다. 손님은 링크에서 표제부·층별개요를 보고 바로 전화하거나 PDF로 받을 수 있습니다.</p>
+    <p class="sub" id="bshareSub">손님에게 보낼 건축물대장 링크입니다. 손님은 링크에서 표제부·층별개요·전유부를 보고 바로 전화하거나 PDF로 받을 수 있습니다.</p>
     <div id="bshareResult" hidden>
       <div class="fld">
         <label>공유 주소</label>
@@ -1946,7 +1967,7 @@
     var b = el("div", "banner");
     b.appendChild(el("b", null, "공공데이터 인증키가 아직 연결되지 않았습니다"));
     b.appendChild(el("p", null, D.admin
-      ? "지금은 주소의 좌표만 확인됩니다. 인증키를 한 번 넣어 두면 건축물대장(표제부·층별개요)과 상업·업무용 / 연립다세대 실거래가를 이 화면에서 바로 보여 드립니다."
+      ? "지금은 주소의 좌표만 확인됩니다. 인증키를 한 번 넣어 두면 건축물대장(표제부·층별개요·전유부·공시가격)과 상업·업무용 / 연립다세대 실거래가를 이 화면에서 바로 보여 드립니다."
       : "지금은 주소의 좌표만 확인됩니다. 관리자가 공공데이터 인증키를 연결하면 건축물대장과 최근 실거래가까지 함께 보입니다."));
     if (D.admin){
       var ol = el("ol");
@@ -2084,14 +2105,15 @@
     return true;
   }
 
-  function saveBuildingPdf(btn, res){
+  function saveBuildingPdf(btn, res, filter){
     var b = (res && res.building) || {};
     var body = {
       address: (res && res.address) || "",
       jibun: (res && res.jibun) || "",
       dong: (res && res.dong) || "",
       road_address: (b.title && b.title.newPlatPlc) || "",
-      building: { title: b.title || {}, floors: b.floors || [] }
+      expos_filter: filter || "",
+      building: { title: b.title || {}, floors: b.floors || [], expos: b.expos || {} }
     };
     var label = btn.textContent;
     btn.disabled = true;
@@ -2132,21 +2154,23 @@
      휴대폰이면 바로 공유 시트를 띄운다. 안 되면 링크 복사·열기·PDF를 고르는 팝업을 쓴다. */
   var BSHARE = { url: "", pdf: "", title: "", fname: "" };
 
-  function buildingShareBody(res){
+  function buildingShareBody(res, filter){
     var b = (res && res.building) || {};
     return {
       address: (res && res.address) || "",
       jibun: (res && res.jibun) || "",
       dong: (res && res.dong) || "",
       road_address: (b.title && b.title.newPlatPlc) || "",
-      building: { title: b.title || {}, floors: b.floors || [] }
+      expos_filter: filter || "",
+      building: { title: b.title || {}, floors: b.floors || [], expos: b.expos || {} }
     };
   }
 
-  function buildingShareTitle(res){
+  function buildingShareTitle(res, filter){
     var t = ((res && res.building) || {}).title || {};
     var tail = t.bldNm || (res && res.address) || "";
-    return "건축물대장 표제부" + (tail ? " · " + tail : "") + " (리더스부동산)";
+    return "건축물대장" + (filter ? " 전유부 · " + filter : " 표제부") +
+           (tail ? " · " + tail : "") + " (리더스부동산)";
   }
 
   function nativeShareLink(){
@@ -2168,7 +2192,7 @@
     nativeShareLink();
   }
 
-  function shareBuilding(btn, res){
+  function shareBuilding(btn, res, filter){
     var label = btn.textContent;
     btn.disabled = true;
     btn.textContent = "링크 만드는 중…";
@@ -2177,7 +2201,7 @@
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify(buildingShareBody(res))
+      body: JSON.stringify(buildingShareBody(res, filter))
     }).then(function(r){
       if (r.status === 401){
         location.href = "/login?next=" + encodeURIComponent(location.pathname);
@@ -2193,7 +2217,7 @@
       var origin = location.origin;
       BSHARE.url = j.url || (origin + "/b/" + j.id);
       BSHARE.pdf = j.pdf_url || (origin + "/b/" + j.id + ".pdf");
-      BSHARE.title = buildingShareTitle(res);
+      BSHARE.title = buildingShareTitle(res, filter);
       BSHARE.fname = buildingPdfName(res);
       openBuildingShare();
     }).catch(function(e){
@@ -2260,22 +2284,29 @@
     var cols = el("div", "ledger-cols");
 
     var bt = res.building && res.building.title ? res.building.title : {};
-    var bc = sectionCard("건축물대장 · 표제부", res.building && res.building.floors && res.building.floors.length ? "층별개요 포함" : "");
-    var rows = titleRows(bt);
     var bFloors = (res.building && res.building.floors) || [];
-    if (rows.length || bFloors.length){
+    var exposUnits = ((res.building && res.building.expos) || {}).units || [];
+    var subs = [];
+    if (bFloors.length) subs.push("층별개요");
+    if (exposUnits.length) subs.push("전유부");
+    var bc = sectionCard("건축물대장 · 표제부", subs.length ? subs.join("·") + " 포함" : "");
+    var rows = titleRows(bt);
+    if (rows.length || bFloors.length || exposUnits.length){
       var pbar = el("div", "chips");
       var pbtn = el("button", "lk pdfbtn", "PDF 저장");
       pbtn.type = "button";
-      pbtn.title = "건축물대장 표제부를 손님에게 보낼 PDF로 저장";
+      pbtn.title = "건축물대장 표제부" + (exposUnits.length ? "·전유부" : "") + "를 손님에게 보낼 PDF로 저장";
       pbtn.addEventListener("click", function(){ saveBuildingPdf(pbtn, res); });
       pbar.appendChild(pbtn);
       var sbtn = el("button", "lk sharebtn", "손님 공유");
       sbtn.type = "button";
-      sbtn.title = "표제부를 손님이 열 수 있는 링크로 보내기(카카오톡·문자)";
+      sbtn.title = "표제부" + (exposUnits.length ? "·전유부" : "") + "를 손님이 열 수 있는 링크로 보내기(카카오톡·문자)";
       sbtn.addEventListener("click", function(){ shareBuilding(sbtn, res); });
       pbar.appendChild(sbtn);
       bc.appendChild(pbar);
+      if (exposUnits.length){
+        bc.appendChild(el("div", "when", "PDF·공유에 전유부 " + exposUnits.length + "개 호실도 함께 들어갑니다. 한 호만 보내려면 아래 전유부에서 동·호수를 고른 뒤 그 카드의 버튼을 누르세요."));
+      }
       if (IN_APP_BROWSER){
         bc.appendChild(el("div", "when", "카카오톡 같은 앱 안에서는 파일이 바로 안 보일 수 있습니다. 오른쪽 위 ⋯ → ‘다른 브라우저로 열기’로 받아 주세요."));
       }
@@ -2358,7 +2389,216 @@
     }
     cols.appendChild(dc);
     out.appendChild(cols);
+    out.appendChild(exposCard(res));
+    out.appendChild(housePriceCard(res));
     out.appendChild(calcCard(res));
+  }
+
+  /* ── 건축물대장 전유부 (호실별 전유·공용면적) ──
+     집합건물은 호실이 수십~수백 개라 동·호수로 바로 골라 볼 수 있게 한다. 여기서 고른
+     호실은 이 카드의 PDF 저장·손님 공유에만 담긴다(표제부 카드 버튼은 전체). */
+  var EXPOS_FILTER = "";
+
+  function exposHit(u, q){
+    q = String(q || "").replace(/\s+/g, "").toLowerCase();
+    if (!q) return 0;
+    var ho = String(u.ho || "").replace(/\s+/g, "").toLowerCase();
+    var dong = String(u.dong || "").replace(/\s+/g, "").toLowerCase();
+    var h = /호$/.test(ho) ? ho.slice(0, -1) : ho;
+    var qh = /호$/.test(q) ? q.slice(0, -1) : q;
+    if (q === ho || q === dong || q === dong + ho || (qh && qh === h)) return 2;
+    if ((dong + ho).indexOf(q) >= 0) return 1;
+    return 0;
+  }
+  function filterExpos(units, q){
+    var query = String(q || "").trim();
+    if (!query) return { units: units || [], exact: false };
+    var exact = [], loose = [];
+    (units || []).forEach(function(u){
+      var h = exposHit(u, query);
+      if (h === 2) exact.push(u);
+      else if (h === 1) loose.push(u);
+    });
+    var hits = exact.length ? exact : loose;
+    return { units: hits.length ? hits : (units || []), exact: !!hits.length };
+  }
+  function numTxt(n){
+    return (Math.round((Number(n) || 0) * 10) / 10).toLocaleString("ko-KR");
+  }
+  function pyTxt(n){
+    var v = Number(n) || 0;
+    return v ? f1(v / PYEONG_M2) : "";
+  }
+
+  function exposCard(res){
+    var ex = (res && res.building && res.building.expos) || {};
+    var all = ex.units || [];
+    var count = ex.count || all.length;
+    EXPOS_FILTER = "";
+
+    var card = sectionCard("건축물대장 · 전유부", all.length ? count + "개 호실" : "");
+    if (!all.length){
+      card.appendChild(el("p", "sub expos-none", "일반건축물이거나 전유부 자료가 없습니다."));
+      return card;
+    }
+
+    var head = el("div", "expos-head");
+    var inp = document.createElement("input");
+    inp.type = "search";
+    inp.placeholder = "동·호수 검색 (예: 203호, A동)";
+    inp.setAttribute("aria-label", "전유부 동·호수 검색");
+    head.appendChild(inp);
+
+    var pbtn = el("button", "lk pdfbtn", "PDF 저장");
+    pbtn.type = "button";
+    pbtn.title = "지금 고른 호실만 담아 PDF로 저장(고르지 않으면 전유부 전체)";
+    pbtn.addEventListener("click", function(){ saveBuildingPdf(pbtn, res, EXPOS_FILTER); });
+    head.appendChild(pbtn);
+
+    var sbtn = el("button", "lk sharebtn", "손님 공유");
+    sbtn.type = "button";
+    sbtn.title = "지금 고른 호실만 담아 손님이 열 수 있는 링크로 보내기";
+    sbtn.addEventListener("click", function(){ shareBuilding(sbtn, res, EXPOS_FILTER); });
+    head.appendChild(sbtn);
+    card.appendChild(head);
+
+    var wrap = el("div", "etbl-wrap");
+    var meta = el("p", "calcnote");
+    card.appendChild(wrap);
+    card.appendChild(meta);
+
+    function cell(cls, txt){
+      var td = document.createElement("td");
+      td.className = cls;
+      td.textContent = txt;
+      return td;
+    }
+    function areaTd(v){
+      var td = document.createElement("td");
+      td.className = "a";
+      var n = Number(v) || 0;
+      if (!n){ td.textContent = "-"; return td; }
+      td.appendChild(document.createTextNode(numTxt(n) + "㎡"));
+      td.appendChild(el("span", "py", pyTxt(n) + "평"));
+      return td;
+    }
+
+    function draw(){
+      wrap.textContent = "";
+      var hit = filterExpos(all, inp.value);
+      EXPOS_FILTER = hit.exact ? String(inp.value || "").trim() : "";
+      var list = hit.units;
+
+      var tbl = document.createElement("table");
+      tbl.className = "etbl";
+      var thead = document.createElement("thead");
+      var hr = document.createElement("tr");
+      [["동·호", "l"], ["층", "l"], ["용도", "l"], ["전유", ""], ["공용", ""], ["합계", ""]].forEach(function(c){
+        var th = document.createElement("th");
+        th.textContent = c[0];
+        if (c[1]) th.className = c[1];
+        hr.appendChild(th);
+      });
+      thead.appendChild(hr);
+      tbl.appendChild(thead);
+
+      var tb = document.createElement("tbody");
+      var se = 0, sp = 0;
+      list.forEach(function(u){
+        var tr = document.createElement("tr");
+        var name = [u.dong, u.ho].filter(Boolean).join(" ") || "-";
+        var use = [u.use, u.etc ? "(" + u.etc + ")" : ""].filter(Boolean).join(" ") || "-";
+        tr.appendChild(cell("n", name));
+        tr.appendChild(cell("f", u.floor || "-"));
+        tr.appendChild(cell("u", use));
+        tr.appendChild(areaTd(u.exclu));
+        tr.appendChild(areaTd(u.pubuse));
+        tr.appendChild(areaTd(u.total));
+        se += Number(u.exclu) || 0;
+        sp += Number(u.pubuse) || 0;
+        tb.appendChild(tr);
+      });
+      tbl.appendChild(tb);
+
+      if (list.length > 1){
+        var tfoot = document.createElement("tfoot");
+        var fr = document.createElement("tr");
+        fr.className = "sum";
+        var td0 = document.createElement("td");
+        td0.className = "l";
+        td0.colSpan = 3;
+        td0.textContent = "합계 · " + list.length + "개 호실";
+        fr.appendChild(td0);
+        fr.appendChild(areaTd(se));
+        fr.appendChild(areaTd(sp));
+        fr.appendChild(areaTd(se + sp));
+        tfoot.appendChild(fr);
+        tbl.appendChild(tfoot);
+      }
+      wrap.appendChild(tbl);
+
+      var bits = ["면적은 ㎡, 작은 숫자는 평입니다."];
+      if (ex.truncated) bits.push("호실이 많아 앞 " + all.length + "개만 보여 줍니다(전체 " + count + "개).");
+      if (hit.exact) bits.push("'" + String(inp.value || "").trim() + "'로 " + list.length + "개 호실을 골랐습니다 — 위 PDF·공유에 이 호실만 담깁니다.");
+      else if (String(inp.value || "").trim()) bits.push("'" + String(inp.value || "").trim() + "'에 맞는 호실이 없어 전체를 보여 줍니다.");
+      meta.textContent = bits.join(" ");
+    }
+
+    inp.addEventListener("input", draw);
+    inp.addEventListener("search", draw);
+    draw();
+    return card;
+  }
+
+  /* ── 건축물대장 주택가격(공동주택 공시가격) ── */
+  function housePriceCard(res){
+    var hp = (res && res.building && res.building.house_prices) || {};
+    var rows = hp.rows || [];
+    var card = sectionCard("공동주택가격 (대장 기준)", rows.length ? (hp.count || rows.length) + "건" : "");
+    if (!rows.length){
+      card.appendChild(el("p", "sub", "공동주택가격 자료가 없습니다. (공동주택이 아니거나 대장상 등록 가격이 없는 건물)"));
+      return card;
+    }
+    var wrap = el("div", "etbl-wrap");
+    var tbl = document.createElement("table");
+    tbl.className = "etbl";
+    var thead = document.createElement("thead");
+    var hr = document.createElement("tr");
+    [["동·호", "l"], ["기준일", "l"], ["공시가격", ""]].forEach(function(c){
+      var th = document.createElement("th");
+      th.textContent = c[0];
+      if (c[1]) th.className = c[1];
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+    tbl.appendChild(thead);
+    var tb = document.createElement("tbody");
+    rows.forEach(function(r){
+      var tr = document.createElement("tr");
+      var name = [r.dong, r.ho].filter(Boolean).join(" ") || r.bldNm || "-";
+      if (r.bldNm && (r.dong || r.ho)) name += " · " + r.bldNm;
+      var td1 = document.createElement("td");
+      td1.className = "n";
+      td1.textContent = name;
+      tr.appendChild(td1);
+      var td2 = document.createElement("td");
+      td2.className = "f";
+      td2.textContent = r.crtnDay || "-";
+      tr.appendChild(td2);
+      var td3 = document.createElement("td");
+      td3.className = "a";
+      td3.appendChild(document.createTextNode(r.priceTxt + "원"));
+      if (r.priceNum) td3.appendChild(el("span", "py", r.priceNum + "원"));
+      tr.appendChild(td3);
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb);
+    wrap.appendChild(tbl);
+    card.appendChild(wrap);
+    var bits = ["건축물대장(건축HUB)에 등록된 공시가격입니다. 실제 시세나 감정가와 다릅니다."];
+    if (hp.truncated) bits.push("자료가 많아 앞 " + rows.length + "건만 보여 줍니다(전체 " + (hp.count || rows.length) + "건).");
+    card.appendChild(el("p", "calcnote", bits.join(" ")));
+    return card;
   }
 
   /* ── 신축 가능 규모 가계산 (손님 응대용) ── */
