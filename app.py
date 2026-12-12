@@ -1004,7 +1004,7 @@ def _build_share_pdf(title, items, created_at=""):
     w = A4[0] - 30 * mm
     contact_tbl = Table(
         [[Paragraph(
-            "<link href='tel:01089131255' color='#0f766e'><b>☎ 우리부동산 바로 연결 · 010-8913-1255</b></link>"
+            "<link href='tel:01089131255' color='#0f766e'><b>☎ 리더스부동산 연결 · 010-8913-1255</b></link>"
             "<font color='#9ca3af'>&#160;&#160;|&#160;&#160;</font>"
             "<font color='#4b5563'>사무실 </font>"
             "<link href='tel:024237797' color='#0f766e'><b>02-423-7797</b></link>",
