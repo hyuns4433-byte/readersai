@@ -387,6 +387,59 @@
   }
   .place .pclose:active{opacity:.7}
 
+  /* ── 송파아우라 ──
+     상단 메뉴 '송파아우라'는 송파아우라 게시판(property2016.cafe24.com)의
+     '구합니다'·'매물있어요' 글을 한 화면에서 보는 자리다. 지금은 화면 틀만 있고,
+     서버(/api/aura/summary)가 ready=true 와 목록을 주면 그대로 그려진다. */
+  .asubtabs{
+    display:grid; grid-template-columns:1fr 1fr; margin-top:10px;
+    border:1.25px solid var(--line); border-radius:10px; overflow:hidden; background:var(--card);
+  }
+  .asub{
+    border:0; background:transparent; color:var(--muted); font-family:inherit;
+    font-size:13.5px; font-weight:700; padding:10px 6px; cursor:pointer;
+  }
+  .asub + .asub{border-left:1.25px solid var(--line)}
+  .asub[aria-selected="true"]{background:var(--green2); color:#fff}
+  .asub:active{opacity:.88}
+  .apane[hidden]{display:none}
+  .agroup{margin-top:9px}
+  .alabel{display:block; font-size:11px; font-weight:600; color:var(--muted); margin:0 0 5px 2px; letter-spacing:.2px}
+  .achips{display:flex; gap:6px; overflow-x:auto; padding:0 0 2px; min-width:0; scrollbar-width:none}
+  .achips::-webkit-scrollbar{display:none}
+  .achip{
+    flex:0 0 auto; display:inline-flex; align-items:center; gap:5px; cursor:pointer;
+    border:1px solid var(--line); background:var(--card); color:var(--muted);
+    border-radius:999px; padding:5px 11px; font-family:inherit; font-size:12.5px;
+  }
+  .achip b{font-size:11.5px; font-weight:800; color:var(--ink); font-variant-numeric:tabular-nums}
+  .achip[data-on="1"]{background:var(--green2); border-color:var(--green2); color:#fff}
+  .achip[data-on="1"] b{color:#fff}
+  .afilters{display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin:10px 0 0}
+  .afilters input{grid-column:1 / -1}
+  .afilters select{font-size:13px; padding-left:9px; padding-right:24px}
+  .afilters.wide2{grid-template-columns:1fr 1fr}
+  .afilters.wide2 #ahDong{grid-column:1 / -1}
+  .aura-tbl .etbl-wrap{margin-top:0}
+  .aura-tbl .empty{border:0; background:transparent; padding:20px 8px 8px}
+  table.etbl.mx{min-width:560px}
+  table.etbl td a{color:var(--green2); text-decoration:none; font-weight:600}
+  @media (prefers-color-scheme: dark){ table.etbl td a{color:#2dd4bf} }
+  .aura-note{font-size:11.5px; color:var(--muted); margin:8px 2px 0; line-height:1.5}
+  @media (min-width:820px){
+    .afilters{grid-template-columns:1.7fr repeat(3, minmax(0,1fr))}
+    .afilters input{grid-column:auto}
+    .afilters.wide2{grid-template-columns:1.2fr 1fr 1fr}
+    .afilters.wide2 #ahDong{grid-column:auto}
+  }
+  /* 탭이 4개가 되어도 좁은 화면에서 한 줄에 들어가게. 넘치면 가로로 넘겨 본다. */
+  @media (max-width:520px){
+    .tabs{overflow-x:auto; scrollbar-width:none}
+    .tabs::-webkit-scrollbar{display:none}
+    .tab{flex:1 0 auto; min-width:calc(25vw - 2px); font-size:12.5px; padding:11px 5px 9px; white-space:nowrap}
+    .tab em{font-size:10px}
+  }
+
   /* ── 시트 ── */
   .sheet-back{
     position:fixed; inset:0; z-index:50; background:rgba(12,18,16,.45);
@@ -576,6 +629,7 @@
     <button class="tab on" type="button" data-tab="board">내 매물 <em id="tabN">0</em></button>
     <button class="tab" type="button" data-tab="rivals">경쟁 매물 <em id="tabC">0</em></button>
     <button class="tab" type="button" data-tab="ledger">공적장부</button>
+    <button class="tab" type="button" data-tab="aura">송파아우라</button>
   </nav>
 
   <section class="view" id="viewBoard">
@@ -662,6 +716,102 @@
       <div id="banner"></div>
     </div>
     <div id="lookupOut"></div>
+  </section>
+
+  <section class="view" id="viewAura" hidden>
+    <div class="lede">
+      <h2>송파아우라 요약</h2>
+      <p class="hint">송파아우라 게시판의 <b>구합니다</b>·<b>매물있어요</b> 글을 우리 사이트에서 한눈에 봅니다. 게시글 연동은 준비 중입니다.</p>
+      <div class="asubtabs" role="tablist" aria-label="송파아우라 게시판">
+        <button class="asub" type="button" role="tab" data-aura="want" aria-selected="true">구합니다</button>
+        <button class="asub" type="button" role="tab" data-aura="have" aria-selected="false">매물있어요</button>
+      </div>
+    </div>
+
+    <div class="apane" id="auraWant">
+      <div class="afilters">
+        <input id="awQ" type="search" placeholder="구하는 내용·지역 검색 (예: 방이동 투룸, 상가 1층)" autocomplete="off">
+        <select id="awType" aria-label="유형·룸 구분"></select>
+        <select id="awTrade" aria-label="거래·금액 구분"></select>
+        <select id="awDate" aria-label="게시 날짜"></select>
+      </div>
+
+      <div class="agroup">
+        <span class="alabel">유형별</span>
+        <div class="achips" id="awTypeChips" aria-label="유형별 건수"></div>
+      </div>
+      <div class="agroup">
+        <span class="alabel">거래별</span>
+        <div class="achips" id="awTradeChips" aria-label="거래별 건수"></div>
+      </div>
+
+      <div class="crow" style="margin-top:11px">
+        <p class="count2" id="awCount">송파아우라 연동 전 · 0건</p>
+      </div>
+
+      <div class="card aura-tbl">
+        <div class="etbl-wrap">
+          <table class="etbl">
+            <colgroup>
+              <col style="width:13%"><col style="width:13%"><col style="width:22%"><col style="width:14%"><col style="width:38%">
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="l">게시일</th><th class="l">유형</th><th class="l">거래·금액</th><th class="l">지역</th><th class="l">구하는 내용</th>
+              </tr>
+            </thead>
+            <tbody id="awRows"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="awEmpty">
+          <b>송파아우라 연동 전입니다.</b>
+          <span>내일 로그인 후 ‘구합니다’ 글이 룸·금액별로 정리되어 표시됩니다.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="apane" id="auraHave" hidden>
+      <div class="card">
+        <h3>동별·유형별 현황 <small>송파구 13개 동</small></h3>
+        <div class="etbl-wrap">
+          <table class="etbl mx">
+            <thead><tr id="ahMatrixHead"></tr></thead>
+            <tbody id="ahMatrix"></tbody>
+          </table>
+        </div>
+        <p class="aura-note">동별로 어떤 유형의 ‘매물있어요’ 글이 올라왔는지 한 표에 모읍니다. 표는 좌우로 넘겨 볼 수 있습니다.</p>
+      </div>
+
+      <div class="afilters wide2">
+        <select id="ahDong" aria-label="동 선택"></select>
+        <select id="ahType" aria-label="유형 구분"></select>
+        <select id="ahTrade" aria-label="거래 구분"></select>
+      </div>
+
+      <div class="crow" style="margin-top:11px">
+        <p class="count2" id="ahCount">송파아우라 연동 전 · 0건</p>
+      </div>
+
+      <div class="card aura-tbl">
+        <div class="etbl-wrap">
+          <table class="etbl">
+            <colgroup>
+              <col style="width:14%"><col style="width:14%"><col style="width:13%"><col style="width:21%"><col style="width:38%">
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="l">동</th><th class="l">유형</th><th class="l">거래</th><th class="l">금액</th><th class="l">매물 요약</th>
+              </tr>
+            </thead>
+            <tbody id="ahRows"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="ahEmpty">
+          <b>송파아우라 연동 전입니다.</b>
+          <span>내일 로그인 후 동별 ‘매물있어요’ 현황이 정리되어 표시됩니다.</span>
+        </div>
+      </div>
+    </div>
   </section>
 </div>
 
@@ -3100,15 +3250,243 @@
       });
   }
 
+  /* ── 송파아우라 ──
+     화면 틀 + 데이터 자리. 서버 /api/aura/summary 가 ready:true 와 함께
+       want: {rows:[{date,type,trade,price,dong,title,author,url}]}
+       have: {rows:[...], by_dong:{동:{유형:건수, total:건수}}}
+     를 주면 그대로 그린다. 연동 전(ready:false)에는 '연동 전' 안내와 '–' 자리만 보인다. */
+  var AURA_TYPES = ["원룸", "투룸", "쓰리룸+", "상가", "사무실", "건물·주택"];
+  var AURA_TRADES = ["월세", "전세", "매매"];
+  var AURA_DONGS = ["잠실동", "신천동", "풍납동", "송파동", "석촌동", "삼전동", "가락동",
+                    "문정동", "장지동", "방이동", "오금동", "거여동", "마천동"];
+  var AURA_DATES = [["2", "최근 2일"], ["7", "최근 7일"], ["30", "최근 30일"], ["", "전체 기간"]];
+  var AURA = {
+    busy: false,
+    data: null,
+    f: {
+      want: { q: "", type: "", trade: "", date: "2" },
+      have: { dong: "", type: "", trade: "" }
+    }
+  };
+  var AURA_SEL = {
+    want: { type: "awType", trade: "awTrade" },
+    have: { dong: "ahDong", type: "ahType", trade: "ahTrade" }
+  };
+
+  function auraReady(){
+    return !!(AURA.data && AURA.data.ready);
+  }
+  function auraRows(kind){
+    if (!auraReady()) return [];
+    var side = kind === "want" ? AURA.data.want : AURA.data.have;
+    var rows = (side && side.rows) || [];
+    return Array.isArray(rows) ? rows : [];
+  }
+  function auraDaysAgo(s){
+    var t = Date.parse(String(s || "").replace(/\./g, "-").replace(/\//g, "-"));
+    if (!isFinite(t)) return 0;
+    return (Date.now() - t) / 86400000;
+  }
+  function auraFiltered(kind){
+    var f = AURA.f[kind];
+    return auraRows(kind).filter(function(r){
+      if (f.type && r.type !== f.type) return false;
+      if (f.trade && r.trade !== f.trade) return false;
+      if (kind === "want"){
+        if (f.date && r.date && auraDaysAgo(r.date) > Number(f.date)) return false;
+        if (f.q){
+          var hay = [r.title, r.text, r.dong, r.type, r.trade, r.price, r.author].join(" ");
+          if (hay.indexOf(f.q) < 0) return false;
+        }
+      } else if (f.dong && r.dong !== f.dong){
+        return false;
+      }
+      return true;
+    });
+  }
+  function auraTd(cls, text){
+    return el("td", cls, (text === undefined || text === null || text === "") ? "–" : String(text));
+  }
+  function auraFillSelect(host, allLabel, values){
+    if (!host) return;
+    host.textContent = "";
+    var o = el("option", null, allLabel);
+    o.value = "";
+    host.appendChild(o);
+    values.forEach(function(v){
+      var x = el("option", null, v);
+      x.value = v;
+      host.appendChild(x);
+    });
+  }
+  function fillAuraFilters(){
+    auraFillSelect($("awType"), "전체 유형·룸", AURA_TYPES);
+    auraFillSelect($("awTrade"), "전체 거래", AURA_TRADES);
+    var d = $("awDate");
+    d.textContent = "";
+    AURA_DATES.forEach(function(p){
+      var o = el("option", null, p[1]);
+      o.value = p[0];
+      d.appendChild(o);
+    });
+    d.value = AURA.f.want.date;
+    auraFillSelect($("ahDong"), "전체 동", AURA_DONGS);
+    auraFillSelect($("ahType"), "전체 유형", AURA_TYPES);
+    auraFillSelect($("ahTrade"), "전체 거래", AURA_TRADES);
+  }
+  function auraChips(host, kind, dim, values){
+    if (!host) return;
+    host.textContent = "";
+    var rows = auraRows(kind);
+    values.forEach(function(v){
+      var n = null;
+      if (auraReady()){
+        n = rows.filter(function(r){ return r[dim] === v; }).length;
+      }
+      var on = AURA.f[kind][dim] === v;
+      var b = el("button", "achip");
+      b.type = "button";
+      b.setAttribute("data-on", on ? "1" : "0");
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.appendChild(el("span", null, v));
+      b.appendChild(el("b", null, n === null ? "–" : String(n)));
+      b.addEventListener("click", function(){
+        setAuraFilter(kind, dim, on ? "" : v);
+      });
+      host.appendChild(b);
+    });
+  }
+  function setAuraFilter(kind, dim, val){
+    AURA.f[kind][dim] = val;
+    var id = AURA_SEL[kind][dim];
+    if (id && $(id)) $(id).value = val;
+    renderAuraWant();
+    renderAuraHave();
+  }
+  function auraCell(tr, cls, r){
+    var c = auraTd(cls, r.title || r.text || r.memo);
+    if (r.url){
+      c.textContent = "";
+      var a = el("a", null, r.title || r.text || r.url);
+      a.href = r.url;
+      a.target = "_blank";
+      a.rel = "noreferrer";
+      c.appendChild(a);
+    }
+    if (r.author) c.appendChild(el("span", "py", r.author));
+    tr.appendChild(c);
+  }
+  function auraEmptyText(kind){
+    return auraReady()
+      ? (kind === "want" ? "구합니다 " : "매물있어요 ") + auraFiltered(kind).length + "건"
+      : "송파아우라 연동 전 · 0건";
+  }
+  function renderAuraWant(){
+    var rows = auraFiltered("want");
+    var tb = $("awRows");
+    tb.textContent = "";
+    rows.forEach(function(r){
+      var tr = el("tr");
+      tr.appendChild(auraTd("f", r.date));
+      tr.appendChild(auraTd("f", r.type));
+      tr.appendChild(auraTd("f", [r.trade, r.price].filter(Boolean).join(" · ")));
+      tr.appendChild(auraTd("f", r.dong));
+      auraCell(tr, "l", r);
+      tb.appendChild(tr);
+    });
+    $("awEmpty").hidden = rows.length > 0;
+    $("awCount").textContent = auraEmptyText("want");
+    auraChips($("awTypeChips"), "want", "type", AURA_TYPES);
+    auraChips($("awTradeChips"), "want", "trade", AURA_TRADES);
+  }
+  function renderAuraHave(){
+    var by = (auraReady() && AURA.data.have && AURA.data.have.by_dong) || {};
+    var has = Object.keys(by).length > 0;
+
+    var head = $("ahMatrixHead");
+    head.textContent = "";
+    head.appendChild(el("th", "l", "동"));
+    AURA_TYPES.forEach(function(t){ head.appendChild(el("th", null, t)); });
+    head.appendChild(el("th", null, "합계"));
+
+    var tb = $("ahMatrix");
+    tb.textContent = "";
+    var colTot = {};
+    AURA_TYPES.forEach(function(t){ colTot[t] = 0; });
+    var grand = 0;
+    AURA_DONGS.forEach(function(d){
+      var tr = el("tr");
+      tr.appendChild(auraTd("l n", d));
+      var rowTot = 0;
+      AURA_TYPES.forEach(function(t){
+        var v = by[d] ? by[d][t] : null;
+        rowTot += Number(v) || 0;
+        colTot[t] += Number(v) || 0;
+        tr.appendChild(auraTd("n", has ? (Number(v) || 0) : "–"));
+      });
+      var tot = by[d] ? by[d].total : null;
+      if (tot === undefined || tot === null) tot = rowTot;
+      grand += Number(tot) || 0;
+      tr.appendChild(auraTd("n", has ? (Number(tot) || 0) : "–"));
+      tb.appendChild(tr);
+    });
+    var sum = el("tr", "sum");
+    sum.appendChild(auraTd("l", "합계"));
+    AURA_TYPES.forEach(function(t){ sum.appendChild(auraTd("n", has ? colTot[t] : "–")); });
+    sum.appendChild(auraTd("n", has ? grand : "–"));
+    tb.appendChild(sum);
+
+    var rows = auraFiltered("have");
+    var rb = $("ahRows");
+    rb.textContent = "";
+    rows.forEach(function(r){
+      var tr = el("tr");
+      tr.appendChild(auraTd("l n", r.dong));
+      tr.appendChild(auraTd("f", r.type));
+      tr.appendChild(auraTd("f", r.trade));
+      tr.appendChild(auraTd("f", r.price));
+      auraCell(tr, "l", r);
+      rb.appendChild(tr);
+    });
+    $("ahEmpty").hidden = rows.length > 0;
+    $("ahCount").textContent = auraEmptyText("have");
+  }
+  function renderAura(){
+    renderAuraWant();
+    renderAuraHave();
+  }
+  function setAuraTab(name){
+    Array.prototype.forEach.call(document.querySelectorAll(".asub"), function(b){
+      b.setAttribute("aria-selected", b.getAttribute("data-aura") === name ? "true" : "false");
+    });
+    $("auraWant").hidden = name !== "want";
+    $("auraHave").hidden = name !== "have";
+  }
+  function loadAura(force){
+    if (AURA.busy) return;
+    if (AURA.data && !force) return;
+    AURA.busy = true;
+    fetch("api/aura/summary", { credentials: "same-origin" })
+      .then(function(r){
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function(j){ AURA.data = j || null; })
+      .catch(function(){ AURA.data = null; })
+      .then(function(){ AURA.busy = false; renderAura(); });
+  }
+
   /* ── 탭 ── */
   function setTab(name){
     $("viewBoard").hidden = name !== "board";
     $("viewRivals").hidden = name !== "rivals";
     $("viewLedger").hidden = name !== "ledger";
+    $("viewAura").hidden = name !== "aura";
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(t){
       t.classList.toggle("on", t.getAttribute("data-tab") === name);
     });
     if (name === "rivals" && !CV.loaded) loadRivals(false);
+    if (name === "aura") loadAura(false);
     window.scrollTo(0, 0);
   }
 
@@ -3285,6 +3663,16 @@
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(t){
       t.addEventListener("click", function(){ setTab(t.getAttribute("data-tab")); });
     });
+    Array.prototype.forEach.call(document.querySelectorAll(".asub"), function(b){
+      b.addEventListener("click", function(){ setAuraTab(b.getAttribute("data-aura")); });
+    });
+    $("awQ").addEventListener("input", function(e){ AURA.f.want.q = e.target.value; renderAuraWant(); });
+    $("awType").addEventListener("change", function(e){ AURA.f.want.type = e.target.value; renderAuraWant(); });
+    $("awTrade").addEventListener("change", function(e){ AURA.f.want.trade = e.target.value; renderAuraWant(); });
+    $("awDate").addEventListener("change", function(e){ AURA.f.want.date = e.target.value; renderAuraWant(); });
+    $("ahDong").addEventListener("change", function(e){ AURA.f.have.dong = e.target.value; renderAuraHave(); });
+    $("ahType").addEventListener("change", function(e){ AURA.f.have.type = e.target.value; renderAuraHave(); });
+    $("ahTrade").addEventListener("change", function(e){ AURA.f.have.trade = e.target.value; renderAuraHave(); });
     $("q").addEventListener("input", function(e){ state.q = e.target.value; savePrefs(); renderBoard(); });
     $("fDong").addEventListener("change", function(e){ state.dong = e.target.value; savePrefs(); renderBoard(); });
     $("fType").addEventListener("change", function(e){ state.type = e.target.value; savePrefs(); renderBoard(); });
@@ -3598,8 +3986,10 @@
   loadPrefs();
   loadPrefsC();
   loadCalcPrefs();
+  fillAuraFilters();
   bind();
   renderBoard();
+  renderAura();
   banner();
   renderCompBadge();
   renderLookup(null);
