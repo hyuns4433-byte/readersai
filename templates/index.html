@@ -426,18 +426,32 @@
   table.etbl td a{color:var(--green2); text-decoration:none; font-weight:600}
   @media (prefers-color-scheme: dark){ table.etbl td a{color:#2dd4bf} }
   .aura-note{font-size:11.5px; color:var(--muted); margin:8px 2px 0; line-height:1.5}
+
+  /* ── 주택 ── */
+  .dirb{
+    flex:0 0 auto; display:inline-flex; align-items:center; gap:3px;
+    border:1px solid var(--green2); color:var(--green2); background:var(--chip);
+    border-radius:6px; padding:2px 6px; font-size:10.5px; font-weight:700; white-space:nowrap;
+  }
+  @media (prefers-color-scheme: dark){ .dirb{color:#2dd4bf; border-color:#2dd4bf} }
+  .hs .name{font-size:14.5px; margin:5px 0 0}
+  .hs .rel{
+    font-size:11.5px; color:var(--muted); margin:5px 0 0;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .hs .price{margin:5px 0 2px}
   @media (min-width:820px){
     .afilters{grid-template-columns:1.7fr repeat(3, minmax(0,1fr))}
     .afilters input{grid-column:auto}
     .afilters.wide2{grid-template-columns:1.2fr 1fr 1fr}
     .afilters.wide2 #ahDong{grid-column:auto}
   }
-  /* 탭이 4개가 되어도 좁은 화면에서 한 줄에 들어가게. 넘치면 가로로 넘겨 본다. */
-  @media (max-width:520px){
+  /* 탭이 5개가 되어도 좁은 화면에서 한 줄에 들어가게. 작은 화면에서는 건수 배지를 숨긴다. */
+  @media (max-width:560px){
     .tabs{overflow-x:auto; scrollbar-width:none}
     .tabs::-webkit-scrollbar{display:none}
-    .tab{flex:1 0 auto; min-width:calc(25vw - 2px); font-size:12.5px; padding:11px 5px 9px; white-space:nowrap}
-    .tab em{font-size:10px}
+    .tab{flex:1 0 auto; min-width:0; font-size:12.5px; padding:11px 4px 9px; white-space:nowrap}
+    .tab em{display:none}
   }
 
   /* ── 시트 ── */
@@ -628,6 +642,7 @@
   <nav class="tabs">
     <button class="tab on" type="button" data-tab="board">내 매물 <em id="tabN">0</em></button>
     <button class="tab" type="button" data-tab="rivals">경쟁 매물 <em id="tabC">0</em></button>
+    <button class="tab" type="button" data-tab="housing">주택</button>
     <button class="tab" type="button" data-tab="ledger">공적장부</button>
     <button class="tab" type="button" data-tab="aura">송파아우라</button>
   </nav>
@@ -701,6 +716,53 @@
         </div>
         <div id="placeMap"><div class="mapnone"><b>지도</b>목록에서 매물을 누르면 그 자리에 핀이 찍힙니다.</div></div>
         <div class="pl" id="placeLinks" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="viewHousing" hidden>
+    <div class="rhead">
+      <div>
+        <h2>주택</h2>
+        <div class="sub2" id="hSub">불러오는 중…</div>
+      </div>
+    </div>
+
+    <div class="rtchips" id="hDealChips"></div>
+
+    <div class="cfilters">
+      <input id="hq" type="search" placeholder="주소·매물명·부동산명·특징 검색 (예: 방이동 다세대, 남향)" autocomplete="off">
+      <div class="tri">
+        <select id="hType" aria-label="건물 유형"></select>
+        <select id="hDong" aria-label="동"></select>
+        <select id="hDeal" aria-label="거래 구분"></select>
+        <select id="hPy" aria-label="전용면적 구간"></select>
+        <select id="hFloor" aria-label="층수"></select>
+        <select id="hDir" aria-label="방향"></select>
+      </div>
+    </div>
+
+    <div class="crow">
+      <p class="count2" id="hCount">불러오는 중…</p>
+      <button class="cfreset" id="hReset" type="button" hidden>전체 보기</button>
+    </div>
+
+    <div class="grid" id="hGrid"></div>
+    <div class="empty" id="hEmpty" hidden>
+      <b>아직 수집된 주택 매물이 없습니다.</b>
+      <span>내일(12/13) 낮 12시 수집부터 송파구 전체 주택 전세·월세·매매 매물이 자동으로 채워집니다.</span>
+    </div>
+
+    <div class="placewrap" id="hPlaceWrap" hidden>
+      <div class="place" id="hPlace">
+        <div class="pt">
+          <button class="pclose" id="hPlaceClose" type="button" aria-label="지도 접기" title="지도 접기">✕</button>
+          <span class="who" id="hPlaceWho" hidden></span>
+          <b id="hPlaceName">매물을 누르면 여기에 위치가 나옵니다</b>
+          <div class="m" id="hPlaceMeta"></div>
+        </div>
+        <div id="hPlaceMap"><div class="mapnone"><b>지도</b>카드의 ‘지도’를 누르면 그 자리에 핀이 찍힙니다.</div></div>
+        <div class="pl" id="hPlaceLinks" hidden></div>
       </div>
     </div>
   </section>
@@ -3476,16 +3538,344 @@
       .then(function(){ AURA.busy = false; renderAura(); });
   }
 
+  /* ── 주택 ──
+     GET api/housing 이 주는 송파구 주택(다세대·다가구·연립·단독) 목록을 카드로 그린다.
+     서버가 아직 비어 있으면(내일 12시 수집 전) 안내만 보여 준다. */
+  var H_PY_CATS = ["~10평", "10~15평", "15~20평", "20~30평", "30평 이상"];
+  var H_FLOOR_CATS = ["반지하·지하", "1층", "2층", "3층 이상", "탑층·복층"];
+  var H_DIRS = ["남향", "동향", "서향", "북향"];
+  var HV = {
+    loaded: false, busy: false, data: null, err: "",
+    f: { q: "", deal: "", htype: "", dong: "", py: "", floor: "", dir: "" }
+  };
+
+  /* 만원 단위 숫자를 '2억 3,000'처럼 */
+  function manText(v){
+    var n = Number(v);
+    if (!isFinite(n) || n <= 0) return "0";
+    if (n >= 10000){
+      var eok = Math.floor(n / 10000), rest = Math.round(n % 10000);
+      return eok + "억" + (rest ? " " + rest.toLocaleString("ko-KR") : "");
+    }
+    return n.toLocaleString("ko-KR");
+  }
+  function hPriceText(x){
+    var p = String(x.price || "").trim();
+    if (p) return p;
+    var dep = Number(x.deposit) || 0, rent = Number(x.rent) || 0;
+    if (x.deal === "매매" || x.deal === "전세") return dep ? manText(dep) : "-";
+    if (dep || rent) return manText(dep) + " / " + manText(rent);
+    return "-";
+  }
+  function hPyCat(py){
+    var n = Number(py) || 0;
+    if (!n) return "";
+    if (n < 10) return "~10평";
+    if (n < 15) return "10~15평";
+    if (n < 20) return "15~20평";
+    if (n < 30) return "20~30평";
+    return "30평 이상";
+  }
+  function hFloorCat(f){
+    var s = String(f || "").replace(/\s/g, "");
+    if (!s) return "";
+    if (/반지하|지하|^B|^-/i.test(s)) return "반지하·지하";
+    if (/탑층|복층|옥탑/.test(s)) return "탑층·복층";
+    var m = s.match(/(\d+)/);
+    var n = m ? Number(m[1]) : 0;
+    if (n === 1) return "1층";
+    if (n === 2) return "2층";
+    if (n >= 3) return "3층 이상";
+    return "";
+  }
+  /* 남동향·남서향도 '남향'으로 본다. 배지에는 원래 표기(남동향)를 그대로 보인다. */
+  function hDirKey(v){
+    var s = String(v || "");
+    if (!s) return "";
+    if (s.indexOf("남") >= 0) return "남향";
+    if (s.indexOf("동") >= 0) return "동향";
+    if (s.indexOf("서") >= 0) return "서향";
+    if (s.indexOf("북") >= 0) return "북향";
+    return "";
+  }
+  function fillHousingFilters(){
+    fillSelect($("hType"), ["다세대", "다가구", "연립", "단독"], "전체 유형", HV.f.htype);
+    fillSelect($("hDong"), AURA_DONGS, "전체 동", HV.f.dong);
+    fillSelect($("hDeal"), ["전세", "월세", "매매"], "전체 거래", HV.f.deal);
+    fillSelect($("hPy"), H_PY_CATS, "전체 평수", HV.f.py);
+    fillSelect($("hFloor"), H_FLOOR_CATS, "전체 층", HV.f.floor);
+    fillSelect($("hDir"), H_DIRS, "전체 향", HV.f.dir);
+  }
+  function hHasFilter(){
+    var f = HV.f;
+    return !!(f.q || f.deal || f.htype || f.dong || f.py || f.floor || f.dir);
+  }
+  function filteredHousing(){
+    var q = HV.f.q.trim().toLowerCase();
+    return ((HV.data && HV.data.items) || []).filter(function(x){
+      if (HV.f.deal && x.deal !== HV.f.deal) return false;
+      if (HV.f.htype && x.htype !== HV.f.htype) return false;
+      if (HV.f.dong && x.dong !== HV.f.dong) return false;
+      if (HV.f.py && hPyCat(x.py) !== HV.f.py) return false;
+      if (HV.f.floor && hFloorCat(x.floor) !== HV.f.floor) return false;
+      if (HV.f.dir && hDirKey(x.dir) !== HV.f.dir) return false;
+      if (!q) return true;
+      var hay = [x.title, x.addr, x.dong, x.htype, x.deal, x.price, x.realtor,
+                 x.desc, x.floor, x.dir, x.no].join(" ").toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+  }
+  function hParkPlace(){
+    var w = $("hPlaceWrap"), e = $("hEmpty");
+    if (w && e && e.parentNode) e.parentNode.insertBefore(w, e);
+  }
+  function hClosePlace(){
+    var w = $("hPlaceWrap");
+    if (w) w.hidden = true;
+    hParkPlace();
+    var g = $("hGrid");
+    if (g) Array.prototype.forEach.call(g.children, function(c){ c.removeAttribute("data-sel"); });
+  }
+  function hHasCoords(x){
+    var lat = Number(x.lat), lng = Number(x.lng);
+    return x.lat !== null && x.lat !== undefined && x.lat !== "" &&
+           x.lng !== null && x.lng !== undefined && x.lng !== "" &&
+           isFinite(lat) && isFinite(lng) && lat !== 0 && lng !== 0;
+  }
+  function showHousingPlace(x, card){
+    var w = $("hPlaceWrap");
+    if (!w) return;
+    var grid = $("hGrid");
+    if (card && card.parentNode === grid) card.insertAdjacentElement("afterend", w);
+    else hParkPlace();
+    w.hidden = false;
+    Array.prototype.forEach.call(grid.children, function(c){
+      if (c !== w) c.removeAttribute("data-sel");
+    });
+    if (card) card.setAttribute("data-sel", "1");
+
+    var lat = Number(x.lat), lng = Number(x.lng);
+    var has = hHasCoords(x);
+
+    var who = $("hPlaceWho");
+    who.hidden = false;
+    who.textContent = [x.htype, x.deal].filter(Boolean).join(" · ") || "주택";
+    $("hPlaceName").textContent = x.title || x.addr || "위치 미확인";
+    var meta = [hPriceText(x)];
+    if (x.addr) meta.push(x.addr);
+    var areaTxt = areaBoth(x.py, x.m2);
+    if (areaTxt) meta.push("전용 " + areaTxt);
+    if (x.floor) meta.push("층 " + x.floor);
+    if (hDirKey(x.dir)) meta.push(x.dir);
+    if (x.date) meta.push("확인 " + compDate(x.date).slice(5));
+    if (x.realtor) meta.push(x.realtor);
+    $("hPlaceMeta").textContent = meta.filter(Boolean).join(" · ");
+
+    var box = $("hPlaceMap");
+    if (has){
+      var src = osmEmbed(lat, lng);
+      var fr = box.querySelector("iframe");
+      if (!fr){
+        box.textContent = "";
+        fr = document.createElement("iframe");
+        fr.style.width = "100%";
+        fr.style.height = "240px";
+        fr.style.border = "0";
+        box.appendChild(fr);
+      }
+      if (fr.getAttribute("src") !== src) fr.setAttribute("src", src);
+    } else {
+      box.textContent = "";
+      var nn = el("div", "mapnone");
+      nn.appendChild(el("b", null, "좌표 없음"));
+      nn.appendChild(el("span", null, "이 매물은 좌표가 없어 지도를 표시할 수 없습니다. 원본 매물에서 위치를 확인해 주세요."));
+      box.appendChild(nn);
+    }
+
+    var links = $("hPlaceLinks");
+    links.textContent = "";
+    if (has){
+      var ka = el("a", "lk", "카카오맵 열기");
+      ka.href = "https://map.kakao.com/link/map/" + encodeURIComponent(x.title || x.addr || "주택") + "," + lat + "," + lng;
+      ka.target = "_blank"; ka.rel = "noreferrer";
+      links.appendChild(ka);
+      var na = el("a", "lk", "네이버지도");
+      na.href = "https://map.naver.com/p/search/" + encodeURIComponent(x.addr || (x.dong + " " + (x.htype || "")));
+      na.target = "_blank"; na.rel = "noreferrer";
+      links.appendChild(na);
+    }
+    if (x.addr){
+      var lb = el("button", "lk", "공적장부 조회");
+      lb.type = "button";
+      lb.addEventListener("click", function(){ goLedger(x.addr); });
+      links.appendChild(lb);
+    }
+    if (x.url && /^https?:\/\//i.test(x.url)){
+      var oa = el("a", "lk", "원본 매물");
+      oa.href = x.url; oa.target = "_blank"; oa.rel = "noreferrer";
+      links.appendChild(oa);
+    }
+    links.hidden = !links.children.length;
+  }
+
+  function buildHousingCard(x, idx){
+    var pkey = "h:" + (x.no || idx);
+    var card = el("article", "slip cs hs" + (x.deal === "매매" ? " tr-mae" : "") +
+                  (PICKED.has(pkey) ? " picked" : ""));
+    card.setAttribute("data-idx", idx);
+    var body = el("div", "body");
+
+    var head = el("div", "head");
+    var cb = el("input", "pick-cb");
+    cb.type = "checkbox";
+    cb.checked = PICKED.has(pkey);
+    cb.title = "손님에게 보낼 매물 선택";
+    cb.addEventListener("click", function(ev){ ev.stopPropagation(); });
+    cb.addEventListener("change", function(){
+      togglePick(pkey, {
+        name: x.title || [x.dong, x.htype].filter(Boolean).join(" ") || "주택 매물",
+        addr: x.addr || "", dong: x.dong || "", type: x.htype || "", trade: x.deal || "",
+        price: hPriceText(x), pyeong: x.py || null, area_excl: x.m2 || null,
+        floor: x.floor || "", memo: x.desc || "", elevator: "",
+        lat: x.lat || null, lng: x.lng || null
+      }, card, cb.checked);
+    });
+    head.appendChild(cb);
+    head.appendChild(el("span", "rt", [x.dong, x.htype].filter(Boolean).join(" · ") || "동 미상"));
+    if (hDirKey(x.dir)) head.appendChild(el("span", "dirb", x.dir));
+    body.appendChild(head);
+
+    body.appendChild(el("p", "name", x.title || "(제목 없음)"));
+    body.appendChild(el("p", "addr", x.addr || "위치 미확인"));
+
+    var p = hPriceText(x);
+    var cut = p.indexOf("/");
+    var pr = el("div", "price");
+    if (cut > 0){
+      pr.appendChild(el("span", "num", p.slice(0, cut).trim()));
+      pr.appendChild(el("span", "num", "/ " + p.slice(cut + 1).trim()));
+    } else {
+      pr.appendChild(el("span", "num", p));
+    }
+    pr.appendChild(el("span", "unit",
+      x.deal === "매매" ? "매매가" : x.deal === "전세" ? "전세가" : "보증금 / 월세"));
+    body.appendChild(pr);
+
+    var bits = [];
+    var areaTxt = areaBoth(x.py, x.m2);
+    if (areaTxt) bits.push("전용 " + areaTxt);
+    if (x.floor) bits.push("층 " + x.floor);
+    if (x.date) bits.push("확인 " + compDate(x.date).slice(5));
+    if (bits.length) body.appendChild(el("div", "spec", bits.join("  ·  ")));
+
+    if (x.realtor) body.appendChild(el("p", "rel", x.realtor));
+
+    if (x.desc){
+      var memo = el("p", "memo", x.desc);
+      memo.addEventListener("click", function(){ memo.classList.toggle("open"); });
+      body.appendChild(memo);
+    }
+
+    var foot = el("div", "foot");
+    var tools = el("div", "tools");
+    if (hHasCoords(x)){
+      var bm = el("button", "mini", "지도");
+      bm.type = "button";
+      bm.addEventListener("click", function(ev){ ev.stopPropagation(); showHousingPlace(x, card); });
+      tools.appendChild(bm);
+    }
+    if (x.addr){
+      var bl = el("button", "mini ghost", "공적장부");
+      bl.type = "button";
+      bl.addEventListener("click", function(ev){ ev.stopPropagation(); goLedger(x.addr); });
+      tools.appendChild(bl);
+    }
+    if (x.url && /^https?:\/\//i.test(x.url)){
+      var oa = el("a", "mini ghost", "원본");
+      oa.href = x.url;
+      oa.target = "_blank";
+      oa.rel = "noreferrer";
+      tools.appendChild(oa);
+    }
+    foot.appendChild(tools);
+    body.appendChild(foot);
+
+    card.appendChild(el("div", "spine"));
+    card.appendChild(body);
+    return card;
+  }
+
+  function renderHousingChips(){
+    var host = $("hDealChips");
+    host.textContent = "";
+    var items = (HV.data && HV.data.items) || [];
+    var combos = [["", "전체", items.length]];
+    ["전세", "월세", "매매"].forEach(function(d){
+      combos.push([d, d, items.filter(function(x){ return x.deal === d; }).length]);
+    });
+    combos.forEach(function(c){
+      var b = el("button", "rtchip");
+      b.type = "button";
+      b.setAttribute("data-on", HV.f.deal === c[0] ? "1" : "0");
+      b.appendChild(el("span", "nm", c[1]));
+      b.appendChild(el("b", null, String(c[2])));
+      b.addEventListener("click", function(){
+        HV.f.deal = HV.f.deal === c[0] ? "" : c[0];
+        $("hDeal").value = HV.f.deal;
+        renderHousing();
+      });
+      host.appendChild(b);
+    });
+  }
+
+  function renderHousing(){
+    var rows = filteredHousing();
+    hParkPlace();
+    var grid = $("hGrid");
+    grid.textContent = "";
+    rows.forEach(function(x, i){ grid.appendChild(buildHousingCard(x, i)); });
+    $("hEmpty").hidden = rows.length > 0;
+    var total = (HV.data && HV.data.total) || 0;
+    var span = HV.data && HV.data.mode === "all" ? "전체 기간" : "최근 30일";
+    $("hCount").textContent = total
+      ? span + " 주택 " + total + "건 중 " + rows.length + "건"
+      : (HV.err ? "목록을 불러오지 못했습니다" : "아직 수집된 주택 매물이 0건입니다");
+    $("hSub").textContent = total
+      ? span + " 수집 " + total + "건 · 마지막 갱신 " +
+        (HV.data.updated_at ? compDate(HV.data.updated_at) : "-")
+      : (HV.err ? "목록을 불러오지 못했습니다. 잠시 뒤 탭을 다시 열어 주세요."
+                : "송파구 주택(다세대·다가구·연립·단독) 전세·월세·매매");
+    renderHousingChips();
+    $("hReset").hidden = !hHasFilter();
+  }
+
+  function loadHousing(force){
+    if (HV.busy) return;
+    if (HV.loaded && !force) return;
+    HV.busy = true;
+    $("hSub").textContent = "불러오는 중…";
+    fetch("api/housing", { credentials: "same-origin" })
+      .then(function(r){
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function(j){ HV.data = j || null; HV.err = ""; HV.loaded = true; })
+      .catch(function(e){ HV.err = String((e && e.message) || e); HV.data = null; HV.loaded = true; })
+      .then(function(){ HV.busy = false; renderHousing(); });
+  }
+
   /* ── 탭 ── */
   function setTab(name){
     $("viewBoard").hidden = name !== "board";
     $("viewRivals").hidden = name !== "rivals";
+    $("viewHousing").hidden = name !== "housing";
     $("viewLedger").hidden = name !== "ledger";
     $("viewAura").hidden = name !== "aura";
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(t){
       t.classList.toggle("on", t.getAttribute("data-tab") === name);
     });
     if (name === "rivals" && !CV.loaded) loadRivals(false);
+    if (name === "housing") loadHousing(false);
     if (name === "aura") loadAura(false);
     window.scrollTo(0, 0);
   }
@@ -3670,6 +4060,20 @@
     $("awType").addEventListener("change", function(e){ AURA.f.want.type = e.target.value; renderAuraWant(); });
     $("awTrade").addEventListener("change", function(e){ AURA.f.want.trade = e.target.value; renderAuraWant(); });
     $("awDate").addEventListener("change", function(e){ AURA.f.want.date = e.target.value; renderAuraWant(); });
+    $("hq").addEventListener("input", function(e){ HV.f.q = e.target.value; renderHousing(); });
+    $("hType").addEventListener("change", function(e){ HV.f.htype = e.target.value; renderHousing(); });
+    $("hDong").addEventListener("change", function(e){ HV.f.dong = e.target.value; renderHousing(); });
+    $("hDeal").addEventListener("change", function(e){ HV.f.deal = e.target.value; renderHousing(); });
+    $("hPy").addEventListener("change", function(e){ HV.f.py = e.target.value; renderHousing(); });
+    $("hFloor").addEventListener("change", function(e){ HV.f.floor = e.target.value; renderHousing(); });
+    $("hDir").addEventListener("change", function(e){ HV.f.dir = e.target.value; renderHousing(); });
+    $("hReset").addEventListener("click", function(){
+      HV.f = { q: "", deal: "", htype: "", dong: "", py: "", floor: "", dir: "" };
+      $("hq").value = "";
+      fillHousingFilters();
+      renderHousing();
+    });
+    $("hPlaceClose").addEventListener("click", hClosePlace);
     $("ahDong").addEventListener("change", function(e){ AURA.f.have.dong = e.target.value; renderAuraHave(); });
     $("ahType").addEventListener("change", function(e){ AURA.f.have.type = e.target.value; renderAuraHave(); });
     $("ahTrade").addEventListener("change", function(e){ AURA.f.have.trade = e.target.value; renderAuraHave(); });
@@ -3987,9 +4391,11 @@
   loadPrefsC();
   loadCalcPrefs();
   fillAuraFilters();
+  fillHousingFilters();
   bind();
   renderBoard();
   renderAura();
+  renderHousing();
   banner();
   renderCompBadge();
   renderLookup(null);

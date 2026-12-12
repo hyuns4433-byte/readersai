@@ -99,6 +99,10 @@ COMP_STATUS_ON = "노출중"
 COMP_STATUS_GONE = "노출종료"
 TYPES = ["상가", "사무실", "건물", "빌라"]
 TRADES = ["월세", "매매"]
+# 주택 탭: 건물 유형·거래 구분·노출 상태
+HOUSE_TYPES = ["다세대", "다가구", "연립", "단독"]
+HOUSE_DEALS = ["전세", "월세", "매매"]
+HOUSE_STATUS_ON = "노출중"
 SH_KIND = "단독·다가구 매매"
 PYEONG = 3.305785
 
@@ -373,6 +377,29 @@ SCHEMA_SQLITE = [
         synced_at TEXT NOT NULL)""",
     """CREATE UNIQUE INDEX IF NOT EXISTS ux_comp ON competitors(snap_date, article_no)""",
     """CREATE INDEX IF NOT EXISTS idx_comp_date ON competitors(snap_date)""",
+    """CREATE TABLE IF NOT EXISTS housing (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        article_no TEXT NOT NULL DEFAULT '',
+        collect_date TEXT NOT NULL DEFAULT '',
+        dong TEXT NOT NULL DEFAULT '',
+        addr TEXT NOT NULL DEFAULT '',
+        lat REAL, lng REAL,
+        house_type TEXT NOT NULL DEFAULT '',
+        deal TEXT NOT NULL DEFAULT '',
+        price_txt TEXT NOT NULL DEFAULT '',
+        deposit INTEGER, rent INTEGER,
+        area_m2 REAL, area_py REAL,
+        floor TEXT NOT NULL DEFAULT '',
+        direction TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL DEFAULT '',
+        desc_txt TEXT NOT NULL DEFAULT '',
+        realtor TEXT NOT NULL DEFAULT '',
+        source_url TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT '노출중',
+        synced_at TEXT NOT NULL)""",
+    """CREATE INDEX IF NOT EXISTS idx_housing_date ON housing(collect_date)""",
+    """CREATE INDEX IF NOT EXISTS idx_housing_no ON housing(article_no)""",
+    """CREATE INDEX IF NOT EXISTS idx_housing_dong ON housing(dong)""",
     """CREATE TABLE IF NOT EXISTS shares (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL DEFAULT '',
@@ -435,6 +462,29 @@ SCHEMA_PG = [
         synced_at TEXT NOT NULL)""",
     """CREATE UNIQUE INDEX IF NOT EXISTS ux_comp ON competitors(snap_date, article_no)""",
     """CREATE INDEX IF NOT EXISTS idx_comp_date ON competitors(snap_date)""",
+    """CREATE TABLE IF NOT EXISTS housing (
+        id SERIAL PRIMARY KEY,
+        article_no TEXT NOT NULL DEFAULT '',
+        collect_date TEXT NOT NULL DEFAULT '',
+        dong TEXT NOT NULL DEFAULT '',
+        addr TEXT NOT NULL DEFAULT '',
+        lat DOUBLE PRECISION, lng DOUBLE PRECISION,
+        house_type TEXT NOT NULL DEFAULT '',
+        deal TEXT NOT NULL DEFAULT '',
+        price_txt TEXT NOT NULL DEFAULT '',
+        deposit INTEGER, rent INTEGER,
+        area_m2 DOUBLE PRECISION, area_py DOUBLE PRECISION,
+        floor TEXT NOT NULL DEFAULT '',
+        direction TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL DEFAULT '',
+        desc_txt TEXT NOT NULL DEFAULT '',
+        realtor TEXT NOT NULL DEFAULT '',
+        source_url TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT '노출중',
+        synced_at TEXT NOT NULL)""",
+    """CREATE INDEX IF NOT EXISTS idx_housing_date ON housing(collect_date)""",
+    """CREATE INDEX IF NOT EXISTS idx_housing_no ON housing(article_no)""",
+    """CREATE INDEX IF NOT EXISTS idx_housing_dong ON housing(dong)""",
     """CREATE TABLE IF NOT EXISTS shares (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL DEFAULT '',
@@ -3506,6 +3556,232 @@ def competitors_mark_gone():
             )
     return jsonify(ok=True, date=day, status=status, updated=updated,
                    requested=len(nos), article_nos=nos, synced_at=now_iso())
+
+
+# ---------------------------------------------------------------- 주택
+#
+# 송파구 주택(다세대·다가구·연립·단독) 전세·월세·매매. 매일 낮 12시 모니터링이 모은
+# 자료를 POST /api/housing/sync 로 밀어 넣고, `주택` 탭은 GET /api/housing 으로 읽는다.
+# 경쟁 매물과 같은 방식: 30일만 보관하고, 같은 매물번호는 한 건으로 합친다.
+
+
+def _housing_cutoff(days=30):
+    """가장 최근 수집일을 기준으로 최근 N일 구간을 잡는다. (없으면 "", "")"""
+    last = q("SELECT MAX(collect_date) AS d FROM housing")
+    latest = (last[0]["d"] if last and last[0]["d"] else "") or ""
+    if not latest:
+        return "", ""
+    cutoff = (datetime.strptime(latest, "%Y-%m-%d").date()
+              - timedelta(days=max(1, int(days)) - 1)).isoformat()
+    return cutoff, latest
+
+
+def housing_item(r):
+    return {
+        "no": r["article_no"], "date": r["collect_date"], "dong": r["dong"], "addr": r["addr"],
+        "lat": r["lat"], "lng": r["lng"], "htype": r["house_type"], "deal": r["deal"],
+        "price": r["price_txt"], "deposit": r["deposit"], "rent": r["rent"],
+        "m2": r["area_m2"], "py": r["area_py"], "floor": r["floor"], "dir": r["direction"],
+        "title": r["title"], "desc": r["desc_txt"], "realtor": r["realtor"],
+        "url": r["source_url"], "status": r["status"],
+    }
+
+
+def housing_payload(days=30, include_all=False):
+    """주택 목록 + 동·유형·거래별 건수. include_all=True 면 기간 없이 전부."""
+    cutoff, _latest = _housing_cutoff(days)
+    if include_all:
+        source, params, cutoff_out = "FROM housing", (), ""
+    elif cutoff:
+        source, params, cutoff_out = "FROM housing WHERE collect_date >= ?", (cutoff,), cutoff
+    else:
+        return dict(ok=True, mode="30d", days=days, cutoff="", total=0, items=[],
+                    by_dong={}, by_type={}, by_deal={}, updated_at="",
+                    types=HOUSE_TYPES, deals=HOUSE_DEALS)
+    rows = q(f"SELECT * {source} ORDER BY collect_date DESC, dong, article_no DESC", params)
+    items = [housing_item(r) for r in rows]
+    by_dong, by_type, by_deal = {}, {}, {}
+    for it in items:
+        if it["dong"]:
+            by_dong[it["dong"]] = by_dong.get(it["dong"], 0) + 1
+        if it["htype"]:
+            by_type[it["htype"]] = by_type.get(it["htype"], 0) + 1
+        if it["deal"]:
+            by_deal[it["deal"]] = by_deal.get(it["deal"], 0) + 1
+    last = q(f"SELECT MAX(synced_at) AS s {source}", params)
+    return dict(
+        ok=True, mode=("all" if include_all else "30d"), days=days, cutoff=cutoff_out,
+        total=len(items), items=items,
+        by_dong=by_dong, by_type=by_type, by_deal=by_deal,
+        types=HOUSE_TYPES, deals=HOUSE_DEALS,
+        updated_at=(last[0]["s"] if last and last[0]["s"] else ""),
+    )
+
+
+@app.get("/api/housing")
+def housing_list():
+    """주택 목록. ?days=30(기본) 또는 ?days=all(전체)."""
+    init_db()
+    raw = (request.args.get("days") or "30").strip().lower()
+    include_all = raw in ("all", "0", "전체")
+    days = 30
+    if not include_all:
+        try:
+            days = max(1, min(int(raw), 365))
+        except ValueError:
+            days = 30
+    return jsonify(**housing_payload(days, include_all))
+
+
+def _money_man(v):
+    """'2억 3,000' · '23000' · 23000 → 23000(만원). 못 읽으면 None."""
+    if v is None or v == "":
+        return None
+    if isinstance(v, (int, float)):
+        try:
+            return int(round(float(v)))
+        except (TypeError, ValueError):
+            return None
+    s = re.sub(r"[,\s원]", "", str(v))
+    if not s:
+        return None
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)억(?:([\d.]+))?", s)
+    if m:
+        return int(round(float(m.group(1)) * 10000 + float(m.group(2) or 0)))
+    m = re.fullmatch(r"\d+(?:\.\d+)?", s)
+    if m:
+        return int(round(float(s)))
+    return None
+
+
+def _house_type(v, text=""):
+    """다세대·다가구·연립·단독 중 하나로 맞춘다. 못 정하면 ''."""
+    for src in (v, text):
+        s = re.sub(r"\s+", "", str(src or ""))
+        for k in HOUSE_TYPES:
+            if k in s:
+                return k
+        if "빌라" in s or "연립주택" in s:
+            return "다세대"
+    return ""
+
+
+def _house_deal(v, text=""):
+    """전세·월세·매매 중 하나로 맞춘다. 못 정하면 ''."""
+    for src in (v, text):
+        s = re.sub(r"\s+", "", str(src or ""))
+        if "매매" in s:
+            return "매매"
+        if "반전세" in s:
+            return "월세"
+        if "전세" in s:
+            return "전세"
+        if "월세" in s:
+            return "월세"
+    return ""
+
+
+HOUSING_INSERT = """INSERT INTO housing
+   (article_no,collect_date,dong,addr,lat,lng,house_type,deal,price_txt,deposit,rent,
+    area_m2,area_py,floor,direction,title,desc_txt,realtor,source_url,status,synced_at)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""
+
+
+def _norm_housing(it, day, now):
+    no = clean(pick(it, "n", "no", "article_no", "매물번호", "게시글번호"), 40)
+    title = clean(pick(it, "title", "제목", "매물명", "name", "t"), 120)
+    desc = clean(pick(it, "desc", "desc_txt", "특징", "설명", "memo", "s"), 600)
+    addr = clean(pick(it, "a", "addr", "address", "주소", "위치"), 160)
+    realtor = clean(pick(it, "r", "realtor", "부동산", "중개업소", "agent"), 80)
+    if not (no or title or addr):
+        return None
+    price = clean(pick(it, "p", "price", "price_txt", "가격", "금액"), 40)
+    dep = _money_man(pick(it, "deposit", "보증금"))
+    rent = _money_man(pick(it, "rent", "월세", "월임대료"))
+    if dep is None and rent is None and price:
+        if "/" in price:
+            head, tail = price.split("/", 1)
+            dep, rent = _money_man(head), _money_man(tail)
+        else:
+            dep = _money_man(price)
+    m2 = as_float(pick(it, "e", "area_m2", "전용면적", "면적", "㎡", "m2"))
+    py = as_float(pick(it, "py", "pyeong", "area_py", "전용평", "평"))
+    if not py and m2:
+        py = round(m2 / PYEONG, 1)
+    if not m2 and py:
+        m2 = round(py * PYEONG, 1)
+    lat = as_float(pick(it, "la", "lat", "latitude", "위도"))
+    lng = as_float(pick(it, "ln", "lng", "lon", "longitude", "경도"))
+    return (
+        no, day,
+        clean(pick(it, "d", "dong", "동"), 20),
+        addr,
+        lat if lat else None, lng if lng else None,
+        _house_type(pick(it, "ht", "house_type", "건물유형"), title + " " + desc),
+        _house_deal(pick(it, "tr", "deal", "거래", "거래유형"), title + " " + desc),
+        price, dep, rent, m2, py,
+        clean(pick(it, "f", "floor", "층"), 20),
+        clean(pick(it, "dr", "dir", "direction", "향", "방향"), 12),
+        title, desc, realtor,
+        clean(pick(it, "u", "url", "source_url", "원본", "링크"), 400),
+        HOUSE_STATUS_ON, now,
+    )
+
+
+def _save_housing(day, items, mode="replace"):
+    """그 날짜의 주택 매물을 저장한다. append 는 같은 매물번호를 새 값으로 갈아끼운다."""
+    now = now_iso()
+    recs, seen = [], set()
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        rec = _norm_housing(it, day, now)
+        if rec is None:
+            continue
+        # 매물번호가 있으면 번호로, 없으면 동·주소·거래·가격으로 같은 매물을 가린다.
+        sig = (rec[0], rec[2], rec[3], rec[7], rec[8])
+        if sig in seen:
+            continue
+        seen.add(sig)
+        recs.append(rec)
+    with tx():
+        if mode == "replace":
+            x("DELETE FROM housing WHERE collect_date=?", (day,))
+        nos = [r[0] for r in recs if r[0]]
+        for i in range(0, len(nos), 400):
+            chunk = nos[i:i + 400]
+            marks = ",".join(["?"] * len(chunk))
+            x(f"DELETE FROM housing WHERE article_no IN ({marks})", tuple(chunk))
+        if recs:
+            x(HOUSING_INSERT, many=recs)
+        # 30일 롤링 보관: 기준일 포함 최근 30일만 남긴다.
+        cutoff = (datetime.strptime(day, "%Y-%m-%d").date() - timedelta(days=29)).isoformat()
+        x("DELETE FROM housing WHERE collect_date < ?", (cutoff,))
+    total = q("SELECT COUNT(*) AS n FROM housing WHERE collect_date=?", (day,))[0]["n"]
+    return len(recs), total
+
+
+@app.post("/api/housing/sync")
+def housing_sync():
+    """{date, items:[...], mode:"append"|"replace"} — 그 날짜의 주택 매물을 저장한다.
+
+    매일 낮 12시 모니터링이 끝난 뒤 X-Admin-Pin 헤더와 함께 밀어 넣으면 웹에 반영된다.
+    item 키는 짧은 이름(n·d·a·ht·tr·p·e·py·f·dr·u)과 긴 이름(article_no·dong·addr …) 모두 받는다.
+    """
+    init_db()
+    d = request.get_json(silent=True) or {}
+    day = clean(d.get("date"), 10)
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day or ""):
+        return jsonify(ok=False, error="date는 2026-12-13 형식으로 보내 주세요."), 400
+    items = d.get("items")
+    if not isinstance(items, list) or not items:
+        return jsonify(ok=False, error="items가 비어 있습니다."), 400
+    if len(items) > 3000:
+        return jsonify(ok=False, error="한 번에 3000건까지 저장합니다. 날짜를 나눠 보내 주세요."), 400
+    mode = "append" if str(d.get("mode") or "").lower() == "append" else "replace"
+    synced, total = _save_housing(day, items, mode)
+    return jsonify(ok=True, date=day, mode=mode, synced=synced, total=total,
+                   synced_at=now_iso())
 
 
 # ---------------------------------------------------------------- 실행
