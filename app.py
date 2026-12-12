@@ -1449,14 +1449,18 @@ def _fetch_expos(bp, key, deadline):
     반환: (resultCode, resultMsg, {"units": [...], "count": n, ...})
     """
     started = time.time()
-    stop_at = min(started + 4.6, deadline - 0.4)
+    stop_at = min(started + 5.2, deadline - 0.3)
 
-    # 호실 목록이 먼저이고 대단지는 응답이 2~3초 걸린다. 첫 장에 시간을 넉넉히 준다.
-    expos, expos_total, e_code, e_msg = _fetch_pages(
-        f"{BRS_BASE}/getBrExposInfo", bp, 200, EXPOS_MAX_PAGES, stop_at, 3.2, 1.6)
-    area, area_total, a_code, a_msg = _fetch_pages(
-        f"{BRS_BASE}/getBrExposPubuseAreaInfo", bp, EXPOS_AREA_PAGE_ROWS,
-        EXPOS_AREA_MAX_PAGES, stop_at, 2.4, 1.6)
+    # 호실 목록과 면적은 서로 독립이라 두 조회를 동시에 보낸다(대단지는 한 조회가 3~4초).
+    # 호실 목록이 먼저이므로 첫 장에 시간을 넉넉히 준다.
+    inner = ThreadPoolExecutor(max_workers=2)
+    f_expos = inner.submit(_fetch_pages, f"{BRS_BASE}/getBrExposInfo", bp, 200,
+                           EXPOS_MAX_PAGES, stop_at, 3.8, 1.6)
+    f_area = inner.submit(_fetch_pages, f"{BRS_BASE}/getBrExposPubuseAreaInfo", bp,
+                          EXPOS_AREA_PAGE_ROWS, EXPOS_AREA_MAX_PAGES, stop_at, 3.8, 1.6)
+    expos, expos_total, e_code, e_msg = f_expos.result()
+    area, area_total, a_code, a_msg = f_area.result()
+    inner.shutdown(wait=False)
 
     ok_e = str(e_code) in ("00", "000")
     ok_a = str(a_code) in ("00", "000")
