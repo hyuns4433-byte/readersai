@@ -1,10 +1,12 @@
-"""송파아우라 탭 시험 — 상단 메뉴·두 화면 틀·빈 상태 응답.
+"""송파아우라 탭 시험 — 상단 메뉴·두 화면 틀·빈 상태 응답·부동산(중개업소) 표시·필터.
 
 실행: python3 tests/test_aura.py
 - 로그인해야만 열리는지(기존 잠금이 그대로인지)
 - / 에 '송파아우라' 탭과 '구합니다'·'매물있어요' 화면 틀이 있는지
+- 두 화면에 부동산 드롭다운·검색창·부동산 열이 있는지
 - 기존 탭 3개(내 매물·경쟁 매물·공적장부)가 그대로 있는지
-- /api/aura/summary 가 ready=false 빈 모양으로 답하는지
+- /api/aura/summary 가 ready=false 빈 모양(realtors 포함)으로 답하는지
+- 게시글이 들어올 때 부동산 목록·행 이름·동별 건수가 맞게 만들어지는지
 """
 
 import os
@@ -29,6 +31,27 @@ def check(cond, msg):
         print(f"  ✗ {msg}")
         raise SystemExit(1)
     print(f"  ✓ {msg}")
+
+
+SAMPLE_WANT = [
+    {"date": "2026-12-12", "type": "투룸", "trade": "월세", "price": "500/50", "py": 12.0,
+     "dong": "방이동", "title": "방이동 투룸 구합니다", "author": "김",
+     "url": "https://example.com/w1", "r": "리더스부동산"},
+    {"date": "2026-12-11", "type": "상가", "trade": "월세", "price": "1,000/80", "py": 20.0,
+     "dong": "잠실동", "title": "잠실 상가 구합니다", "author": "이",
+     "url": "https://example.com/w2", "realtor": "모아부동산"},
+]
+
+SAMPLE_HAVE = [
+    {"date": "2026-12-12", "dong": "잠실동", "type": "투룸", "trade": "전세", "price": "2억",
+     "py": 18.0, "title": "잠실 투룸", "r": "리더스부동산", "url": "https://example.com/h1"},
+    {"date": "2026-12-12", "dong": "잠실동", "type": "원룸", "trade": "월세", "price": "500/40",
+     "py": 8.0, "title": "잠실 원룸", "realtor": "리더스부동산", "url": "https://example.com/h2"},
+    {"date": "2026-12-10", "dong": "송파동", "type": "상가", "trade": "매매", "price": "5억",
+     "py": 25.0, "title": "송파 상가", "realtor": "송파공인중개사", "url": "https://example.com/h3"},
+]
+WANT_ROWS = SAMPLE_WANT
+HAVE_ROWS = SAMPLE_HAVE
 
 
 def main():
@@ -63,13 +86,31 @@ def main():
     ]:
         check(needle in html, f"화면에 {needle} 있음")
 
-    print("[3] 기존 탭·화면은 그대로")
+    print("[3] 부동산 표시·필터 틀")
+    # 두 화면 모두 부동산 드롭다운과 검색창을 가진다.
+    for needle in ['id="awRealtor"', 'id="ahRealtor"', 'id="awQ"', 'id="ahQ"',
+                   'aria-label="부동산 선택"',
+                   '구하는 내용·지역·부동산 검색', '매물·지역·부동산 검색']:
+        check(needle in html, f"화면에 {needle} 있음")
+    # 두 표 모두에 '부동산' 열이 들어간다.
+    check(html.count(">부동산<") >= 2, f"표 머리에 부동산 열 (실제 {html.count('>부동산<')}곳)")
+    check(html.count('class="etbl a7"') >= 2, "부동산 열이 붙은 7칸 표 두 개")
+    # 필터·그리기가 부동산을 읽도록 맞춰져 있다.
+    for needle in ['function auraRealtor(', 'AURA.data.realtors', 'f.realtor',
+                   'AURA.f.want.realtor', 'AURA.f.have.realtor',
+                   'AURA_SEL[kind].realtor', '전체 부동산']:
+        check(needle in html, f"스크립트에 {needle} 있음")
+    check(html.count("auraRealtor(r)") >= 3, "필터 검색·두 표 그리기에서 auraRealtor 사용")
+    check('$("awRealtor")' in html and '$("ahRealtor")' in html
+          and '$("ahQ")' in html, "부동산 드롭다운·매물 검색창 이벤트 연결")
+
+    print("[4] 기존 탭·화면은 그대로")
     for needle in ['data-tab="board"', 'data-tab="rivals"', 'data-tab="ledger"',
                    'id="viewBoard"', 'id="viewRivals"', 'id="viewLedger"',
                    ">내 매물", ">경쟁 매물", ">공적장부<"]:
         check(needle in html, f"기존 {needle} 유지")
 
-    print("[4] 빈 상태 API")
+    print("[5] 빈 상태 API")
     r = c.get("/api/aura/summary")
     check(r.status_code == 200, f"GET /api/aura/summary → 200 (실제 {r.status_code})")
     j = r.get_json() or {}
@@ -83,8 +124,34 @@ def main():
           f"유형 목록(포룸 포함): {j.get('types')}")
     check(j.get("py_bands") == ["~10평", "10~20평", "20~30평", "30평 이상"],
           f"평수 구간: {j.get('py_bands')}")
+    check(j.get("realtors") == [], f"부동산 목록은 빈 배열: {j.get('realtors')}")
 
-    print("[5] 기존 API도 그대로")
+    print("[6] 게시글이 들어오면 부동산 목록·이름·동별 건수")
+    j = leaders.aura_summary_payload(WANT_ROWS, HAVE_ROWS, updated_at="2026-12-12 12:00")
+    check(j.get("ready") is True and j.get("updated_at") == "2026-12-12 12:00", "ready=true·갱신 시각")
+    check(j.get("realtors") == ["리더스부동산", "모아부동산", "송파공인중개사"],
+          f"많이 올린 곳부터 부동산 목록: {j.get('realtors')}")
+    want = j.get("want", {}).get("rows") or []
+    have = j.get("have", {}).get("rows") or []
+    check(len(want) == 2 and len(have) == 3, f"구합니다 2건·매물있어요 3건 (실제 {len(want)}·{len(have)})")
+    check(all(r.get("r") and r.get("r") == r.get("realtor") for r in want + have),
+          "행마다 r·realtor 가 같은 부동산 이름")
+    check(want[0].get("r") == "리더스부동산" and want[1].get("r") == "모아부동산",
+          f"r·realtor 어느 키로 와도 채워짐 ({want[0].get('r')}, {want[1].get('r')})")
+    check(all(r.get("r") for r in have), "매물있어요 행에도 부동산 이름")
+    by = j.get("have", {}).get("by_dong") or {}
+    check(by.get("잠실동", {}).get("투룸") == 1 and by.get("잠실동", {}).get("원룸") == 1,
+          f"동별 유형 건수: {by.get('잠실동')}")
+    check(by.get("잠실동", {}).get("total") == 2 and by.get("송파동", {}).get("total") == 1,
+          "동별 합계")
+    check(j.get("types") == ["원룸", "투룸", "쓰리룸", "포룸", "상가", "사무실", "건물·주택"],
+          "유형 목록 유지")
+    # 부동산 이름이 없거나 모양이 이상해도 화면이 깨지지 않는다.
+    j = leaders.aura_summary_payload([{"title": "이름 없는 글"}, None, "bad"], [], None)
+    check(len(j.get("want", {}).get("rows") or []) == 1 and j.get("realtors") == [],
+          "부동산 이름 없는 글·잘못된 행은 걸러짐")
+
+    print("[7] 기존 API도 그대로")
     r = c.get("/api/load")
     check(r.status_code == 200, f"GET /api/load → 200 (실제 {r.status_code})")
     j = r.get_json() or {}

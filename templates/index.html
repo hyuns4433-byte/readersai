@@ -421,6 +421,7 @@
   .afilters #ahPy{grid-column:1 / -1}
   .afilters select{font-size:13px; padding-left:9px; padding-right:24px}
   table.etbl.a6{min-width:470px}
+  table.etbl.a7{min-width:560px}
   .aura-tbl .etbl-wrap{margin-top:0}
   .aura-tbl .empty{border:0; background:transparent; padding:20px 8px 8px}
   table.etbl.mx{min-width:560px}
@@ -791,7 +792,8 @@
 
     <div class="apane" id="auraWant">
       <div class="afilters">
-        <input id="awQ" type="search" placeholder="구하는 내용·지역 검색 (예: 방이동 투룸, 상가 1층)" autocomplete="off">
+        <input id="awQ" type="search" placeholder="구하는 내용·지역·부동산 검색 (예: 방이동 투룸, 리더스부동산)" autocomplete="off">
+        <select class="wide" id="awRealtor" aria-label="부동산 선택"></select>
         <select id="awType" aria-label="유형·룸 구분"></select>
         <select id="awTrade" aria-label="거래·금액 구분"></select>
         <select id="awPy" aria-label="희망 평수"></select>
@@ -813,13 +815,13 @@
 
       <div class="card aura-tbl">
         <div class="etbl-wrap">
-          <table class="etbl a6">
+          <table class="etbl a7">
             <colgroup>
-              <col style="width:11%"><col style="width:11%"><col style="width:19%"><col style="width:12%"><col style="width:12%"><col style="width:35%">
+              <col style="width:9%"><col style="width:10%"><col style="width:17%"><col style="width:10%"><col style="width:10%"><col style="width:16%"><col style="width:28%">
             </colgroup>
             <thead>
               <tr>
-                <th class="l">게시일</th><th class="l">유형</th><th class="l">거래·금액</th><th class="l">희망 평수</th><th class="l">지역</th><th class="l">구하는 내용</th>
+                <th class="l">게시일</th><th class="l">유형</th><th class="l">거래·금액</th><th class="l">희망 평수</th><th class="l">지역</th><th class="l">부동산</th><th class="l">구하는 내용</th>
               </tr>
             </thead>
             <tbody id="awRows"></tbody>
@@ -845,6 +847,8 @@
       </div>
 
       <div class="afilters">
+        <input id="ahQ" type="search" placeholder="매물·지역·부동산 검색 (예: 잠실동 상가, 리더스부동산)" autocomplete="off">
+        <select class="wide" id="ahRealtor" aria-label="부동산 선택"></select>
         <select class="wide" id="ahDong" aria-label="동 선택"></select>
         <select id="ahType" aria-label="유형 구분"></select>
         <select id="ahTrade" aria-label="거래 구분"></select>
@@ -857,13 +861,13 @@
 
       <div class="card aura-tbl">
         <div class="etbl-wrap">
-          <table class="etbl a6">
+          <table class="etbl a7">
             <colgroup>
-              <col style="width:12%"><col style="width:11%"><col style="width:10%"><col style="width:18%"><col style="width:12%"><col style="width:37%">
+              <col style="width:10%"><col style="width:9%"><col style="width:8%"><col style="width:15%"><col style="width:10%"><col style="width:16%"><col style="width:32%">
             </colgroup>
             <thead>
               <tr>
-                <th class="l">동</th><th class="l">유형</th><th class="l">거래</th><th class="l">금액</th><th class="l">전용 평수</th><th class="l">매물 요약</th>
+                <th class="l">동</th><th class="l">유형</th><th class="l">거래</th><th class="l">금액</th><th class="l">전용 평수</th><th class="l">부동산</th><th class="l">매물 요약</th>
               </tr>
             </thead>
             <tbody id="ahRows"></tbody>
@@ -3329,13 +3333,13 @@
     busy: false,
     data: null,
     f: {
-      want: { q: "", type: "", trade: "", py: "", date: "2" },
-      have: { dong: "", type: "", trade: "", py: "" }
+      want: { q: "", realtor: "", type: "", trade: "", py: "", date: "2" },
+      have: { q: "", realtor: "", dong: "", type: "", trade: "", py: "" }
     }
   };
   var AURA_SEL = {
-    want: { type: "awType", trade: "awTrade", py: "awPy" },
-    have: { dong: "ahDong", type: "ahType", trade: "ahTrade", py: "ahPy" }
+    want: { realtor: "awRealtor", type: "awType", trade: "awTrade", py: "awPy" },
+    have: { realtor: "ahRealtor", dong: "ahDong", type: "ahType", trade: "ahTrade", py: "ahPy" }
   };
 
   function auraReady(){
@@ -3365,20 +3369,40 @@
     if (!isFinite(n) || n <= 0) return v ? String(v) : "";
     return f1(n) + "평";
   }
+  /* 행에서 올린 부동산 이름: 서버가 r·realtor 둘 다 넣어 주지만, 어느 쪽만 있어도 읽는다. */
+  function auraRealtor(r){
+    if (!r) return "";
+    return String(r.r || r.realtor || r.office || r.agent || "").trim();
+  }
+  /* 부동산 목록: 서버 realtors 목록 + 실제 행에서 모은 이름(많이 올린 곳부터) */
+  function auraRealtorList(){
+    var counts = {};
+    function add(n){
+      n = String(n || "").trim();
+      if (!n || n === "전체 부동산") return;
+      counts[n] = (counts[n] || 0) + 1;
+    }
+    if (AURA.data && Array.isArray(AURA.data.realtors)) AURA.data.realtors.forEach(add);
+    auraRows("want").forEach(function(r){ add(auraRealtor(r)); });
+    auraRows("have").forEach(function(r){ add(auraRealtor(r)); });
+    return Object.keys(counts).sort(function(a, b){
+      return (counts[b] - counts[a]) || a.localeCompare(b, "ko");
+    });
+  }
   function auraFiltered(kind){
     var f = AURA.f[kind];
+    var q = String(f.q || "").trim().toLowerCase();
     return auraRows(kind).filter(function(r){
+      if (f.realtor && auraRealtor(r) !== f.realtor) return false;
       if (f.type && r.type !== f.type) return false;
       if (f.trade && r.trade !== f.trade) return false;
       if (f.py && auraPyCat(r.py) !== f.py) return false;
-      if (kind === "want"){
-        if (f.date && r.date && auraDaysAgo(r.date) > Number(f.date)) return false;
-        if (f.q){
-          var hay = [r.title, r.text, r.dong, r.type, r.trade, r.price, r.py, r.author].join(" ");
-          if (hay.indexOf(f.q) < 0) return false;
-        }
-      } else if (f.dong && r.dong !== f.dong){
-        return false;
+      if (kind === "want" && f.date && r.date && auraDaysAgo(r.date) > Number(f.date)) return false;
+      if (kind === "have" && f.dong && r.dong !== f.dong) return false;
+      if (q){
+        var hay = [r.title, r.text, r.memo, r.dong, r.type, r.trade, r.price, r.py,
+                   r.author, auraRealtor(r)].join(" ").toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
       }
       return true;
     });
@@ -3398,6 +3422,25 @@
       host.appendChild(x);
     });
   }
+  function fillAuraRealtors(){
+    var names = auraRealtorList();
+    ["want", "have"].forEach(function(kind){
+      var host = $(AURA_SEL[kind].realtor);
+      if (!host) return;
+      var cur = AURA.f[kind].realtor || "";
+      host.textContent = "";
+      var all = el("option", null, "전체 부동산");
+      all.value = "";
+      host.appendChild(all);
+      names.forEach(function(n){
+        var o = el("option", null, n);
+        o.value = n;
+        host.appendChild(o);
+      });
+      host.value = cur;
+      if (host.value !== cur) AURA.f[kind].realtor = host.value || "";
+    });
+  }
   function fillAuraFilters(){
     auraFillSelect($("awType"), "전체 유형·룸", AURA_TYPES);
     auraFillSelect($("awTrade"), "전체 거래", AURA_TRADES);
@@ -3414,6 +3457,7 @@
     auraFillSelect($("ahType"), "전체 유형", AURA_TYPES);
     auraFillSelect($("ahTrade"), "전체 거래", AURA_TRADES);
     auraFillSelect($("ahPy"), "전체 평수", AURA_PY);
+    fillAuraRealtors();
   }
   function auraChips(host, kind, dim, values){
     if (!host) return;
@@ -3473,6 +3517,7 @@
       tr.appendChild(auraTd("f", [r.trade, r.price].filter(Boolean).join(" · ")));
       tr.appendChild(auraTd("n", auraPyText(r.py)));
       tr.appendChild(auraTd("f", r.dong));
+      tr.appendChild(auraTd("f", auraRealtor(r)));
       auraCell(tr, "l", r);
       tb.appendChild(tr);
     });
@@ -3528,6 +3573,7 @@
       tr.appendChild(auraTd("f", r.trade));
       tr.appendChild(auraTd("f", r.price));
       tr.appendChild(auraTd("n", auraPyText(r.py)));
+      tr.appendChild(auraTd("f", auraRealtor(r)));
       auraCell(tr, "l", r);
       rb.appendChild(tr);
     });
@@ -3535,6 +3581,7 @@
     $("ahCount").textContent = auraEmptyText("have");
   }
   function renderAura(){
+    fillAuraRealtors();
     renderAuraWant();
     renderAuraHave();
   }
@@ -4078,6 +4125,7 @@
       b.addEventListener("click", function(){ setAuraTab(b.getAttribute("data-aura")); });
     });
     $("awQ").addEventListener("input", function(e){ AURA.f.want.q = e.target.value; renderAuraWant(); });
+    $("awRealtor").addEventListener("change", function(e){ AURA.f.want.realtor = e.target.value; renderAuraWant(); });
     $("awType").addEventListener("change", function(e){ AURA.f.want.type = e.target.value; renderAuraWant(); });
     $("awTrade").addEventListener("change", function(e){ AURA.f.want.trade = e.target.value; renderAuraWant(); });
     $("awPy").addEventListener("change", function(e){ AURA.f.want.py = e.target.value; renderAuraWant(); });
@@ -4097,6 +4145,8 @@
     });
     $("hPlaceClose").addEventListener("click", hClosePlace);
     $("ahDong").addEventListener("change", function(e){ AURA.f.have.dong = e.target.value; renderAuraHave(); });
+    $("ahQ").addEventListener("input", function(e){ AURA.f.have.q = e.target.value; renderAuraHave(); });
+    $("ahRealtor").addEventListener("change", function(e){ AURA.f.have.realtor = e.target.value; renderAuraHave(); });
     $("ahType").addEventListener("change", function(e){ AURA.f.have.type = e.target.value; renderAuraHave(); });
     $("ahTrade").addEventListener("change", function(e){ AURA.f.have.trade = e.target.value; renderAuraHave(); });
     $("ahPy").addEventListener("change", function(e){ AURA.f.have.py = e.target.value; renderAuraHave(); });

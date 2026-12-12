@@ -2501,29 +2501,75 @@ def load():
 # ---------------------------------------------------------------- 송파아우라
 
 
+def _aura_realtor_name(row):
+    """게시글 한 건에서 올린 부동산(중개업소) 이름을 꺼낸다."""
+    if not isinstance(row, dict):
+        return ""
+    for k in ("r", "realtor", "부동산", "중개업소", "office", "agent"):
+        v = clean(row.get(k), 80)
+        if v:
+            return v
+    return ""
+
+
+def aura_summary_payload(want_rows=None, have_rows=None, updated_at=None):
+    """게시글 목록 → /api/aura/summary 응답(화면이 그대로 그리는 모양).
+
+    게시글 수집이 붙기 전에는 목록이 비어 있어 ready=false(‘연동 전’)로 답한다.
+    - want.rows: 구합니다 글 [{date,type,trade,price,py,dong,title,author,realtor,url}]
+    - have.rows: 매물있어요 글 [{date,dong,type,trade,price,py,title,author,realtor,url}]
+    - realtors: 이 기간 글을 올린 부동산 이름 목록(많이 올린 곳부터, 같으면 가나다순)
+    - have.by_dong: {동: {유형: 건수, total: 건수}}
+    각 행의 부동산은 `r`·`realtor` 두 이름으로 함께 넣어 화면·필터가 둘 다 읽는다.
+    type 은 AURA_TYPES 중 하나(원룸·투룸·쓰리룸·포룸·상가·사무실·건물·주택),
+    py 는 희망/전용 평수(숫자, 예: 18.1).
+    """
+    want_rows = [dict(r) for r in (want_rows or []) if isinstance(r, dict)]
+    have_rows = [dict(r) for r in (have_rows or []) if isinstance(r, dict)]
+    for r in want_rows + have_rows:
+        name = _aura_realtor_name(r)
+        r["r"] = name
+        r["realtor"] = name
+
+    counts = {}
+    for r in want_rows + have_rows:
+        if r["realtor"]:
+            counts[r["realtor"]] = counts.get(r["realtor"], 0) + 1
+    realtors = [n for n, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+
+    by_dong = {}
+    for r in have_rows:
+        d = clean(r.get("dong"), 20)
+        if not d:
+            continue
+        cell = by_dong.setdefault(d, {})
+        t = clean(r.get("type"), 20)
+        if t:
+            cell[t] = cell.get(t, 0) + 1
+        cell["total"] = cell.get("total", 0) + 1
+
+    return dict(
+        ok=True,
+        ready=bool(want_rows or have_rows),
+        updated_at=updated_at,
+        source="송파아우라(property2016.cafe24.com)",
+        types=["원룸", "투룸", "쓰리룸", "포룸", "상가", "사무실", "건물·주택"],
+        trades=["월세", "전세", "매매"],
+        py_bands=["~10평", "10~20평", "20~30평", "30평 이상"],
+        realtors=realtors,
+        want={"rows": want_rows},
+        have={"rows": have_rows, "by_dong": by_dong},
+    )
+
+
 @app.get("/api/aura/summary")
 def aura_summary():
     """송파아우라(property2016.cafe24.com) 게시판 요약 — 지금은 빈 상태.
 
     화면(`송파아우라` 탭)은 이 응답 모양에 맞춰 미리 만들어 두었다. 게시글 수집을
-    붙일 때 아래를 채우면 화면이 그대로 그린다. 숫자는 게시글에서 센다.
-    - want.rows: 구합니다 글 [{date,type,trade,price,py,dong,title,author,url}]
-    - have.rows: 매물있어요 글 [{date,dong,type,trade,price,py,title,author,url}]
-    - have.by_dong: {동: {유형: 건수, total: 건수}}
-    type 은 AURA_TYPES 중 하나(원룸·투룸·쓰리룸·포룸·상가·사무실·건물·주택),
-    py 는 희망/전용 평수(숫자, 예: 18.1).
+    붙일 때 aura_summary_payload() 에 목록만 넘기면 화면이 그대로 그린다.
     """
-    return jsonify(
-        ok=True,
-        ready=False,
-        updated_at=None,
-        source="송파아우라(property2016.cafe24.com)",
-        types=["원룸", "투룸", "쓰리룸", "포룸", "상가", "사무실", "건물·주택"],
-        trades=["월세", "전세", "매매"],
-        py_bands=["~10평", "10~20평", "20~30평", "30평 이상"],
-        want={"rows": []},
-        have={"rows": [], "by_dong": {}},
-    )
+    return jsonify(aura_summary_payload())
 
 
 # ---------------------------------------------------------------- 내 매물
