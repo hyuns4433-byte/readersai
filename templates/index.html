@@ -2551,7 +2551,8 @@
       list.forEach(function(u){
         var tr = document.createElement("tr");
         var name = [u.dong, u.ho].filter(Boolean).join(" ") || "-";
-        var use = [u.use, u.etc ? "(" + u.etc + ")" : ""].filter(Boolean).join(" ") || "-";
+        var etc2 = (u.etc && u.etc !== u.use) ? "(" + u.etc + ")" : "";
+        var use = [u.use, etc2].filter(Boolean).join(" ") || "-";
         tr.appendChild(cell("n", name));
         tr.appendChild(cell("f", u.floor || "-"));
         tr.appendChild(cell("u", use));
@@ -2678,11 +2679,17 @@
         thead.appendChild(hr);
         tbl.appendChild(thead);
         var tb = document.createElement("tbody");
+        var dongNames = {};
+        (j.rows || []).forEach(function(r){ if (r.dong) dongNames[r.dong] = 1; });
+        var dn = Object.keys(dongNames);
+        var dongShort = (dn.length <= 1 && /^[0-9]+$/.test(dn[0] || ""));
         (j.rows || []).forEach(function(r){
           var tr = document.createElement("tr");
           var td0 = document.createElement("td");
           td0.className = "n";
-          td0.textContent = [r.dong, r.ho].filter(Boolean).join(" ") || "-";
+          /* 알리미의 동 이름이 '1'처럼 숫자 하나뿐이면 단지 안에 동이 하나라는 뜻이라
+             호만 적는다(여러 동이면 A동·101동처럼 그대로 적는다). */
+          td0.textContent = [dongShort ? "" : r.dong, r.ho].filter(Boolean).join(" ") || "-";
           if (r.crtn) td0.appendChild(el("span", "py", r.crtn));
           tr.appendChild(td0);
           var tda = document.createElement("td");
