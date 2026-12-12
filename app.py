@@ -1959,11 +1959,19 @@ def building_expos_unit():
                                       time.time() + 5, 2.6, 1.6)
         fl, ft, c2, m2 = _fetch_pages(f"{BRS_BASE}/getBrExposInfo", dict(bp, hoNm=ho), 50, 1,
                                       time.time() + 5, 2.6, 1.6)
+        anf, ant, c3, m3 = _fetch_pages(f"{BRS_BASE}/getBrExposPubuseAreaInfo", dict(bp), 50, 1,
+                                        time.time() + 5, 2.6, 1.6)
+        afl, aft, c4, m4 = _fetch_pages(f"{BRS_BASE}/getBrExposPubuseAreaInfo", dict(bp, hoNm=ho),
+                                        50, 1, time.time() + 5, 2.6, 1.6)
         return jsonify(ok=True, probe={
             "nofilter": {"code": c1, "msg": m1, "rows": len(nf), "total": nt,
                          "hos": [i.get("hoNm") for i in nf[:3]]},
             "filter": {"code": c2, "msg": m2, "rows": len(fl), "total": ft,
                        "hos": [i.get("hoNm") for i in fl[:3]]},
+            "area_nofilter": {"code": c3, "msg": m3, "rows": len(anf), "total": ant,
+                              "hos": [i.get("hoNm") for i in anf[:3]]},
+            "area_filter": {"code": c4, "msg": m4, "rows": len(afl), "total": aft,
+                            "hos": [i.get("hoNm") for i in afl[:3]]},
         })
     # 대장의 호 표기가 '203'인지 '203호'인지 건물마다 다르다. 한 번 더 시도해 본다.
     for want in [ho, re.sub(r"\s*호$", "", ho)]:
