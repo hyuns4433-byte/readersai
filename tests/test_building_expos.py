@@ -11,6 +11,7 @@ import io
 import os
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = os.path.dirname(HERE)
@@ -104,6 +105,17 @@ def main():
     u = got2["units"][0]
     check(u["exclu"] == 10 and u["pubuse"] == 2.5, f"전유 10 / 공용 2.5 (실제 {u['exclu']} / {u['pubuse']})")
 
+    print("[2-1] '503'과 '503호'는 같은 호실로 묶고, 층은 숫자에서 '5층'으로")
+    got2b = leaders._expos_units(
+        [{"dongNm": "101동", "hoNm": "503호", "flrNo": "5", "mainPurpsCdNm": "아파트"}],
+        [{"dongNm": "101동", "hoNm": "503", "exposPubuseGbCdNm": "전유", "area": "83.06"},
+         {"dongNm": "101동", "hoNm": "503", "exposPubuseGbCdNm": "공용", "area": "29.15"}],
+    )
+    u2 = got2b["units"][0]
+    check(got2b["count"] == 1, f"호실 하나로 묶임 (실제 {got2b['count']}개)")
+    check(u2["ho"] == "503호" and u2["exclu"] == 83.06 and u2["pubuse"] == 29.15, "면적이 그 호로 들어감")
+    check(u2["floor"] == "5층", f"층 표기 '5층' (실제 {u2['floor']!r})")
+
     print("[3] 일반건축물(빈 응답)은 오류 없이 빈 목록")
     empty = leaders._expos_units([], [])
     check(empty["units"] == [] and empty["count"] == 0, "빈 목록")
@@ -129,6 +141,21 @@ def main():
     check(len(f4) == 4 and label4 == "", "없는 호는 전체 유지(빈 문서를 만들지 않음)")
     f5, _ = leaders._expos_filter_units(got["units"], "")
     check(len(f5) == 4, "검색어가 없으면 전체")
+
+    print("[5-1] 전유부를 첫 장만 받으면 partial로 표시")
+    real_call, real_page = leaders.call, leaders._call_page
+    leaders.call = lambda url, params, budget_s=3.5: ("00", "OK", list(EXPOS_ITEMS))
+    leaders._call_page = lambda url, params, budget_s=3.5: (
+        ("00", "", list(AREA_ITEMS), len(AREA_ITEMS)) if "Pubuse" in url
+        else ("00", "", list(EXPOS_ITEMS), 3450))
+    try:
+        code, msg, payload = leaders._fetch_expos({"sigunguCd": "11710"}, "k", time.time() + 6)
+        check(code == "00", f"전유부 조회 성공 코드 (실제 {code!r})")
+        check(payload["total"] == 3450 and payload["partial"] is True,
+              f"전체 3450개 / partial (실제 {payload['total']} / {payload['partial']})")
+        check(len(payload["units"]) == 4, "받은 호실은 그대로 정리")
+    finally:
+        leaders.call, leaders._call_page = real_call, real_page
 
     print("[6] 공동주택가격 파싱")
     hp = leaders._house_prices([

@@ -1258,13 +1258,15 @@ def _house_prices(items, cap=HOUSE_PRICE_CAP):
         dong = str(it.get("dongNm") or "").strip()
         ho = str(it.get("hoNm") or "").strip()
         crtn = str(it.get("crtnDay") or "").strip()
-        key = _expos_key(dong, ho)
+        bld_nm = str(it.get("bldNm") or "").strip()
+        # 동·호가 없는 자료(단지·동 단위)도 건물명이 다르면 따로 남긴다.
+        key = _expos_key(dong, ho) + ((bld_nm,) if not ho else ())
         if key in best and best[key].get("_crtn", "") >= crtn:
             continue
         best[key] = {
             "dong": dong,
             "ho": ho,
-            "bldNm": str(it.get("bldNm") or "").strip(),
+            "bldNm": bld_nm,
             "bylotCnt": str(it.get("bylotCnt") or "").strip(),
             "price": int(round(price)),
             "crtnDay": (_pdf_value(crtn, "date") if re.fullmatch(r"\d{8}", crtn) else crtn),
@@ -1289,8 +1291,27 @@ def _expos_gb(row):
 
 
 def _expos_key(dong, ho):
-    """호실 묶음 키 — '101동'·'1203호'의 띄어쓰기 차이만 맞춘다."""
-    return (re.sub(r"\s+", "", str(dong or "")), re.sub(r"\s+", "", str(ho or "")))
+    """호실 묶음 키 — 띄어쓰기와 끝의 '호' 표기 차이만 맞춘다('503' = '503호')."""
+    d = re.sub(r"\s+", "", str(dong or ""))
+    h = re.sub(r"\s+", "", str(ho or ""))
+    if h.endswith("호") and len(h) > 1:
+        h = h[:-1]
+    return (d, h)
+
+
+def _expos_floor(row):
+    """층 표기 — flrNoNm이 비어 있으면 flrNo 숫자로 '12층'·'지1층'을 만든다."""
+    nm = str((row or {}).get("flrNoNm") or "").strip()
+    if nm:
+        return nm
+    raw = (row or {}).get("flrNo")
+    try:
+        n = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return str(raw or "").strip()
+    if n < 0:
+        return f"지{abs(n)}층"
+    return f"{n}층" if n else ""
 
 
 def _expos_units(expos_items, area_items, cap=EXPOS_UNIT_CAP):
@@ -1319,7 +1340,7 @@ def _expos_units(expos_items, area_items, cap=EXPOS_UNIT_CAP):
         if not (str(it.get("dongNm") or "").strip() or str(it.get("hoNm") or "").strip()):
             continue  # 동·호가 모두 빈 행은 호실이 아니다
         u = slot(it.get("dongNm"), it.get("hoNm"))
-        u["floor"] = u["floor"] or str(it.get("flrNoNm") or it.get("flrNo") or "").strip()
+        u["floor"] = u["floor"] or _expos_floor(it)
         u["use"] = u["use"] or str(it.get("mainPurpsCdNm") or "").strip()
         u["etc"] = u["etc"] or str(it.get("etcPurps") or "").strip()
         u["strct"] = u["strct"] or str(it.get("strctCdNm") or "").strip()
@@ -1331,7 +1352,7 @@ def _expos_units(expos_items, area_items, cap=EXPOS_UNIT_CAP):
             continue
         u = slot(it.get("dongNm"), it.get("hoNm"))
         area = _pdf_num(it.get("area"))
-        u["floor"] = u["floor"] or str(it.get("flrNoNm") or "").strip()
+        u["floor"] = u["floor"] or _expos_floor(it)
         u["use"] = u["use"] or str(it.get("mainPurpsCdNm") or "").strip()
         u["etc"] = u["etc"] or str(it.get("etcPurps") or "").strip()
         u["strct"] = u["strct"] or str(it.get("strctCdNm") or "").strip()
@@ -1359,6 +1380,8 @@ def _expos_units(expos_items, area_items, cap=EXPOS_UNIT_CAP):
         "count": len(out),
         "areaRows": sum(u["areaRows"] for u in out),
         "truncated": len(out) > cap,
+        "total": 0,
+        "partial": False,
     }
 
 
@@ -1398,11 +1421,12 @@ def _fetch_expos(bp, key, deadline):
     """
     expos, area = [], []
     code, msg = None, ""
+    expos_total = 0
 
-    e_code, e_msg, e_items = call(
+    e_code, e_msg, e_items, e_total = _call_page(
         f"{BRS_BASE}/getBrExposInfo", dict(bp, numOfRows="200", pageNo="1"), 3.0)
     if str(e_code) in ("00", "000"):
-        code, expos = e_code, e_items
+        code, expos, expos_total = e_code, e_items, e_total
     else:
         code, msg = e_code, e_msg
 
@@ -1426,6 +1450,9 @@ def _fetch_expos(bp, key, deadline):
             break
 
     payload = _expos_units(expos, area)
+    payload["total"] = expos_total or 0
+    # 호실이 아주 많은 건물(대단지 아파트 등)은 첫 장만 받는다. 그 사실을 화면에 적는다.
+    payload["partial"] = bool(expos_total and expos_total > payload["count"])
     if str(code) in ("00", "000"):
         code, msg = "00", ""
         payload["error"] = ""
@@ -2516,7 +2543,7 @@ def lookup_public(addr, key, deadline):
 
     results = {}
     budget = max(1.0, min(6.0, deadline - time.time()))
-    pool = ThreadPoolExecutor(max_workers=8)
+    pool = ThreadPoolExecutor(max_workers=10)
     futs = {pool.submit(call, url, params, 3.2): name for name, url, params in tasks}
     if dong in DONG_CD and bun:
         # 전유부·전유공용면적은 호실이 많아 스스로 장을 넘기므로 따로 맡긴다.

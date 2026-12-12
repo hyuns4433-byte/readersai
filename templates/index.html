@@ -2434,9 +2434,12 @@
     var ex = (res && res.building && res.building.expos) || {};
     var all = ex.units || [];
     var count = ex.count || all.length;
+    var apiTotal = Number(ex.total) || 0;
     EXPOS_FILTER = "";
 
-    var card = sectionCard("건축물대장 · 전유부", all.length ? count + "개 호실" : "");
+    var sub = "";
+    if (all.length) sub = (ex.partial && apiTotal > count) ? (count + " / 전체 " + apiTotal + "개 호실") : (count + "개 호실");
+    var card = sectionCard("건축물대장 · 전유부", sub);
     if (!all.length){
       card.appendChild(el("p", "sub expos-none", "일반건축물이거나 전유부 자료가 없습니다."));
       return card;
@@ -2538,6 +2541,7 @@
       wrap.appendChild(tbl);
 
       var bits = ["면적은 ㎡, 작은 숫자는 평입니다."];
+      if (ex.partial && apiTotal > all.length) bits.push("호실이 아주 많은 건물이라 대장 전체 " + apiTotal + "개 중 " + all.length + "개만 보여 줍니다. 목록에 없는 호는 정부24 대장 원문에서 확인해 주세요.");
       if (ex.truncated) bits.push("호실이 많아 앞 " + all.length + "개만 보여 줍니다(전체 " + count + "개).");
       if (hit.exact) bits.push("'" + String(inp.value || "").trim() + "'로 " + list.length + "개 호실을 골랐습니다 — 위 PDF·공유에 이 호실만 담깁니다.");
       else if (String(inp.value || "").trim()) bits.push("'" + String(inp.value || "").trim() + "'에 맞는 호실이 없어 전체를 보여 줍니다.");
