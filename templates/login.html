@@ -35,6 +35,10 @@
   .sign svg{color:var(--green2); flex:0 0 auto}
   .sign b{font-family:Pretendard,-apple-system,sans-serif; font-weight:800; font-size:20px; letter-spacing:-.3px; display:block; line-height:1.2}
   .sign span{font-size:10.5px; letter-spacing:1.8px; color:var(--muted); font-weight:600}
+  @media (max-width:400px){
+    .sign b{font-size:19px}
+    .sign span{letter-spacing:1px; text-wrap:balance; display:block; margin-top:2px}
+  }
   form, .panel{
     background:var(--card); border:1.5px solid var(--line); border-top:0;
     border-radius:0 0 14px 14px; padding:20px; box-shadow:var(--shadow);
