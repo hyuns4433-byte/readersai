@@ -1521,7 +1521,9 @@ def town_prices(dong, bun, ji, ho="", bld_nm="", deadline=None):
         "state": "ok" if rows else "empty_price",
         "apt": {"name": apt["name"], "apt": apt["apt"], "jibun": apt["jibun"],
                 "road": apt["road"], "notice": apt["notice"],
-                "view": f"{RP_BASE}/m/town/detail.do?aptCode={apt['apt']}&notice_date={apt['notice']}"},
+                # 알리미 단지 화면(동·호를 고르면 연도별 가격과 산정기초자료 버튼이 나온다).
+                "view": (f"{RP_BASE}/m/town/detail.do?apt_code={apt['apt']}"
+                         f"&notice_date={apt['notice']}&gubun=town")},
         "rows": rows, "total": total or len(rows), "note": note,
         "link": RP_MAIN_URL, "search": RP_SEARCH_URL,
     }
