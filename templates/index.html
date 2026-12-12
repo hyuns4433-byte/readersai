@@ -2445,7 +2445,10 @@
     if (all.length) sub = (ex.partial && apiTotal > count) ? (count + " / 전체 " + apiTotal + "개 호실") : (count + "개 호실");
     var card = sectionCard("건축물대장 · 전유부", sub);
     if (!all.length){
-      card.appendChild(el("p", "sub expos-none", "일반건축물이거나 전유부 자료가 없습니다."));
+      var none = (ex.state === "slow")
+        ? "대장 응답이 느려 전유부를 받지 못했습니다. 위 ‘다시 조회’를 눌러 주세요(잠시 뒤 다시 하면 대개 채워집니다)."
+        : "일반건축물이거나 전유부 자료가 없습니다.";
+      card.appendChild(el("p", "sub expos-none", none));
       return card;
     }
 
@@ -2594,54 +2597,176 @@
     return card;
   }
 
-  /* ── 건축물대장 주택가격(공동주택 공시가격) ── */
+  /* ── 공동주택 공시가격 ──
+     두 곳에서 받는다. ① 부동산 공시가격 알리미(realtyprice.kr) — 단지명·동·호와
+     금년/전년 가격이 나온다(다세대·연립도 여기 있다). ② 건축물대장(건축HUB) —
+     대장에 등록된 가격이 있을 때만. 알리미는 조회가 느려(같은 동 첫 조회 10초 안팎)
+     카드가 그려진 뒤 따로 받아 채운다. */
+  var RP_MAIN = "https://www.realtyprice.kr/notice/main/main.do#";
+
   function housePriceCard(res){
     var hp = (res && res.building && res.building.house_prices) || {};
-    var rows = hp.rows || [];
-    var card = sectionCard("공동주택가격 (대장 기준)", rows.length ? (hp.count || rows.length) + "건" : "");
-    if (!rows.length){
-      card.appendChild(el("p", "sub", "공동주택가격 자료가 없습니다. (공동주택이 아니거나 대장상 등록 가격이 없는 건물)"));
-      return card;
+    var hubRows = hp.rows || [];
+    var card = sectionCard("공동주택 공시가격", "공시가격 알리미");
+    var body = el("div");
+    card.appendChild(body);
+
+    var bar = el("div", "chips");
+    var openA = el("a", "lk", "공시가격 알리미 바로 열기 ↗");
+    openA.href = RP_MAIN;
+    openA.target = "_blank";
+    openA.rel = "noreferrer";
+    openA.title = "부동산공시가격알리미(realtyprice.kr)에서 직접 열람";
+    bar.appendChild(openA);
+    body.appendChild(bar);
+
+    var rpBox = el("div");
+    body.appendChild(rpBox);
+    var hubBox = el("div");
+    body.appendChild(hubBox);
+    rpBox.appendChild(el("p", "sub", "부동산 공시가격 알리미에서 이 주소의 공동주택 공시가격을 받는 중…"));
+
+    var title = (res && res.building && res.building.title) || {};
+    var filter = (typeof EXPOS_FILTER === "string" && EXPOS_FILTER) ? EXPOS_FILTER : "";
+    var body2 = {
+      address: (res && res.address) || "",
+      dong: (res && res.dong) || "",
+      jibun: (res && res.jibun) || "",
+      bldNm: title.bldNm || "",
+      hoNm: filter || ""
+    };
+
+    function amountCell(price, txt, num){
+      var td = document.createElement("td");
+      td.className = "a";
+      if (!price){ td.textContent = "-"; return td; }
+      td.appendChild(document.createTextNode(txt + "원"));
+      if (num) td.appendChild(el("span", "py", num + "원"));
+      return td;
     }
-    var wrap = el("div", "etbl-wrap");
-    var tbl = document.createElement("table");
-    tbl.className = "etbl";
-    var thead = document.createElement("thead");
-    var hr = document.createElement("tr");
-    [["동·호", "l"], ["기준일", "l"], ["공시가격", ""]].forEach(function(c){
-      var th = document.createElement("th");
-      th.textContent = c[0];
-      if (c[1]) th.className = c[1];
-      hr.appendChild(th);
-    });
-    thead.appendChild(hr);
-    tbl.appendChild(thead);
-    var tb = document.createElement("tbody");
-    rows.forEach(function(r){
-      var tr = document.createElement("tr");
-      var name = [r.dong, r.ho].filter(Boolean).join(" ") || r.bldNm || "-";
-      if (r.bldNm && (r.dong || r.ho)) name += " · " + r.bldNm;
-      var td1 = document.createElement("td");
-      td1.className = "n";
-      td1.textContent = name;
-      tr.appendChild(td1);
-      var td2 = document.createElement("td");
-      td2.className = "f";
-      td2.textContent = r.crtnDay || "-";
-      tr.appendChild(td2);
-      var td3 = document.createElement("td");
-      td3.className = "a";
-      td3.appendChild(document.createTextNode(r.priceTxt + "원"));
-      if (r.priceNum) td3.appendChild(el("span", "py", r.priceNum + "원"));
-      tr.appendChild(td3);
-      tb.appendChild(tr);
-    });
-    tbl.appendChild(tb);
-    wrap.appendChild(tbl);
-    card.appendChild(wrap);
-    var bits = ["건축물대장(건축HUB)에 등록된 공시가격입니다. 실제 시세나 감정가와 다릅니다."];
-    if (hp.truncated) bits.push("자료가 많아 앞 " + rows.length + "건만 보여 줍니다(전체 " + (hp.count || rows.length) + "건).");
-    card.appendChild(el("p", "calcnote", bits.join(" ")));
+
+    function drawRp(j){
+      rpBox.textContent = "";
+      var st = (j && j.state) || "";
+      if (st === "ok" && (j.rows || []).length){
+        var apt = j.apt || {};
+        var sub = el("p", "sub");
+        sub.appendChild(document.createTextNode(
+          (apt.name || "단지") + (apt.jibun ? " · " + apt.jibun : "") +
+          (j.rows.length > 1 ? " · " + j.rows.length + "개 호실" : "")));
+        rpBox.appendChild(sub);
+        if (apt.view){
+          var vb = el("div", "chips");
+          var va = el("a", "lk", (apt.name || "이 단지") + " 단지 열기 ↗");
+          va.href = apt.view;
+          va.target = "_blank";
+          va.rel = "noreferrer";
+          vb.appendChild(va);
+          rpBox.appendChild(vb);
+        }
+        var wrap = el("div", "etbl-wrap");
+        var tbl = document.createElement("table");
+        tbl.className = "etbl";
+        var thead = document.createElement("thead");
+        var hr = document.createElement("tr");
+        [["동·호", "l"], ["전용", ""], ["금년 공시가격", ""], ["전년 공시가격", ""]].forEach(function(c){
+          var th = document.createElement("th");
+          th.textContent = c[0];
+          if (c[1]) th.className = c[1];
+          hr.appendChild(th);
+        });
+        thead.appendChild(hr);
+        tbl.appendChild(thead);
+        var tb = document.createElement("tbody");
+        (j.rows || []).forEach(function(r){
+          var tr = document.createElement("tr");
+          var td0 = document.createElement("td");
+          td0.className = "n";
+          td0.textContent = [r.dong, r.ho].filter(Boolean).join(" ") || "-";
+          if (r.crtn) td0.appendChild(el("span", "py", r.crtn));
+          tr.appendChild(td0);
+          var tda = document.createElement("td");
+          tda.className = "a";
+          var ar = Number(r.area) || 0;
+          if (ar){
+            tda.appendChild(document.createTextNode(numTxt(ar) + "㎡"));
+            tda.appendChild(el("span", "py", pyTxt(ar) + "평"));
+          } else {
+            tda.textContent = "-";
+          }
+          tr.appendChild(tda);
+          tr.appendChild(amountCell(r.price, r.priceTxt, r.priceNum));
+          tr.appendChild(amountCell(r.prevPrice, r.prevTxt, r.prevNum));
+          tb.appendChild(tr);
+        });
+        tbl.appendChild(tb);
+        wrap.appendChild(tbl);
+        rpBox.appendChild(wrap);
+        var bits = ["부동산공시가격알리미 공동주택가격(공시기준일 " + (j.rows[0].crtn || "-") + ")입니다. 실제 시세·감정가와 다릅니다."];
+        if (j.rows.length > 1 && j.rows[0].diffTxt) bits.push("금년 − 전년: " + j.rows[0].diffTxt + " (같은 면적 호실 기준)");
+        if (j.note) bits.push(j.note);
+        rpBox.appendChild(el("p", "calcnote", bits.join(" ")));
+        return;
+      }
+      if (st === "none"){
+        rpBox.appendChild(el("p", "sub",
+          "이 지번에는 공동주택(아파트·연립·다세대) 공시가격 자료가 없습니다. 일반건축물·상가·사무실이면 알리미에 나오지 않습니다."));
+      } else if (st === "empty_price"){
+        rpBox.appendChild(el("p", "sub", (j && j.note) || "알리미에 이 단지의 호별 가격이 없습니다."));
+      } else {
+        rpBox.appendChild(el("p", "sub", (j && j.note) || "공시가격 알리미 응답이 느려 받지 못했습니다."));
+        var rb = el("button", "lk", "다시 받기");
+        rb.type = "button";
+        rb.addEventListener("click", function(){ rb.disabled = true; load(); });
+        rpBox.appendChild(rb);
+      }
+    }
+
+    function load(){
+      if (!body2.dong || !body2.jibun){
+        drawRp({ state: "none", note: "동·번지를 알 수 없어 공시가격 알리미를 조회하지 않았습니다." });
+        return;
+      }
+      api("api/building/townprice", { method: "POST", body: body2 })
+        .then(function(j){ drawRp(j); })
+        .catch(function(e){
+          drawRp({ state: "slow", note: (e && e.message) || "공시가격 알리미를 조회하지 못했습니다." });
+        });
+    }
+    load();
+
+    if (hubRows.length){
+      hubBox.appendChild(el("p", "sub", "건축물대장(건축HUB)에 등록된 공시가격"));
+      var w2 = el("div", "etbl-wrap");
+      var t2 = document.createElement("table");
+      t2.className = "etbl";
+      var h2 = document.createElement("thead");
+      var r2 = document.createElement("tr");
+      [["동·호", "l"], ["기준일", "l"], ["공시가격", ""]].forEach(function(c){
+        var th = document.createElement("th");
+        th.textContent = c[0];
+        if (c[1]) th.className = c[1];
+        r2.appendChild(th);
+      });
+      h2.appendChild(r2);
+      t2.appendChild(h2);
+      var b2 = document.createElement("tbody");
+      hubRows.forEach(function(r){
+        var tr = document.createElement("tr");
+        var name = [r.dong, r.ho].filter(Boolean).join(" ") || r.bldNm || "-";
+        if (r.bldNm && (r.dong || r.ho)) name += " · " + r.bldNm;
+        var c1 = el("td", "n", name);
+        tr.appendChild(c1);
+        tr.appendChild(el("td", "f", r.crtnDay || "-"));
+        tr.appendChild(amountCell(r.price, r.priceTxt, r.priceNum));
+        b2.appendChild(tr);
+      });
+      t2.appendChild(b2);
+      w2.appendChild(t2);
+      hubBox.appendChild(w2);
+      if (hp.truncated) hubBox.appendChild(el("p", "calcnote",
+        "대장 자료가 많아 앞 " + hubRows.length + "건만 보여 줍니다(전체 " + (hp.count || hubRows.length) + "건)."));
+    }
     return card;
   }
 

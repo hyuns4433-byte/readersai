@@ -1228,6 +1228,18 @@ EXPOS_AREA_MAX_PAGES = 6
 EXPOS_MAX_PAGES = 3
 HOUSE_PRICE_CAP = 200
 
+# 부동산공시가격알리미(realtyprice.kr) 공동주택가격. 문서화된 OpenAPI는 아니지만
+# 사이트가 자기 화면에서 쓰는 내부 JSON 주소가 인증키·세션 없이 서버에서 바로 열린다.
+RP_BASE = "https://www.realtyprice.kr/notice"
+# 사이트 첫 화면(대표님이 실제로 열어 쓰는 주소)과 공동주택가격 열람(모바일) 화면.
+RP_MAIN_URL = "https://www.realtyprice.kr/notice/main/main.do#"
+RP_SEARCH_URL = "https://www.realtyprice.kr/notice/m/town/search.htm"
+RP_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+         "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+RP_CACHE_TTL = 6 * 3600      # 동별 단지 목록을 6시간 기억한다
+RP_HO_CAP = 40               # 한 번에 가격을 받아 볼 호실 수
+RP_DEADLINE = 20.0           # 공시가격 조회 전체에 주는 시간(초)
+
 
 def _won_kr(n):
     """원 단위 금액 → '3억 5,000만' 같은 읽기 쉬운 표기(1억 미만은 '5,000만')."""
@@ -1280,6 +1292,239 @@ def _house_prices(items, cap=HOUSE_PRICE_CAP):
         r["priceTxt"] = _won_kr(r["price"])
         r["priceNum"] = f"{r['price']:,}"
     return {"rows": rows[:cap], "count": len(rows), "truncated": len(rows) > cap}
+
+
+_rp_cache = {}          # 법정동 → (받은 시각, 단지 목록)
+_rp_price_cache = {}    # (동, 본번, 부번, 호, 건물명) → (받은 시각, 결과)
+_rp_lock = threading.Lock()
+
+
+def _rp_list(payload):
+    """realtyprice JSON → 행 목록. 응답 모양이 두 가지(행 배열 / {model:{list}})다."""
+    if isinstance(payload, list):
+        return [x for x in payload if isinstance(x, dict)]
+    if isinstance(payload, dict):
+        for holder in (payload.get("model"), payload.get("modelMap"), payload):
+            if isinstance(holder, dict):
+                lst = holder.get("list")
+                if isinstance(lst, list):
+                    return [x for x in lst if isinstance(x, dict)]
+    return []
+
+
+def _rp_post(path, data, budget=6.0):
+    """부동산공시가격알리미(realtyprice.kr) 내부 조회. 실패하면 빈 목록.
+
+    사이트가 자기 화면(공동주택가격 열람)에서 쓰는 JSON 주소라 인증키·로그인 없이
+    서버에서 바로 열린다. 응답이 늦거나 막히면 예외 대신 빈 목록을 돌려준다.
+    """
+    try:
+        r = requests.post(
+            RP_BASE + path, data=data, timeout=(3.0, max(1.2, min(8.0, budget))),
+            headers={"User-Agent": RP_UA,
+                     "Referer": RP_BASE + "/m/town/search.htm",
+                     "X-Requested-With": "XMLHttpRequest"},
+        )
+        if r.status_code >= 400:
+            return []
+        return _rp_list(r.json())
+    except Exception:
+        return []
+
+
+def _rp_dong_rows(dong, budget=14.0):
+    """한 법정동의 공동주택 단지 목록(단지명·지번·단지코드). 6시간 기억한다.
+
+    반환: (목록, 조회성공여부). 동 하나가 1,000건이 넘어 6~7초 걸리므로
+    한 번 받은 동은 다시 받지 않는다(같은 동 다른 지번 조회도 바로 답한다).
+    """
+    now = time.time()
+    with _rp_lock:
+        hit = _rp_cache.get(dong)
+    if hit and now - hit[0] < RP_CACHE_TTL:
+        return hit[1], True
+    code = DONG_CD.get(dong) or ""
+    if not code:
+        return [], False
+    raw = _rp_post("/m/town/getApt.do", {
+        "search_gbn": "2", "search_detail_gbn": "2",
+        "sido": SIGUNGU_CD[:2], "sigungu": SIGUNGU_CD[2:5],
+        "reg": SIGUNGU_CD, "road_reg": SIGUNGU_CD,
+        "eub": code, "dongri": code,
+        "search_name": "", "search_bun": "",
+        "notice_date": "",
+    }, budget)
+    out = []
+    for it in raw:
+        bun = str(it.get("SBUN1") or "").strip()
+        if not bun:
+            continue
+        out.append({
+            "apt": str(it.get("APT_CODE") or "").strip(),
+            "name": str(it.get("MOD_APT_NAME") or "").strip(),
+            "bun": bun,
+            "ji": str(it.get("SBUN2") or "").strip(),
+            "notice": str(it.get("NOTICE_DATE") or "").strip(),
+            "pnu": str(it.get("SPNU") or "").strip(),
+            "jibun": str(it.get("FULL_BJD_NAME") or "").strip(),
+            "road": str(it.get("FULL_ROAD_NAME") or "").strip(),
+        })
+    if out:
+        with _rp_lock:
+            _rp_cache[dong] = (now, out)
+    return out, bool(out)
+
+
+def _rp_match_apt(rows, bun, ji, bld_nm=""):
+    """지번(본번·부번)이 꼭 맞는 단지. 여럿이면 건물명이 겹치는 것을 고른다."""
+    cands = [r for r in rows if r["bun"] == bun and r["ji"] == ji]
+    if not cands:
+        return None
+    if len(cands) > 1 and bld_nm:
+        key = re.sub(r"\s+", "", bld_nm).lower()
+        for c in cands:
+            if key and key in re.sub(r"\s+", "", c["name"]).lower():
+                return c
+    return cands[0]
+
+
+def _rp_amount(v):
+    """'     192,000,000' 같은 금액 문자열 → 원 단위 정수."""
+    raw = re.sub(r"[^0-9]", "", str(v or ""))
+    try:
+        return int(raw)
+    except ValueError:
+        return 0
+
+
+def _rp_year_price(rows):
+    """getPriceYear 응답 → (금년, 전년). 기준일이 가장 늦은 두 줄을 쓴다."""
+    parsed = []
+    for it in rows:
+        amt = _rp_amount(it.get("NOTICE_AMT"))
+        if amt <= 0:
+            continue
+        parsed.append({
+            "crtn": str(it.get("NOTICE_DATE_NAME") or "").strip(),
+            "date": str(it.get("NOTICE_DATE") or "").strip(),
+            "price": amt,
+            "area": _pdf_num(it.get("PRIV_AREA")),
+            "dong": str(it.get("DONG_NAME") or "").strip(),
+            "ho": str(it.get("HO_NAME") or "").strip(),
+            "apt": str(it.get("APT_NAME") or "").strip(),
+            "jibun": str(it.get("SHORT_ADDR_NAME") or "").strip(),
+            "road": str(it.get("FULL_ROAD_NAME") or "").strip(),
+        })
+    parsed.sort(key=lambda x: x["date"], reverse=True)
+    return parsed
+
+
+def _rp_town_rows(apt, ho="", deadline=None, cap=RP_HO_CAP):
+    """단지의 호별 공시가격(금년·전년). ho를 주면 그 호만 받는다."""
+    deadline = deadline or (time.time() + RP_DEADLINE)
+    want = _expos_key("", ho)[1] if ho else ""
+    dongs = _rp_post("/m/town/getDong.do",
+                     {"notice_date": apt["notice"], "apt_code": apt["apt"],
+                      "dong_code": ""}, 4.0)
+    dong_codes = [(str(x.get("CODE") or "").strip(), str(x.get("NAME") or "").strip())
+                  for x in dongs if str(x.get("CODE") or "").strip()][:4]
+    if not dong_codes:
+        dong_codes = [("1", "1")]
+
+    targets, seen = [], set()
+    for dc, dn in dong_codes:
+        if time.time() > deadline - 2.0:
+            break
+        for it in _rp_post("/m/town/getHo.do",
+                           {"notice_date": apt["notice"], "apt_code": apt["apt"],
+                            "dong_code": dc}, 4.0):
+            hc = str(it.get("CODE") or "").strip()
+            hn = str(it.get("NAME") or "").strip()
+            if not hc:
+                continue
+            if want and _expos_key("", hn)[1] != want:
+                continue
+            k = (dc, hc)
+            if k in seen:
+                continue
+            seen.add(k)
+            targets.append({"dc": dc, "dn": dn, "hc": hc, "ho": hn,
+                            "seq": str(it.get("KTOWN_HO_SEQ") or "").strip()})
+    total = len(targets)
+    targets = targets[:cap]
+
+    def one(t):
+        rows = _rp_post("/m/town/getPriceYear.do",
+                        {"notice_date": apt["notice"], "apt_code": apt["apt"],
+                         "dong_code": t["dc"], "ho_code": t["hc"]}, 5.0)
+        years = _rp_year_price(rows)
+        if not years:
+            return None
+        cur = years[0]
+        prev = years[1] if len(years) > 1 else {}
+        out = {
+            "dong": t["dn"], "ho": t["ho"], "seq": t["seq"],
+            "area": cur.get("area") or 0,
+            "crtn": cur.get("crtn") or "", "price": cur["price"],
+            "priceTxt": _won_kr(cur["price"]), "priceNum": f"{cur['price']:,}",
+            "prevCrtn": prev.get("crtn") or "", "prevPrice": prev.get("price") or 0,
+        }
+        if out["prevPrice"]:
+            d = out["price"] - out["prevPrice"]
+            out["prevTxt"] = _won_kr(out["prevPrice"])
+            out["prevNum"] = f"{out['prevPrice']:,}"
+            out["diff"] = d
+            out["diffTxt"] = ("+" if d > 0 else ("-" if d < 0 else "")) + _won_kr(abs(d))
+        return out
+
+    rows = []
+    if targets:
+        pool = ThreadPoolExecutor(max_workers=6)
+        futs = {pool.submit(one, t): t for t in targets}
+        try:
+            for fut in as_completed(futs, timeout=max(2.0, deadline - time.time())):
+                try:
+                    r = fut.result()
+                except Exception:
+                    r = None
+                if r:
+                    rows.append(r)
+        except FuturesTimeout:
+            pass
+        pool.shutdown(wait=False)
+    rows.sort(key=lambda r: (r["dong"], _pdf_num(re.sub(r"[^0-9.\-]", "", r["ho"])), r["ho"]))
+    return rows, total
+
+
+def town_prices(dong, bun, ji, ho="", bld_nm="", deadline=None):
+    """부동산공시가격알리미(realtyprice.kr)에서 이 지번의 공동주택가격을 받는다.
+
+    공동주택(아파트·연립·다세대)이면 단지명·동·호와 금년/전년 공시가격을,
+    아니면 state='none'을 돌려준다(오류가 아니다).
+    """
+    deadline = deadline or (time.time() + RP_DEADLINE)
+    apt_rows, reachable = _rp_dong_rows(
+        dong, min(14.0, max(2.0, deadline - time.time() - 2.0)))
+    apt = _rp_match_apt(apt_rows, bun, ji, bld_nm)
+    if not apt:
+        return {"state": "none" if reachable else "slow", "apt": {}, "rows": [],
+                "total": 0, "link": RP_MAIN_URL,
+                "search": RP_SEARCH_URL,
+                "note": "" if reachable else "공시가격 알리미 응답이 느려 조회하지 못했습니다."}
+    rows, total = _rp_town_rows(apt, ho, deadline)
+    note = ""
+    if not rows:
+        note = "공시가격 알리미에 이 단지의 호별 가격이 없습니다."
+    elif total > len(rows):
+        note = f"호실이 많아 앞 {len(rows)}개만 받았습니다(전체 {total}개)."
+    return {
+        "state": "ok" if rows else "empty_price",
+        "apt": {"name": apt["name"], "apt": apt["apt"], "jibun": apt["jibun"],
+                "road": apt["road"], "notice": apt["notice"],
+                "view": f"{RP_BASE}/m/town/detail.do?aptCode={apt['apt']}&notice_date={apt['notice']}"},
+        "rows": rows, "total": total or len(rows), "note": note,
+        "link": RP_MAIN_URL, "search": RP_SEARCH_URL,
+    }
 
 
 def _expos_gb(row):
@@ -1412,18 +1657,28 @@ def _expos_filter_units(units, query):
     return hits, q
 
 
-def _fetch_pages(url, bp, rows, max_pages, stop_at, first_budget, page_budget):
+def _fetch_pages(url, bp, rows, max_pages, stop_at, first_budget, page_budget, try_once=False):
     """같은 조회를 totalCount까지 보고 장을 이어 받는다(시한 안에서).
 
     반환: (items, totalCount, resultCode, resultMsg)
+    첫 장이 응답 지연으로 비면 남은 시간 안에서 한 번 더 보낸다(try_once=True).
     """
     out, total, code, msg = [], 0, None, ""
+    attempts = 2 if try_once else 1
     for page in range(1, max_pages + 1):
         budget = min(first_budget if page == 1 else page_budget, stop_at - time.time())
         if budget < 0.8:
             break
-        c, m, items, n = _call_page(
-            url, dict(bp, numOfRows=str(rows), pageNo=str(page)), budget)
+        while True:
+            c, m, items, n = _call_page(
+                url, dict(bp, numOfRows=str(rows), pageNo=str(page)), budget)
+            attempts -= 1
+            if str(c) in ("00", "000") or attempts <= 0:
+                break
+            left = min(budget, stop_at - time.time())
+            if left < 1.0:
+                break
+            budget = left
         if str(c) not in ("00", "000"):
             if code is None:
                 code, msg = c, m
@@ -1444,20 +1699,24 @@ def _fetch_expos(bp, key, deadline):
     """전유부·전유공용면적을 조회해 호실별로 정리한다.
 
     집합건물이 아니면 두 조회 모두 비어 오는데, 그때는 오류가 아니라 빈 목록이다.
-    호실이 많은 건물은 totalCount를 보고 다음 장을 이어 받되, as_completed 예산
-    (6초) 안에 반드시 끝나도록 스스로 시한을 잡는다.
+    호실이 많은 건물은 totalCount를 보고 다음 장을 이어 받되, 스스로 시한을 잡는다.
+    전유 27.47·공용 8.16 같은 면적은 전유공용면적 조회에서만 오므로 그 조회를
+    먼저 보내고 첫 장에 시간을 넉넉히 준다(12세대 다세대는 한 장에 다 들어온다).
     반환: (resultCode, resultMsg, {"units": [...], "count": n, ...})
     """
     started = time.time()
-    stop_at = min(started + 5.2, deadline - 0.3)
+    stop_at = min(started + 9.5, deadline - 0.5)
 
     # 호실 목록과 면적은 서로 독립이라 두 조회를 동시에 보낸다(대단지는 한 조회가 3~4초).
-    # 호실 목록이 먼저이므로 첫 장에 시간을 넉넉히 준다.
+    def page(url, params, rows, pages, first, later):
+        return _fetch_pages(url, params, rows, pages, stop_at, first, later,
+                            try_once=True)
+
     inner = ThreadPoolExecutor(max_workers=2)
-    f_expos = inner.submit(_fetch_pages, f"{BRS_BASE}/getBrExposInfo", bp, 200,
-                           EXPOS_MAX_PAGES, stop_at, 3.8, 1.6)
-    f_area = inner.submit(_fetch_pages, f"{BRS_BASE}/getBrExposPubuseAreaInfo", bp,
-                          EXPOS_AREA_PAGE_ROWS, EXPOS_AREA_MAX_PAGES, stop_at, 3.8, 1.6)
+    f_area = inner.submit(page, f"{BRS_BASE}/getBrExposPubuseAreaInfo", bp,
+                          EXPOS_AREA_PAGE_ROWS, EXPOS_AREA_MAX_PAGES, 7.0, 2.5)
+    f_expos = inner.submit(page, f"{BRS_BASE}/getBrExposInfo", bp, 200,
+                           EXPOS_MAX_PAGES, 7.0, 2.5)
     expos, expos_total, e_code, e_msg = f_expos.result()
     area, area_total, a_code, a_msg = f_area.result()
     inner.shutdown(wait=False)
@@ -1470,15 +1729,18 @@ def _fetch_expos(bp, key, deadline):
         code, msg = e_code or a_code, e_msg or a_msg
 
     payload = _expos_units(expos, area)
-    payload["total"] = expos_total or 0
+    payload["total"] = expos_total or payload["count"]
     # 호실이 아주 많은 건물(대단지 아파트 등)은 일부만 받는다. 그 사실을 화면에 적는다.
     payload["partial"] = bool(expos_total and expos_total > payload["count"])
     payload["areaPartial"] = bool(area_total and area_total > len(area))
     if str(code) in ("00", "000"):
         code, msg = "00", ""
         payload["error"] = ""
+        payload["state"] = "ok" if payload["units"] else "empty"
     else:
         payload["error"] = msg or "전유부를 조회하지 못했습니다."
+        # 일부만 받았으면 받은 만큼은 쓴다(면적이 빈 호는 화면에서 따로 안내한다).
+        payload["state"] = "partial" if payload["units"] else "slow"
     return code, msg, payload
 
 
@@ -1953,21 +2215,52 @@ def building_expos_unit():
 
     unit, last_code, last_msg = None, None, ""
     want_key = _expos_key("", ho)
-    tried = set()
-    # 대장의 호 표기가 '203'인지 '203호'인지 건물마다 다르다. 둘 다 시도한다.
+    started = time.time()
+    stop_at = started + 11.0
+
+    def pick(rows):
+        return [u for u in _expos_units([], rows)["units"]
+                if _expos_key("", u["ho"]) == want_key]
+
+    # 1) 호 표기가 '203'인지 '203호'인지, 동명이 걸리는지 건물마다 다르다. 좁은 질의부터
+    #    넓은 질의까지 시도한다.
+    base = {k: v for k, v in bp.items() if k != "dongNm"}
+    variants = []
     for want in (ho, re.sub(r"\s*호$", "", ho)):
-        if not want or want in tried:
+        for dn in ((dong_nm, "") if dong_nm else ("",)):
+            if not want:
+                continue
+            params = dict(base, hoNm=want)
+            if dn:
+                params["dongNm"] = dn
+            variants.append(params)
+    tried = set()
+    for params in variants:
+        if time.time() > stop_at - 2.0:
+            break
+        sig = (params.get("hoNm"), params.get("dongNm"), params.get("pageNo"))
+        if sig in tried:
             continue
-        tried.add(want)
+        tried.add(sig)
         area, _area_total, code, msg = _fetch_pages(
-            f"{BRS_BASE}/getBrExposPubuseAreaInfo", dict(bp, hoNm=want), 100, 2,
-            time.time() + 5.0, 2.8, 1.6)
+            f"{BRS_BASE}/getBrExposPubuseAreaInfo", params, 100, 2,
+            min(stop_at, time.time() + 7.0), 6.0, 2.5)
         last_code, last_msg = code, msg
-        hit = [u for u in _expos_units([], area)["units"]
-               if _expos_key("", u["ho"]) == want_key]
+        hit = pick(area)
         if hit:
             unit = hit[0]
             break
+
+    # 2) 좁은 질의가 모두 빗나가면 건물 전체 면적을 한 장에 받아 그 호를 찾는다
+    #    (12세대 다세대는 24행이라 한 장에 다 들어온다).
+    if not unit and time.time() < stop_at - 1.5:
+        area, _t, code, msg = _fetch_pages(
+            f"{BRS_BASE}/getBrExposPubuseAreaInfo", base, 200, 2,
+            min(stop_at, time.time() + 8.0), 6.5, 2.5)
+        last_code, last_msg = code, msg
+        hit = pick(area)
+        if hit:
+            unit = hit[0]
 
     if not unit:
         # 대장이 응답하지 않은 것과 '그 호가 없음'을 구분해 알린다.
@@ -1977,6 +2270,53 @@ def building_expos_unit():
         return jsonify(ok=False,
                        error="대장에서 이 호실의 전유·공용면적을 찾지 못했습니다."), 404
     return jsonify(ok=True, unit=unit)
+
+
+@app.post("/api/building/townprice")
+def building_town_price():
+    """부동산공시가격알리미(realtyprice.kr)로 공동주택 공시가격을 받는다.
+
+    인증키가 필요 없는 공개 자료라 data.go.kr 키와 상관없이 조회한다. 집합건물이면
+    동·호와 금년/전년 가격을, 일반건축물이면 state='none'을 돌려준다(오류가 아니다).
+    """
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+
+    d = request.get_json(silent=True) or {}
+    dong = clean(d.get("dong"), 30)
+    jibun = clean(d.get("jibun"), 20)
+    bun, ji = "", "0000"
+    m = re.match(r"(\d+)(?:\s*-\s*(\d+))?", jibun)
+    if dong in DONG_CD and m:
+        bun = m.group(1).zfill(4)
+        ji = (m.group(2) or "0").zfill(4)
+    else:
+        d2, b2, j2 = parse_bjdong(clean(d.get("address"), 160))
+        dong, bun, ji = d2, b2, j2
+    if dong not in DONG_CD or not bun:
+        return jsonify(ok=False, error="주소의 동·번지를 알 수 없습니다."), 400
+
+    ho = clean(d.get("hoNm") or d.get("filter"), 30)
+    bld = clean(d.get("bldNm"), 60)
+    ck = (dong, bun, ji, _expos_key("", ho)[1] if ho else "",
+          re.sub(r"\s+", "", bld).lower())
+    now = time.time()
+    with _rp_lock:
+        hit = _rp_price_cache.get(ck)
+    if hit and now - hit[0] < 1800:
+        out = dict(hit[1])
+        out["ok"] = True
+        out["cached"] = True
+        return jsonify(**out)
+
+    res = town_prices(dong, bun, ji, ho, bld, now + RP_DEADLINE)
+    res["ok"] = True
+    res["dong"], res["jibun"], res["ho"] = dong, jibun, ho
+    if res.get("state") == "ok":
+        with _rp_lock:
+            _rp_price_cache[ck] = (now, dict(res))
+    return jsonify(**res)
 
 
 @app.get("/b/<bid>")
@@ -2441,12 +2781,23 @@ KEY_ERROR_TXT = {
 
 def call(url, params, budget_s=3.5):
     try:
-        r = requests.get(url, params=params, timeout=(2.5, budget_s))
+        r = requests.get(url, params=params, timeout=(3.0, budget_s))
         return parse_doc(r.text, r.status_code)
     except requests.Timeout:
         return None, "응답 지연", []
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — 화면에는 실패 종류만 알린다
         return None, f"요청 실패({type(e).__name__})", []
+
+
+def call_retry(url, params, budget_s=6.0, tries=2):
+    """응답이 늦은 건축물대장 조회를 한 번 더 보낸다(면적·표제부가 비지 않게)."""
+    out = None
+    for i in range(max(1, tries)):
+        out = call(url, params, budget_s)
+        if str(out[0]) in ("00", "000") or i == tries - 1:
+            return out
+        time.sleep(0.15)
+    return out
 
 
 def _call_page(url, params, budget_s=3.5):
@@ -2455,7 +2806,7 @@ def _call_page(url, params, budget_s=3.5):
     반환: (resultCode, resultMsg, items, totalCount)
     """
     try:
-        r = requests.get(url, params=params, timeout=(2.5, budget_s))
+        r = requests.get(url, params=params, timeout=(3.0, budget_s))
     except requests.Timeout:
         return None, "응답 지연", [], 0
     except Exception as e:
@@ -2631,22 +2982,32 @@ def lookup_public(addr, key, deadline):
             ))
 
     results = {}
-    budget = max(1.0, min(6.5, deadline - time.time()))
-    pool = ThreadPoolExecutor(max_workers=8)
+    budget = max(1.0, min(11.0, deadline - time.time()))
+    # 건축물대장(표제부·층별개요·전유부·공시가격)과 실거래가를 워커 풀에서 나눈다.
+    # 한 풀에 몰아 넣으면 느린 실거래가 조회가 전유부 워커를 잡아먹어 면적이 빈다.
+    brs_tasks = [(n, u, p) for n, u, p in tasks if p.get("sigunguCd") == SIGUNGU_CD
+                 and "bjdongCd" in p]
+    rtms_tasks = [(n, u, p) for n, u, p in tasks if (n, u, p) not in brs_tasks]
+    brs_pool = ThreadPoolExecutor(max_workers=4)
+    rtms_pool = ThreadPoolExecutor(max_workers=6)
     futs = {}
     if dong in DONG_CD and bun:
         # 전유부는 가장 오래 걸리고 가장 먼저 필요한 자료라 워커를 먼저 잡게 한다.
-        futs[pool.submit(_fetch_expos, bp, key, deadline)] = "expos"
-    for name, url, params in tasks:
-        futs[pool.submit(call, url, params, 3.2)] = name
+        futs[brs_pool.submit(_fetch_expos, bp, key, deadline)] = "expos"
+    for name, url, params in brs_tasks:
+        futs[brs_pool.submit(call_retry, url, params, 6.0, 2)] = name
+    for name, url, params in rtms_tasks:
+        futs[rtms_pool.submit(call, url, params, 3.5)] = name
     try:
         for fut in as_completed(futs, timeout=budget):
             results[futs[fut]] = fut.result()
     except FuturesTimeout:
         pass
     missing = [futs[f] for f in futs if f not in results and not f.done()]
-    skipped = len(missing)
-    pool.shutdown(wait=False)
+    skipped = len([m for m in missing if "|" not in m])
+    skipped_deals = len([m for m in missing if "|" in m])
+    brs_pool.shutdown(wait=False)
+    rtms_pool.shutdown(wait=False)
 
     key_errs = {}
     ok_any = False
@@ -2661,15 +3022,21 @@ def lookup_public(addr, key, deadline):
         key_err = KEY_ERROR_TXT.get(first_code) or (first_msg or "인증 오류가 발생했습니다.")
 
     building = {"title": {}, "floors": [],
-                "expos": {"units": [], "count": 0, "areaRows": 0, "truncated": False},
+                "title_state": "skipped",
+                "expos": {"units": [], "count": 0, "areaRows": 0, "truncated": False,
+                          "state": "skipped"},
                 "house_prices": {"rows": [], "count": 0, "truncated": False}}
     if not key_err:
         t_code, t_msg, t_items = results.get("title", (None, "", []))
         if t_items:
             building["title"] = dict(t_items[0])
-        elif str(t_code) not in ("00", "000") and t_msg:
-            notes.append(f"건축물대장 표제부: {t_msg}")
+            building["title_state"] = "ok"
+        elif str(t_code) not in ("00", "000"):
+            building["title_state"] = "error"
+            if t_msg:
+                notes.append(f"건축물대장 표제부: {t_msg}")
         elif "title" in results:
+            building["title_state"] = "empty"
             notes.append("건축물대장 표제부에 이 번지 건물이 없습니다. 지번을 확인해 주세요.")
 
         f_code, f_msg, f_items = results.get("floors", (None, "", []))
@@ -2685,8 +3052,14 @@ def lookup_public(addr, key, deadline):
 
         # 전유부(호실별 전유·공용면적). 일반건축물이면 비어 오는 것이 정상이다.
         e_code, e_msg, e_payload = results.get("expos", (None, "", {}))
-        if isinstance(e_payload, dict) and e_payload.get("units"):
-            building["expos"] = e_payload
+        if isinstance(e_payload, dict):
+            try:
+                building["expos"]["state"] = e_payload.get("state") or (
+                    "ok" if e_payload.get("units") else "empty")
+            except Exception:  # noqa: BLE001 — 상태 표시는 있으면 좋은 정도다
+                pass
+            if e_payload.get("units"):
+                building["expos"] = e_payload
 
         # 공동주택가격(대장 기준 공시가격). 공동주택이 아니면 비어 오는 것이 정상이다.
         h_code, h_msg, h_items = results.get("hsprc", (None, "", []))
@@ -2749,7 +3122,9 @@ def lookup_public(addr, key, deadline):
         bun_txt = str(int(bun)) if bun else ""
         notes.append(f"{dong} {bun_txt}번지와 지번이 꼭 맞는 거래가 없어 {dong} 전체 최근 거래를 보여 드립니다. 거래마다 지번을 함께 적었습니다.")
     if skipped and not key_err:
-        notes.append(f"시간이 모자라 {skipped}건의 조회를 건너뛰었습니다. 다시 조회하면 더 채워집니다.")
+        notes.append(f"시간이 모자라 건축물대장 {skipped}건의 조회를 마치지 못했습니다. 다시 조회하면 더 채워집니다.")
+    if skipped_deals and not key_err:
+        notes.append(f"시간이 모자라 실거래가 {skipped_deals}건의 조회를 건너뛰었습니다. 다시 조회하면 더 채워집니다.")
 
     seen, uniq = set(), []
     for d in deals:
@@ -2821,7 +3196,7 @@ def lookup():
             pass
 
     started = time.time()
-    deadline = started + 8.0
+    deadline = started + 14.0
     started_iso = datetime.now(KST).strftime("%Y-%m-%dT%H:%M:%S")
 
     if not key:
@@ -2854,7 +3229,7 @@ def lookup():
         if not part.get("key_error"):
             if not part["deals"]:
                 result["notes"].append("최근 3개월 실거래가 자료에서 이 주소의 거래를 찾지 못했습니다. 계약월 기준 자료라 신고 전 거래는 아직 없을 수 있습니다.")
-            if not part["building"]["title"] and part["dong"]:
+            if (part["building"].get("title_state") == "empty" and part["dong"]):
                 result["notes"].append("건축물대장 표제부가 비어 있습니다. 지번 주소로 다시 조회해 보세요.")
 
     result["has_key"] = bool(key)
