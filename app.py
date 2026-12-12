@@ -1424,10 +1424,12 @@ def _fetch_expos(bp, key, deadline):
     expos_total = 0
     # as_completed 예산(6초) 안에 반드시 끝나도록 스스로 시한을 잡는다.
     # (넘기면 이 조회 전체가 '건너뛴 조회'가 되어 전유부가 통째로 빠진다)
-    stop_at = min(time.time() + 3.6, deadline - 0.8)
+    started = time.time()
+    stop_at = min(started + 4.4, deadline - 0.5)
 
+    # 대단지 아파트는 응답이 2~3초 걸린다. 호실 목록이 먼저이므로 시간을 넉넉히 준다.
     e_code, e_msg, e_items, e_total = _call_page(
-        f"{BRS_BASE}/getBrExposInfo", dict(bp, numOfRows="200", pageNo="1"), 2.2)
+        f"{BRS_BASE}/getBrExposInfo", dict(bp, numOfRows="200", pageNo="1"), 3.2)
     if str(e_code) in ("00", "000"):
         code, expos, expos_total = e_code, e_items, e_total
     else:
@@ -1435,11 +1437,14 @@ def _fetch_expos(bp, key, deadline):
 
     total = 0
     for page in range(1, EXPOS_AREA_MAX_PAGES + 1):
-        if page > 1 and time.time() > stop_at:
+        budget = stop_at - time.time()
+        if page == 1:
+            budget = min(2.4, budget)
+        if budget < 0.8:
             break
         c, m, items, n_total = _call_page(
             f"{BRS_BASE}/getBrExposPubuseAreaInfo",
-            dict(bp, numOfRows=str(EXPOS_AREA_PAGE_ROWS), pageNo=str(page)), 2.2)
+            dict(bp, numOfRows=str(EXPOS_AREA_PAGE_ROWS), pageNo=str(page)), budget)
         if str(c) not in ("00", "000"):
             if code is None:
                 code, msg = c, m
@@ -2548,10 +2553,12 @@ def lookup_public(addr, key, deadline):
     results = {}
     budget = max(1.0, min(6.0, deadline - time.time()))
     pool = ThreadPoolExecutor(max_workers=10)
-    futs = {pool.submit(call, url, params, 3.2): name for name, url, params in tasks}
+    futs = {}
     if dong in DONG_CD and bun:
-        # 전유부·전유공용면적은 호실이 많아 스스로 장을 넘기므로 따로 맡긴다.
+        # 전유부는 가장 오래 걸리고 가장 먼저 필요한 자료라 워커를 먼저 잡게 한다.
         futs[pool.submit(_fetch_expos, bp, key, deadline)] = "expos"
+    for name, url, params in tasks:
+        futs[pool.submit(call, url, params, 3.2)] = name
     try:
         for fut in as_completed(futs, timeout=budget):
             results[futs[fut]] = fut.result()
