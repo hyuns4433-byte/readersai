@@ -2901,7 +2901,7 @@
       if (act === "gone"){ markCompGone(it, true); return; }
       if (act === "ungone"){ markCompGone(it, false); return; }
       /* 같은 카드를 다시 누르면 접기 */
-      if (CV.placeOpen && CV.sel === it && CV.selCard === card){ closePlace(); return; }
+      if (CV.placeOpen && CV.sel === it && $("placeWrap").previousElementSibling === card){ closePlace(); return; }
       selectPlace(it, card, false);
     });
     if ($("placeClose")) $("placeClose").addEventListener("click", closePlace);
