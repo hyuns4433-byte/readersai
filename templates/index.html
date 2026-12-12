@@ -377,6 +377,15 @@
   .mapnone{padding:26px 16px; text-align:center; font-size:12.5px; color:var(--muted); background:var(--chip); line-height:1.5}
   .mapnone b{display:block; font-size:13px; color:var(--ink); margin-bottom:3px}
   .place .pl{display:flex; gap:6px; flex-wrap:wrap; padding:9px 12px 10px; border-top:1px dashed var(--line)}
+  /* 카드 바로 아래로 옮겨 펼칠 때: 다열 그리드에서도 전체 폭 한 줄을 차지 */
+  .placewrap{grid-column:1 / -1}
+  .place .pt{position:relative; padding-right:44px}
+  .place .pclose{
+    position:absolute; top:8px; right:8px; width:28px; height:28px; padding:0;
+    border:1px solid var(--line); border-radius:8px; background:var(--card);
+    color:var(--muted); font-family:inherit; font-size:14px; line-height:1; cursor:pointer;
+  }
+  .place .pclose:active{opacity:.7}
 
   /* ── 시트 ── */
   .sheet-back{
@@ -605,14 +614,17 @@
     <div class="grid" id="cGrid"></div>
     <div class="empty" id="cEmpty" hidden></div>
 
-    <div class="place" id="place">
-      <div class="pt">
-        <span class="who" id="placeWho" hidden></span>
-        <b id="placeName">매물을 누르면 여기에 위치가 나옵니다</b>
-        <div class="m" id="placeMeta"></div>
+    <div class="placewrap" id="placeWrap" hidden>
+      <div class="place" id="place">
+        <div class="pt">
+          <button class="pclose" id="placeClose" type="button" aria-label="지도 접기" title="지도 접기">✕</button>
+          <span class="who" id="placeWho" hidden></span>
+          <b id="placeName">매물을 누르면 여기에 위치가 나옵니다</b>
+          <div class="m" id="placeMeta"></div>
+        </div>
+        <div id="placeMap"><div class="mapnone"><b>지도</b>목록에서 매물을 누르면 그 자리에 핀이 찍힙니다.</div></div>
+        <div class="pl" id="placeLinks" hidden></div>
       </div>
-      <div id="placeMap"><div class="mapnone"><b>지도</b>목록에서 매물을 누르면 그 자리에 핀이 찍힙니다.</div></div>
-      <div class="pl" id="placeLinks" hidden></div>
     </div>
   </section>
 
@@ -1247,7 +1259,7 @@
   var CSTATUS = ["노출중", "노출종료"];
   var CV = {
     loaded: false, busy: false, data: null, cur: [], sel: null, err: "",
-    date: "", picked: false,
+    date: "", picked: false, placeOpen: false, selCard: null,
     f: { q: "", realtor: "", dong: "", type: "", trade: "", floor: "", pycat: "", elev: "", status: "" }
   };
 
@@ -1644,6 +1656,34 @@
            "&layer=mapnik&marker=" + lat.toFixed(6) + "," + lng.toFixed(6);
   }
 
+  /* 목록을 다시 그리면 그리드 안의 지도가 지워지므로, 먼저 그리드 밖 제자리로 돌려둔다. */
+  function parkPlace(){
+    var w = $("placeWrap"), e = $("cEmpty");
+    if (w && e && e.parentNode) e.parentNode.insertBefore(w, e);
+  }
+
+  /* 누른 카드 바로 아래에 지도를 펼친다. 다열 그리드에서도 전체 폭 한 줄로 들어간다. */
+  function openPlace(it, card){
+    var w = $("placeWrap");
+    if (!w) return;
+    var grid = $("cGrid");
+    if (card && card.parentNode === grid) card.insertAdjacentElement("afterend", w);
+    else parkPlace();
+    w.hidden = false;
+    CV.placeOpen = true;
+    CV.selCard = card || null;
+  }
+
+  function closePlace(){
+    var w = $("placeWrap");
+    if (w) w.hidden = true;
+    CV.placeOpen = false;
+    CV.selCard = null;
+    CV.sel = null;
+    Array.prototype.forEach.call($("cGrid").children, function(c){ c.removeAttribute("data-sel"); });
+    parkPlace();
+  }
+
   function selectPlace(it, card, quiet){
     CV.sel = it;
     Array.prototype.forEach.call($("cGrid").children, function(c){ c.removeAttribute("data-sel"); });
@@ -1724,10 +1764,11 @@
     links.hidden = !links.children.length;
 
     if (!quiet){
+      openPlace(it, card);
       var ph = $("place");
       var r = ph.getBoundingClientRect();
       if (r.top < 48 || r.bottom > window.innerHeight - 40){
-        try { ph.scrollIntoView({ behavior: "smooth", block: "start" }); }
+        try { ph.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
         catch(e){ ph.scrollIntoView(); }
       }
     }
@@ -1765,6 +1806,7 @@
     if (!CV.data) return;
     var grid = $("cGrid");
     CV.cur = filteredComps();
+    parkPlace();
     grid.textContent = "";
     CV.cur.forEach(function(x, i){ grid.appendChild(buildCompCard(x, i)); });
 
@@ -1800,11 +1842,13 @@
     var keep = CV.sel ? CV.cur.indexOf(CV.sel) : -1;
     if (keep >= 0){
       selectPlace(CV.sel, grid.children[keep], true);
+      if (CV.placeOpen) openPlace(CV.sel, grid.children[keep]);
     } else if (CV.f.realtor && CV.cur.length){
       selectPlace(CV.cur[0], grid.children[0], true);
     } else if (!CV.cur.length){
       CV.sel = null;
     }
+    if (CV.placeOpen && CV.cur.indexOf(CV.sel) < 0) closePlace();
     syncCompReset();
   }
 
@@ -2856,8 +2900,11 @@
       if (act === "ledger"){ goLedger(it.a); return; }
       if (act === "gone"){ markCompGone(it, true); return; }
       if (act === "ungone"){ markCompGone(it, false); return; }
+      /* 같은 카드를 다시 누르면 접기 */
+      if (CV.placeOpen && CV.sel === it && CV.selCard === card){ closePlace(); return; }
       selectPlace(it, card, false);
     });
+    if ($("placeClose")) $("placeClose").addEventListener("click", closePlace);
 
     $("grid").addEventListener("click", function(e){
       var card = e.target.closest ? e.target.closest(".slip") : null;
