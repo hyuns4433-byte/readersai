@@ -510,8 +510,6 @@
     .cfilters .tri{grid-column:1 / -1}
     .filters{grid-template-columns:1.5fr repeat(5, minmax(0,1fr))}
     .filters input{grid-column:auto}
-    .ledger-cols{display:grid; grid-template-columns:1.05fr .95fr; gap:10px; align-items:start}
-    .ledger-cols .card{margin-top:10px}
     section{padding:16px 16px 0}
   }
 
@@ -2285,8 +2283,6 @@
     }
     out.appendChild(head);
 
-    var cols = el("div", "ledger-cols");
-
     var bt = res.building && res.building.title ? res.building.title : {};
     var bFloors = (res.building && res.building.floors) || [];
     var exposUnits = ((res.building && res.building.expos) || {}).units || [];
@@ -2350,7 +2346,7 @@
       });
       bc.appendChild(ul2);
     }
-    cols.appendChild(bc);
+    out.appendChild(bc);
 
     var dc = sectionCard("최근 실거래가", res.deals && res.deals.length ? res.deals.length + "건" : "");
     if (res.sh_trade === "unregistered"){
@@ -2405,10 +2401,10 @@
         ? "최근 3개월 자료에서 이 주소의 거래를 찾지 못했습니다."
         : (D.admin ? "인증키를 넣으면 단독·다가구 / 상업·업무용 / 연립다세대 실거래가가 여기에 나옵니다." : "관리자가 인증키를 연결하면 단독·다가구 / 상업·업무용 / 연립다세대 실거래가가 여기에 나옵니다.")));
     }
-    cols.appendChild(dc);
-    out.appendChild(cols);
     out.appendChild(exposCard(res));
     out.appendChild(housePriceCard(res));
+    /* 최근 실거래가는 신축 가능 규모 가계산 바로 위에 둔다(모바일·PC 같은 순서). */
+    out.appendChild(dc);
     out.appendChild(calcCard(res));
   }
 
