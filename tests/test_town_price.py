@@ -201,14 +201,12 @@ def main():
     finally:
         leaders._call_page, leaders.geocode, leaders.current_datakey = real_page, real_geo, real_key
 
-    print("[5] 한 호실 면적 다시 받기 — 좁은 질의가 빗나가면 전체에서 찾는다")
+    print("[5] 한 호실 면적 다시 받기 — 전체 한 장에서 먼저 찾는다")
     real_call = leaders.call
     calls = {"n": 0}
 
     def no_filter_page(url, params, budget_s=3.5):
         calls["n"] += 1
-        if params.get("hoNm"):          # 대장이 hoNm을 무시하고 빈 응답
-            return "00", "", [], 0
         return "00", "", list(AREA), len(AREA)
 
     leaders._call_page = no_filter_page
@@ -223,7 +221,26 @@ def main():
         u = j.get("unit") or {}
         check(u.get("exclu") == 27.47 and u.get("pubuse") == 8.16,
               f"전유 27.47 / 공용 8.16 (실제 {u.get('exclu')} / {u.get('pubuse')})")
-        check(calls["n"] >= 2, f"좁은 질의 뒤 전체 조회까지 감 (실제 {calls['n']}회)")
+        check(calls["n"] == 1, f"전체 한 장에서 바로 찾음 (실제 {calls['n']}회)")
+
+        print("[5-1] 전체 장에 그 호가 없으면 hoNm으로 좁혀 다시 찾는다")
+        calls["n"] = 0
+
+        def other_page(url, params, budget_s=3.5):
+            calls["n"] += 1
+            if params.get("hoNm"):
+                return "00", "", list(AREA), len(AREA)
+            other = [{"dongNm": "프라임51", "hoNm": "201", "exposPubuseGbCdNm": "전유", "area": "26.88"}]
+            return "00", "", other, 1
+
+        leaders._call_page = other_page
+        r = c.post("/api/building/expos/unit",
+                   json={"dong": "석촌동", "jibun": "229-9", "dongNm": "프라임51", "hoNm": "203"})
+        j = r.get_json() or {}
+        u = j.get("unit") or {}
+        check(r.status_code == 200 and u.get("exclu") == 27.47,
+              f"좁힌 질의로 203호를 찾음 (실제 {r.status_code} {u.get('exclu')})")
+        check(calls["n"] >= 2, f"전체 → 좁힌 질의 순 (실제 {calls['n']}회)")
     finally:
         leaders._call_page = real_page
 

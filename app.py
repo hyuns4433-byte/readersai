@@ -2218,51 +2218,43 @@ def building_expos_unit():
     unit, last_code, last_msg = None, None, ""
     want_key = _expos_key("", ho)
     started = time.time()
-    stop_at = started + 11.0
+    stop_at = started + 12.0
+    base = {k: v for k, v in bp.items() if k != "dongNm"}
 
     def pick(rows):
         return [u for u in _expos_units([], rows)["units"]
                 if _expos_key("", u["ho"]) == want_key]
 
-    # 1) 호 표기가 '203'인지 '203호'인지, 동명이 걸리는지 건물마다 다르다. 좁은 질의부터
-    #    넓은 질의까지 시도한다.
-    base = {k: v for k, v in bp.items() if k != "dongNm"}
-    variants = []
-    for want in (ho, re.sub(r"\s*호$", "", ho)):
-        for dn in ((dong_nm, "") if dong_nm else ("",)):
-            if not want:
-                continue
-            params = dict(base, hoNm=want)
-            if dn:
-                params["dongNm"] = dn
-            variants.append(params)
-    tried = set()
-    for params in variants:
-        if time.time() > stop_at - 2.0:
-            break
-        sig = (params.get("hoNm"), params.get("dongNm"), params.get("pageNo"))
-        if sig in tried:
-            continue
-        tried.add(sig)
-        area, _area_total, code, msg = _fetch_pages(
-            f"{BRS_BASE}/getBrExposPubuseAreaInfo", params, 100, 2,
-            min(stop_at, time.time() + 7.0), 6.0, 2.5)
-        last_code, last_msg = code, msg
-        hit = pick(area)
-        if hit:
-            unit = hit[0]
-            break
+    # 1) 건물 전체 면적을 받아 그 호를 찾는다. 한 장에 넉넉히 잡으면 12세대 다세대는
+    #    24행이라 한 번에 다 들어온다(좁은 hoNm 질의는 대장이 오히려 느릴 때가 있다).
+    area, _area_total, code, msg = _fetch_pages(
+        f"{BRS_BASE}/getBrExposPubuseAreaInfo", base, 200, 3,
+        min(stop_at, time.time() + 9.0), 7.5, 2.5, try_once=True)
+    last_code, last_msg = code, msg
+    hit = pick(area)
+    if hit:
+        unit = hit[0]
 
-    # 2) 좁은 질의가 모두 빗나가면 건물 전체 면적을 한 장에 받아 그 호를 찾는다
-    #    (12세대 다세대는 24행이라 한 장에 다 들어온다).
-    if not unit and time.time() < stop_at - 1.5:
-        area, _t, code, msg = _fetch_pages(
-            f"{BRS_BASE}/getBrExposPubuseAreaInfo", base, 200, 2,
-            min(stop_at, time.time() + 8.0), 6.5, 2.5)
-        last_code, last_msg = code, msg
-        hit = pick(area)
-        if hit:
-            unit = hit[0]
+    # 2) 그 안에 없으면(호실이 아주 많은 건물) 호 표기 '203'/'203호'와 동명을 바꿔 가며
+    #    좁혀 다시 받는다.
+    if not unit and time.time() < stop_at - 2.5:
+        for want in (ho, re.sub(r"\s*호$", "", ho)):
+            for dn in ((dong_nm, "") if dong_nm else ("",)):
+                if not want or time.time() > stop_at - 2.0:
+                    continue
+                params = dict(base, hoNm=want)
+                if dn:
+                    params["dongNm"] = dn
+                area, _t, code, msg = _fetch_pages(
+                    f"{BRS_BASE}/getBrExposPubuseAreaInfo", params, 100, 2,
+                    min(stop_at, time.time() + 6.0), 5.0, 2.0)
+                last_code, last_msg = code, msg
+                hit = pick(area)
+                if hit:
+                    unit = hit[0]
+                    break
+            if unit:
+                break
 
     if not unit:
         # 대장이 응답하지 않은 것과 '그 호가 없음'을 구분해 알린다.
