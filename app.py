@@ -1159,6 +1159,7 @@ def _pdf_value(v, kind=""):
     NanumGothic에 글자가 없어 네모로 나오므로 m²를 쓴다(공유 PDF와 같은 방식).
     """
     s = re.sub(r"\s+", " ", str(v if v is not None else "")).strip()
+    s = s.strip(" ,").strip()  # 공공데이터의 '근린생활시설,' 같은 끝 쉼표를 정리한다
     if not s:
         return ""
     if kind == "area":
@@ -1194,6 +1195,18 @@ def _building_title_rows(title):
         if val:
             rows.append([label, val])
     return rows
+
+
+def _floor_order(f):
+    """층별개요를 지하(깊은 층부터) → 지상(1층부터) → 옥탑 차례로 정렬하는 키."""
+    gb = str(f.get("gb") or "")
+    fn = str(f.get("floor") or "")
+    n = _pdf_num(fn)
+    if "지하" in gb or "지하" in fn or fn.startswith("지"):
+        return (1, -abs(n))
+    if "옥" in gb or "옥" in fn:
+        return (3, n)
+    return (2, n)
 
 
 def _build_building_pdf(address, jibun, road, title, floors, issued_at=""):
@@ -1313,6 +1326,7 @@ def _build_building_pdf(address, jibun, road, title, floors, issued_at=""):
         story.append(Paragraph("표제부 자료가 없습니다.", st_meta))
 
     if floors:
+        floors = sorted(floors, key=_floor_order)
         head = [Paragraph(html_escape(x), st_th) for x in ("구분", "층", "주용도", "면적")]
         body = [head]
         for f in floors[:60]:
@@ -1395,8 +1409,9 @@ def building_pdf():
     if not _building_title_rows(title) and not floors:
         return jsonify(ok=False, error="표제부·층별개요 자료가 없습니다. 주소를 먼저 조회해 주세요."), 400
 
-    address = (clean(d.get("address"), 160) or clean(title.get("newPlatPlc"), 160)
-               or clean(title.get("platPlc"), 160))
+    # 문서 첫머리 주소는 대장에 적힌 대지위치를 쓴다(지오코더가 돌려준 긴 주소 대신).
+    address = (clean(title.get("platPlc"), 160) or clean(d.get("address"), 160)
+               or clean(title.get("newPlatPlc"), 160))
     jibun = clean(d.get("jibun"), 40)
     dong = clean(d.get("dong"), 20)
     road = clean(d.get("road_address"), 160) or clean(title.get("newPlatPlc"), 160)

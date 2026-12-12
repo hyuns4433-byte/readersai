@@ -59,10 +59,10 @@ SAMPLE = {
             "useAprDay": "20161118",
         },
         "floors": [
+            {"gb": "지상", "floor": "5", "use": "사무소", "area": "112.0"},
             {"gb": "지하", "floor": "1", "use": "창고", "area": "95.2"},
             {"gb": "지상", "floor": "1", "use": "소매점", "area": "132.5"},
             {"gb": "지상", "floor": "2", "use": "사무소", "area": "138.4"},
-            {"gb": "지상", "floor": "5", "use": "사무소", "area": "112.0"},
         ],
     },
 }
@@ -114,6 +114,10 @@ def main():
                    "정부24·세움터"]:
         check(needle in text, f"PDF 글자에 '{needle}' 있음")
     check("㎡" not in text and "m²" in text, "면적은 m²(NanumGothic에 있는 글자)로 표시")
+    # 층별개요는 지하 → 지상(1→5) 차례로 정리된다.
+    floor_text = text.split("층별 개요")[-1]
+    order = [floor_text.index(x) for x in ["창고", "소매점", "사무소"] if x in floor_text]
+    check(len(order) == 3 and order == sorted(order), "층별개요가 지하 → 지상 순으로 정리됨")
     print(f"  · 쪽수 {pages}, 크기 {len(body):,} bytes")
 
     out_dir = os.path.join(os.path.dirname(APP_DIR), "downloads")

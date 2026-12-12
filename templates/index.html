@@ -1881,6 +1881,23 @@
     return (Math.round(n * 10) / 10).toLocaleString("ko-KR") + "㎡ (" + f1(n / PYEONG_M2) + "평)";
   }
 
+  /* 층별개요는 지하(깊은 층부터) → 지상(1층부터) → 옥탑 차례로 보여 준다. */
+  function floorSortKey(f){
+    var gb = String((f && f.gb) || "");
+    var fn = String((f && f.floor) || "");
+    var n = Number(fn.replace(/[^\d.]/g, "")) || 0;
+    if (gb.indexOf("지하") >= 0 || fn.indexOf("지하") >= 0 || fn.charAt(0) === "지") return [1, -Math.abs(n)];
+    if (gb.indexOf("옥") >= 0 || fn.indexOf("옥") >= 0) return [3, n];
+    return [2, n];
+  }
+  function sortFloors(list){
+    return (list || []).slice().sort(function(a, b){
+      var ka = floorSortKey(a), kb = floorSortKey(b);
+      if (ka[0] !== kb[0]) return ka[0] - kb[0];
+      return ka[1] - kb[1];
+    });
+  }
+
   var TITLE_FIELDS = [
     ["bldNm", "건물명"],
     ["platPlc", "대지위치"],
@@ -2104,7 +2121,7 @@
     }
     if (res.building && res.building.floors && res.building.floors.length){
       var ul2 = el("ul", "rows");
-      res.building.floors.forEach(function(f){
+      sortFloors(res.building.floors).forEach(function(f){
         var li = el("li");
         li.appendChild(el("span", "g", (f.gb ? f.gb + " " : "") + (f.floor || "") + (/층$/.test(f.floor || "") ? "" : "층")));
         li.appendChild(el("span", "d", f.use || ""));
