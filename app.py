@@ -2983,7 +2983,7 @@ def lookup_public(addr, key, deadline):
                  and "bjdongCd" in p]
     rtms_tasks = [(n, u, p) for n, u, p in tasks if (n, u, p) not in brs_tasks]
     brs_pool = ThreadPoolExecutor(max_workers=4)
-    rtms_pool = ThreadPoolExecutor(max_workers=6)
+    rtms_pool = ThreadPoolExecutor(max_workers=8)
     futs = {}
     if dong in DONG_CD and bun:
         # 전유부는 가장 오래 걸리고 가장 먼저 필요한 자료라 워커를 먼저 잡게 한다.
