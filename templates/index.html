@@ -2295,6 +2295,16 @@
     if (exposUnits.length) subs.push("전유부");
     var bc = sectionCard("건축물대장 · 표제부", subs.length ? subs.join("·") + " 포함" : "");
     var rows = titleRows(bt);
+    /* 세움터(건축행정시스템) — 위반건축물 여부와 대장 원문은 여기서 확인한다.
+       중개사가 보는 이 화면에만 두고 손님 링크(/b/...)·PDF에는 넣지 않는다. */
+    function eaisLink(){
+      var a = el("a", "lk eaisbtn", "세움터 바로가기 ↗");
+      a.href = "https://www.eais.go.kr";
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.title = "세움터(건축행정시스템)에서 위반건축물 여부·건축물대장 원문을 확인";
+      return a;
+    }
     if (rows.length || bFloors.length || exposUnits.length){
       var pbar = el("div", "chips");
       var pbtn = el("button", "lk pdfbtn", "PDF 저장");
@@ -2307,6 +2317,7 @@
       sbtn.title = "표제부" + (exposUnits.length ? "·전유부" : "") + "를 손님이 열 수 있는 링크로 보내기(카카오톡·문자)";
       sbtn.addEventListener("click", function(){ shareBuilding(sbtn, res); });
       pbar.appendChild(sbtn);
+      pbar.appendChild(eaisLink());
       bc.appendChild(pbar);
       if (exposUnits.length){
         bc.appendChild(el("div", "when", "PDF·공유에 전유부 " + exposUnits.length + "개 호실도 함께 들어갑니다. 한 호만 보내려면 아래 전유부에서 동·호수를 고른 뒤 그 카드의 버튼을 누르세요."));
@@ -2324,6 +2335,9 @@
       bc.appendChild(dl);
     } else {
       bc.appendChild(el("p", "sub", hasKey ? "표제부 정보가 없습니다." : (D.admin ? "인증키를 넣으면 여기에 표제부가 나옵니다." : "관리자가 인증키를 연결하면 여기에 표제부가 나옵니다.")));
+      var ebar = el("div", "chips");
+      ebar.appendChild(eaisLink());
+      bc.appendChild(ebar);
     }
     if (res.building && res.building.floors && res.building.floors.length){
       var ul2 = el("ul", "rows");
