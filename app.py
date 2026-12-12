@@ -2563,8 +2563,8 @@ def lookup_public(addr, key, deadline):
             ))
 
     results = {}
-    budget = max(1.0, min(6.0, deadline - time.time()))
-    pool = ThreadPoolExecutor(max_workers=10)
+    budget = max(1.0, min(6.5, deadline - time.time()))
+    pool = ThreadPoolExecutor(max_workers=8)
     futs = {}
     if dong in DONG_CD and bun:
         # 전유부는 가장 오래 걸리고 가장 먼저 필요한 자료라 워커를 먼저 잡게 한다.
@@ -2753,7 +2753,7 @@ def lookup():
             pass
 
     started = time.time()
-    deadline = started + 7.5
+    deadline = started + 8.0
     started_iso = datetime.now(KST).strftime("%Y-%m-%dT%H:%M:%S")
 
     if not key:
