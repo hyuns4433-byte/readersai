@@ -1004,7 +1004,7 @@ def _build_share_pdf(title, items, created_at=""):
     st_foot = ParagraphStyle("foot", fontName=font, fontSize=8.5, textColor=muted, leading=12, alignment=1, spaceBefore=8)
 
     story = [
-        Paragraph("리더스 부동산 행정사", st_shop),
+        Paragraph("리더스부동산 · 행정사", st_shop),
         Paragraph("리더스공인중개사사무소 · 송파구 상가·사무실·건물", st_brand),
         Spacer(1, 3 * mm),
     ]
@@ -1233,7 +1233,7 @@ def _build_building_pdf(address, jibun, road, title, floors, issued_at=""):
         buf, pagesize=A4,
         leftMargin=13 * mm, rightMargin=13 * mm,
         topMargin=13 * mm, bottomMargin=15 * mm,
-        title="건축물대장 표제부", author="리더스 부동산 행정사",
+        title="건축물대장 표제부", author="리더스부동산 · 행정사",
     )
     ink = colors.HexColor("#111827")
     muted = colors.HexColor("#4b5563")
@@ -1258,7 +1258,7 @@ def _build_building_pdf(address, jibun, road, title, floors, issued_at=""):
                              alignment=1, spaceBefore=6)
 
     story = [
-        Paragraph("리더스 부동산 행정사", st_shop),
+        Paragraph("리더스부동산 · 행정사", st_shop),
         Paragraph("리더스공인중개사사무소 · 송파구 상가·사무실·건물 · 행정사", st_brand),
         Spacer(1, 2.5 * mm),
     ]
@@ -1378,7 +1378,7 @@ def _build_building_pdf(address, jibun, road, title, floors, issued_at=""):
         canv.saveState()
         canv.setFont(font, 7.5)
         canv.setFillColor(muted)
-        canv.drawString(13 * mm, 8 * mm, "리더스 부동산 행정사 · 010-8913-1255 · 02-423-7797")
+        canv.drawString(13 * mm, 8 * mm, "리더스부동산 · 행정사 · 010-8913-1255 · 02-423-7797")
         canv.drawRightString(A4[0] - 13 * mm, 8 * mm, f"{canv.getPageNumber()}쪽")
         canv.restoreState()
 
