@@ -1641,7 +1641,7 @@ def _build_building_pdf(address, jibun, road, title, floors, issued_at="", expos
 
         # 머리글은 두 줄짜리라 <br/>를 그대로 쓴다(아래 값들은 html_escape 한다).
         head = [Paragraph(x, st_th) for x in
-                ("동·호", "층", "용도", "전유면적<br/>(㎡/평)", "공용면적<br/>(㎡/평)", "합계<br/>(㎡/평)")]
+                ("동·호", "층", "용도", "전유면적<br/>(m²/평)", "공용면적<br/>(m²/평)", "합계<br/>(m²/평)")]
         body = [head]
         sum_e = sum_p = 0.0
         for u in expos_units[:EXPOS_UNIT_CAP]:
