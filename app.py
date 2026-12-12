@@ -1954,6 +1954,17 @@ def building_expos_unit():
     unit = None
     last_code, last_msg = None, ""
     dbg = []
+    if d.get("debug_probe"):
+        nf, nt, c1, m1 = _fetch_pages(f"{BRS_BASE}/getBrExposInfo", dict(bp), 50, 1,
+                                      time.time() + 5, 2.6, 1.6)
+        fl, ft, c2, m2 = _fetch_pages(f"{BRS_BASE}/getBrExposInfo", dict(bp, hoNm=ho), 50, 1,
+                                      time.time() + 5, 2.6, 1.6)
+        return jsonify(ok=True, probe={
+            "nofilter": {"code": c1, "msg": m1, "rows": len(nf), "total": nt,
+                         "hos": [i.get("hoNm") for i in nf[:3]]},
+            "filter": {"code": c2, "msg": m2, "rows": len(fl), "total": ft,
+                       "hos": [i.get("hoNm") for i in fl[:3]]},
+        })
     # 대장의 호 표기가 '203'인지 '203호'인지 건물마다 다르다. 한 번 더 시도해 본다.
     for want in [ho, re.sub(r"\s*호$", "", ho)]:
         if not want:
@@ -1963,7 +1974,7 @@ def building_expos_unit():
         expos, _, e_code, e_msg = _fetch_pages(
             f"{BRS_BASE}/getBrExposInfo", q, 50, 1, deadline, 2.6, 1.6)
         last_code, last_msg = e_code, e_msg
-        dbg.append({"want": want, "code": e_code, "rows": len(expos),
+        dbg.append({"want": want, "code": e_code, "msg": e_msg, "rows": len(expos),
                     "hos": [str(i.get("hoNm") or "") for i in expos[:6]]})
         key = _expos_key("", want)
         hit = [u for u in _expos_units(expos, [])["units"] if _expos_key("", u["ho"]) == key]
