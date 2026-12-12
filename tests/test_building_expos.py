@@ -157,6 +157,26 @@ def main():
     finally:
         leaders.call, leaders._call_page = real_call, real_page
 
+    print("[5-2] 전유부를 다음 장까지 이어 받는다")
+    page1 = [{"dongNm": "1동", "hoNm": "101호"}, {"dongNm": "1동", "hoNm": "102호"}]
+    page2 = [{"dongNm": "1동", "hoNm": "103호"}]
+
+    def paged(url, params, budget_s=3.5):
+        if "Pubuse" in url:
+            return "03", "NODATA_ERROR", [], 0
+        no = int(params.get("pageNo") or 1)
+        return ("00", "", page1, 3) if no == 1 else ("00", "", page2, 3)
+
+    real_call, real_page = leaders.call, leaders._call_page
+    leaders.call = lambda url, params, budget_s=3.5: ("03", "NODATA_ERROR", [])
+    leaders._call_page = paged
+    try:
+        code, msg, payload = leaders._fetch_expos({"sigunguCd": "11710"}, "k", time.time() + 8)
+        check(payload["count"] == 3 and payload["partial"] is False,
+              f"2장에 걸친 3개 호실이 모두 모임 (실제 {payload['count']} / partial {payload['partial']})")
+    finally:
+        leaders.call, leaders._call_page = real_call, real_page
+
     print("[6] 공동주택가격 파싱")
     hp = leaders._house_prices([
         {"dongNm": "101동", "hoNm": "203호", "hsprc": "300000000", "crtnDay": "20240430", "bldNm": "리더스"},

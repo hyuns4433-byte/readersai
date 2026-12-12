@@ -1225,6 +1225,7 @@ def _floor_order(f):
 EXPOS_UNIT_CAP = 400
 EXPOS_AREA_PAGE_ROWS = 100
 EXPOS_AREA_MAX_PAGES = 6
+EXPOS_MAX_PAGES = 3
 HOUSE_PRICE_CAP = 200
 
 
@@ -1411,40 +1412,18 @@ def _expos_filter_units(units, query):
     return hits, q
 
 
-def _fetch_expos(bp, key, deadline):
-    """전유부·전유공용면적을 조회해 호실별로 정리한다.
+def _fetch_pages(url, bp, rows, max_pages, stop_at, first_budget, page_budget):
+    """같은 조회를 totalCount까지 보고 장을 이어 받는다(시한 안에서).
 
-    집합건물이 아니면 두 조회 모두 비어 오는데, 그때는 오류가 아니라 빈 목록이다.
-    전유공용면적은 호마다 행이 여러 개라 numOfRows(100)를 넘기면 totalCount까지
-    보고 다음 장을 이어 받는다(최대 EXPOS_AREA_MAX_PAGES장, 마감 시간 안에서).
-    반환: (resultCode, resultMsg, {"units": [...], "count": n, ...})
+    반환: (items, totalCount, resultCode, resultMsg)
     """
-    expos, area = [], []
-    code, msg = None, ""
-    expos_total = 0
-    # as_completed 예산(6초) 안에 반드시 끝나도록 스스로 시한을 잡는다.
-    # (넘기면 이 조회 전체가 '건너뛴 조회'가 되어 전유부가 통째로 빠진다)
-    started = time.time()
-    stop_at = min(started + 4.4, deadline - 0.5)
-
-    # 대단지 아파트는 응답이 2~3초 걸린다. 호실 목록이 먼저이므로 시간을 넉넉히 준다.
-    e_code, e_msg, e_items, e_total = _call_page(
-        f"{BRS_BASE}/getBrExposInfo", dict(bp, numOfRows="200", pageNo="1"), 3.2)
-    if str(e_code) in ("00", "000"):
-        code, expos, expos_total = e_code, e_items, e_total
-    else:
-        code, msg = e_code, e_msg
-
-    total = 0
-    for page in range(1, EXPOS_AREA_MAX_PAGES + 1):
-        budget = stop_at - time.time()
-        if page == 1:
-            budget = min(2.4, budget)
+    out, total, code, msg = [], 0, None, ""
+    for page in range(1, max_pages + 1):
+        budget = min(first_budget if page == 1 else page_budget, stop_at - time.time())
         if budget < 0.8:
             break
-        c, m, items, n_total = _call_page(
-            f"{BRS_BASE}/getBrExposPubuseAreaInfo",
-            dict(bp, numOfRows=str(EXPOS_AREA_PAGE_ROWS), pageNo=str(page)), budget)
+        c, m, items, n = _call_page(
+            url, dict(bp, numOfRows=str(rows), pageNo=str(page)), budget)
         if str(c) not in ("00", "000"):
             if code is None:
                 code, msg = c, m
@@ -1452,16 +1431,45 @@ def _fetch_expos(bp, key, deadline):
         if code is None:
             code, msg = c, ""
         if page == 1:
-            total = n_total
-        area.extend(items)
-        if not items or (total and len(area) >= total):
+            total = n
+        out.extend(items)
+        if not items or (total and len(out) >= total):
             break
+        if time.time() > stop_at:
+            break
+    return out, total, code, msg
+
+
+def _fetch_expos(bp, key, deadline):
+    """전유부·전유공용면적을 조회해 호실별로 정리한다.
+
+    집합건물이 아니면 두 조회 모두 비어 오는데, 그때는 오류가 아니라 빈 목록이다.
+    호실이 많은 건물은 totalCount를 보고 다음 장을 이어 받되, as_completed 예산
+    (6초) 안에 반드시 끝나도록 스스로 시한을 잡는다.
+    반환: (resultCode, resultMsg, {"units": [...], "count": n, ...})
+    """
+    started = time.time()
+    stop_at = min(started + 4.6, deadline - 0.4)
+
+    # 호실 목록이 먼저이고 대단지는 응답이 2~3초 걸린다. 첫 장에 시간을 넉넉히 준다.
+    expos, expos_total, e_code, e_msg = _fetch_pages(
+        f"{BRS_BASE}/getBrExposInfo", bp, 200, EXPOS_MAX_PAGES, stop_at, 3.2, 1.6)
+    area, area_total, a_code, a_msg = _fetch_pages(
+        f"{BRS_BASE}/getBrExposPubuseAreaInfo", bp, EXPOS_AREA_PAGE_ROWS,
+        EXPOS_AREA_MAX_PAGES, stop_at, 2.4, 1.6)
+
+    ok_e = str(e_code) in ("00", "000")
+    ok_a = str(a_code) in ("00", "000")
+    if ok_e or ok_a:
+        code, msg = "00", ""
+    else:
+        code, msg = e_code or a_code, e_msg or a_msg
 
     payload = _expos_units(expos, area)
     payload["total"] = expos_total or 0
-    # 호실이 아주 많은 건물(대단지 아파트 등)은 첫 장만 받는다. 그 사실을 화면에 적는다.
+    # 호실이 아주 많은 건물(대단지 아파트 등)은 일부만 받는다. 그 사실을 화면에 적는다.
     payload["partial"] = bool(expos_total and expos_total > payload["count"])
-    payload["areaPartial"] = bool(total and total > len(area))
+    payload["areaPartial"] = bool(area_total and area_total > len(area))
     if str(code) in ("00", "000"):
         code, msg = "00", ""
         payload["error"] = ""
