@@ -434,7 +434,7 @@
   table.etbl tbody tr.arow:hover td{background:var(--chip)}
   table.etbl tbody tr.arow:focus-visible{outline:2px solid var(--green2); outline-offset:-2px}
   .acaret{display:inline-block; width:11px; margin-right:3px; color:var(--muted); font-size:10px}
-  tr.arow[aria-expanded="true"] .acaret{color:var(--green2)}
+  tr.arow td[aria-expanded="true"] .acaret{color:var(--green2)}
   .amiss{
     display:inline-block; font-size:10.5px; font-weight:800; letter-spacing:.2px;
     color:#6b7280; background:#f1f5f9; border:1px solid #d7dee8; border-radius:5px;
@@ -3696,13 +3696,8 @@
     var key = auraKey(kind, r);
     tr.className = "arow";
     tr.setAttribute("data-key", key);
-    tr.setAttribute("tabindex", "0");
-    tr.setAttribute("role", "button");
-    tr.setAttribute("aria-expanded", AURA.open[key] ? "true" : "false");
+    AURA.open[key] = !!AURA.open[key];
     tr.addEventListener("click", function(){ auraToggle(kind, key); });
-    tr.addEventListener("keydown", function(e){
-      if (e.key === "Enter" || e.key === " "){ e.preventDefault(); auraToggle(kind, key); }
-    });
     return tr;
   }
   function auraToggle(kind, key){
@@ -3759,15 +3754,23 @@
     tr.appendChild(td);
     return tr;
   }
-  /* 제목 칸: 링크 대신 펼치기 표시(▸/▾)를 단다. 행 아무 곳이나 누르면 펼쳐진다. */
+  /* 제목 칸: 링크 대신 펼치기 표시(▸/▾)를 단다. 행 아무 곳이나 누르면 펼쳐진다.
+     키보드로는 제목 칸에 초점을 두고 Enter·스페이스로 여닫는다. */
   function auraCell(tr, cls, r, kind){
+    var key = auraKey(kind, r);
+    var open = !!AURA.open[key];
     var c = el("td", cls);
-    var open = !!AURA.open[auraKey(kind, r)];
+    c.setAttribute("tabindex", "0");
+    c.setAttribute("role", "button");
+    c.setAttribute("aria-expanded", open ? "true" : "false");
     var caret = el("span", "acaret", open ? "▾" : "▸");
     caret.setAttribute("aria-hidden", "true");
     c.appendChild(caret);
     c.appendChild(el("span", null, r.title || r.text || r.memo || "제목 없음"));
     if (r.author) c.appendChild(el("span", "py", r.author));
+    c.addEventListener("keydown", function(e){
+      if (e.key === "Enter" || e.key === " "){ e.preventDefault(); auraToggle(kind, key); }
+    });
     tr.appendChild(c);
   }
   function auraCountText(kind){
