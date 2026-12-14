@@ -122,7 +122,8 @@ def main():
     check("articleNo=2667402500" not in body and "fin.land.naver.com/articles/2667892878" not in body,
           "원문 링크(정확한 주소로 이어지는 주소)가 없다")
     check("반경 50m" in body, "지도에 '반경 50m' 안내 문구")
-    check("권리·건축물대장 사전 검토 브리핑" in body, "신뢰 배지(공인중개사 × 행정사) 보임")
+    check("리더스부동산 공인중개사 × 리더스행정사 행정사가 함께 확인한 브리핑" in body,
+          "신뢰 배지(두 분 협업) 보임")
     check("보고싶어요" in body and "패스" in body, "손님 반응 버튼 보임")
     check("궁금한 점이나 방문 가능 시간을 남겨 주세요" in body, "한 줄 메모 칸 보임")
     check("계약·조건 문의는 담당 중개사" in body, "예의 안내문 보임")
@@ -269,9 +270,10 @@ def main():
     check(meta("og:type", body9) == "website", "og:type=website")
     check(meta("og:title", body9) == "OG 시험 · 리더스부동산 · 리더스행정사",
           f"og:title ({meta('og:title', body9)})")
-    check("주현지 대표" in meta("og:description", body9)
+    check("주현지" in meta("og:description", body9)
+          and "황재현" in meta("og:description", body9)
           and "박 사장님" in meta("og:description", body9),
-          "og:description 에 대표 소개·고객명")
+          "og:description 에 두 분 소개·고객명")
     check(meta("og:image", body9) == base + "/static/leaders_og.png",
           f"og:image 절대주소 ({meta('og:image', body9)})")
     check(meta("og:image:width", body9) == "1200" and meta("og:image:height", body9) == "630",
@@ -298,14 +300,27 @@ def main():
         check(r.status_code == 200 and len(r.get_data()) > 20000,
               f"/static/{name} 200 ({len(r.get_data())}바이트)")
 
-    # 디지털 명함
-    for phrase in ("대표(CEO)", "공인중개사 · 행정사", "010-8913-1255", "02-423-7797",
+    # 디지털 명함 — 기본은 주현지 대표 상업용 한 장(옛 링크와 같은 모습)
+    for phrase in ("대표", "공인중개사", "010-8913-1255", "02-423-7797",
                    "bujaju@naver.com", "가락로 79, 106호", "차단기를 열어 드립니다",
-                   "부동산중개에 진심", "점포개발·상권분석", "인허가·권리분석"):
+                   "상업용전문중개 리더스", "프랜차이즈·점포개발·상권분석",
+                   "리더스부동산 × 리더스행정사"):
         check(phrase in body9, f"명함에 '{phrase}'")
-    check("/leaders.vcf" in body9 and "연락처 저장" in body9, "연락처 저장 버튼")
-    check("leaders_directions.jpg" in body9 and "오시는 길" in body9, "오시는 길(약도) 버튼·이미지")
-    check('id="dirToggle"' in body9 and 'aria-expanded="false"' in body9, "약도는 접힌 채로 두고 눌러 연다")
+    card0 = body9.split('data-card="joo_commercial"')[1].split("</article>")[0]
+    check("biz-role\">공인중개사<" in card0, "주현지 대표 직함은 공인중개사 하나")
+    check("공인중개사 · 행정사" not in card0, "주현지 대표 직함에 행정사를 붙이지 않는다")
+    check("/leaders.vcf?card=joo_commercial" in body9 and "연락처 저장" in body9, "연락처 저장 버튼")
+    check("leaders_directions.jpg" in body9 and "오시는 길 · 약도" in body9, "약도 이미지·제목")
+    check("석촌역 5·6번 출구" in body9 and "건물 뒤편 주차장" in body9, "오시는 길·주차 안내가 처음부터")
+    check('id="dirToggle"' not in body9 and "aria-expanded" not in body9,
+          "'오시는 길' 접기 버튼 없이 약도가 바로 보인다")
+    dir_open = re.search(r'<div class="biz-dir" id="bizDir"[^>]*>', body9)
+    check(dir_open and "hidden" not in dir_open.group(0), "약도 영역은 접혀 있지 않다")
+    css = body9.split("<style>")[1].split("</style>")[0]
+    sizes = [float(x) for x in re.findall(r"font-size:\s*([\d.]+)px", css)]
+    check(sizes and min(sizes) >= 13, f"작은 글씨도 13px 이상 (최소 {min(sizes)}px)")
+    check(".brow.tel .v{font-size:24px" in css, "휴대폰 번호는 24px 큰 글씨")
+    check("font-size:16px; line-height:1.62" in css, "본문 16px")
     check("try { initMap(); } catch" in body9,
           "지도가 실패해도 반응 버튼·명함 스크립트는 살아 있게 감쌌다")
     check("circleBounds(" in body9 and "getBounds()" not in body9.split("var MAP")[1],
@@ -322,8 +337,9 @@ def main():
           "BEGIN/END:VCARD (CRLF)")
     unfolded = card_txt.replace("\r\n ", "")   # 접힌 줄을 다시 이어 붙인 본문
     check("VERSION:3.0" in unfolded, "vCard 3.0")
-    check("FN:주현지" in unfolded and "ORG:리더스부동산·리더스행정사" in unfolded, "이름·상호")
-    check("TITLE:대표(CEO) 공인중개사·행정사" in unfolded, "직함")
+    check("FN:주현지" in unfolded and "ORG:리더스부동산" in unfolded, "이름·상호")
+    check("TITLE:리더스부동산 대표 · 공인중개사" in unfolded, "직함")
+    check("황재현" in unfolded and "리더스행정사" in unfolded, "메모에 리더스행정사 황재현 협업 안내")
     check("TEL;TYPE=CELL:010-8913-1255" in unfolded and "TEL;TYPE=WORK,VOICE:02-423-7797" in unfolded,
           "휴대폰·사무실 번호")
     check("bujaju@naver.com" in unfolded and "가락로 79, 106호" in unfolded, "메일·주소")
@@ -333,6 +349,85 @@ def main():
     code_free, body_free = page(leaders.app.test_client(), "zzzzzzzz")
     check(code_free == 404 and "찾을 수 없는" in body_free, "없는 링크 404")
     check("leaders_og.png" in body_free, "404 화면에도 OG 태그(깨진 링크 미리보기 대비)")
+
+    print("[10] 명함 3종 선택 — 기본값·주택용만·세 장 다·모르는 값")
+
+    def biz_cards(body):
+        return re.findall(r'data-card="([a-z_]+)"', body)
+
+    j10 = make_share(admin, title="명함 기본")
+    check(j10["cards"] == ["joo_commercial"], f"cards 기본값 (실제 {j10['cards']})")
+    code10, body10 = page(leaders.app.test_client(), j10["id"])
+    check(code10 == 200, "기본 링크 화면 200")
+    check(biz_cards(body10) == ["joo_commercial"], "기본은 주현지 대표 상업용 명함 한 장")
+    check('data-card="hwang"' not in body10 and "hyunscar@naver.com" not in body10
+          and "010-4433-9192" not in body10, "기본 화면에 황재현 이사 명함은 없다")
+    check("/leaders.vcf?card=joo_commercial" in body10, "기본 명함의 연락처 저장 주소")
+
+    j10h = make_share(admin, title="주택 손님", cards=["joo_housing"])
+    check(j10h["cards"] == ["joo_housing"], "주택용만 선택")
+    code10h, body10h = page(leaders.app.test_client(), j10h["id"])
+    check(code10h == 200 and biz_cards(body10h) == ["joo_housing"], "주택용 명함 한 장만 보인다")
+    check("assabuja@naver.com" in body10h, "주택용 명함의 메일(assabuja@naver.com)")
+    check("bujaju@naver.com" not in body10h, "상업용 메일은 나오지 않는다")
+    check("가락로 79, 1F" in body10h, "주택용 명함의 주소(1F)")
+    check("황재현" not in body10h and "010-4433-9192" not in body10h, "주택 손님 화면에 행정사 명함 없음")
+    check("공인중개사가 직접 확인한 브리핑" in body10h
+          and "리더스행정사 행정사가 함께" not in body10h,
+          "주택용만 고르면 신뢰 띠도 주택 손님에 맞춘다")
+    check("리더스행정사 협업" not in body10h, "안내문에서도 행정사 협업 문구를 뺀다")
+    check("행정사" not in j10h["kakao_text"], f"주택용 카톡 문구에 행정사가 없다")
+    check("공인중개사가 권리·건축물대장을 직접 확인" in j10h["kakao_text"], "주택용 카톡 신뢰 문구")
+
+    j10a = make_share(admin, title="세 분 명함", cards=["hwang", "joo_housing", "joo_commercial"])
+    check(j10a["cards"] == ["joo_commercial", "joo_housing", "hwang"],
+          f"고른 순서와 상관없이 정해진 차례 (실제 {j10a['cards']})")
+    code10a, body10a = page(leaders.app.test_client(), j10a["id"])
+    check(code10a == 200, "세 장 링크 200")
+    check(biz_cards(body10a) == ["joo_commercial", "joo_housing", "hwang"], "세 장이 차례대로")
+    for phrase in ("bujaju@naver.com", "assabuja@naver.com", "hyunscar@naver.com",
+                   "010-4433-9192", "황재현", "이사", "공인중개사 · 행정사"):
+        check(phrase in body10a, f"세 장 화면에 '{phrase}'")
+    check(body10a.count('href="/leaders.vcf?card=') == 3, "명함마다 연락처 저장 버튼")
+    check("리더스행정사 행정사가 함께" in body10a, "협업 신뢰 띠")
+
+    j10e = make_share(admin, title="명함 없음", cards=[])
+    check(j10e["cards"] == ["joo_commercial"], "빈 목록이면 기본 명함")
+    j10u = make_share(admin, title="모르는 명함", cards=["bogus"])
+    check(j10u["cards"] == ["joo_commercial"], "모르는 값이면 기본 명함")
+    leaders.x("UPDATE shares SET cards='' WHERE id=?", (j10u["id"],))
+    code10u, body10u = page(leaders.app.test_client(), j10u["id"])
+    check(code10u == 200 and biz_cards(body10u) == ["joo_commercial"],
+          "옛 링크(cards 비어 있음)도 기본 명함으로 열린다")
+
+    rows10 = {it["id"]: it for it in admin.get("/api/shares").get_json()["items"]}
+    check(rows10[j10a["id"]]["cards"] == ["joo_commercial", "joo_housing", "hwang"],
+          "공유 현황 목록에 명함 선택이 남는다")
+
+    print("[11] 명함별 연락처(.vcf) — 주택용·황재현 이사·모르는 값")
+
+    def vcard(query=""):
+        r = leaders.app.test_client().get("/leaders.vcf" + query)
+        raw = r.get_data(as_text=True)
+        return r, raw.replace("\r\n ", ""), raw
+
+    rh, th, rawh = vcard("?card=joo_housing")
+    check(rh.status_code == 200 and "TITLE:리더스부동산 대표 · 공인중개사" in th, "주택용 직함")
+    check("EMAIL;TYPE=WORK:assabuja@naver.com" in th and "가락로 79, 1F" in th, "주택용 메일·주소")
+    check("housing" in rh.headers.get("Content-Disposition", ""),
+          f"주택용 파일명 ({rh.headers.get('Content-Disposition')})")
+    rw, tw, raww = vcard("?card=hwang")
+    check(rw.status_code == 200, "/leaders.vcf?card=hwang 200")
+    check("FN:황재현" in tw and "ORG:리더스부동산 · 리더스행정사" in tw, "황재현 이사 이름·상호")
+    check("TITLE:공인중개사 · 행정사 (이사)" in tw, "황재현 이사 직함")
+    check("TEL;TYPE=CELL:010-4433-9192" in tw and "EMAIL;TYPE=WORK:hyunscar@naver.com" in tw,
+          "황재현 이사 번호·메일")
+    check("황's 법과부동산 이야기" in tw, "황재현 이사 블로그")
+    rb, tb, _ = vcard("?card=nope")
+    check(rb.status_code == 200 and "FN:주현지" in tb, "모르는 card 값은 기본 명함")
+    for raw in (rawh, raww):
+        long_lines = [l for l in raw.split("\r\n") if len(l.encode("utf-8")) > 75]
+        check(not long_lines, f"75바이트 넘는 줄 없음 ({len(long_lines)}줄)")
 
     print("\n모두 통과")
 

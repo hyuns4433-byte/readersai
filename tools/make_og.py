@@ -179,10 +179,11 @@ def main():
     d.text((78, 428), "직접 확인한 매물만 담았습니다", font=font(20), fill=MUTED)
 
     # ── 명함 아래 정보 ──
-    d.line([(78, 486), (300, 486)], fill=blend(NAVY, GOLD, 0.55), width=1)
-    d.text((76, 502), "대표 공인중개사 · 행정사 주현지", font=font(22), fill=WHITE)
-    d.text((78, 540), "010-8913-1255 · 02-423-7797", font=font(17), fill=GOLD_SOFT)
-    d.text((78, 566), "서울시 송파구 가락로 79, 106호", font=font(17), fill=MUTED)
+    d.line([(78, 478), (300, 478)], fill=blend(NAVY, GOLD, 0.55), width=1)
+    d.text((76, 492), "대표 공인중개사 주현지", font=font(22), fill=WHITE)
+    d.text((78, 528), "리더스행정사 행정사 황재현", font=font(17), fill=GOLD_SOFT)
+    d.text((78, 558), "010-8913-1255 · 02-423-7797", font=font(17), fill=GOLD_SOFT)
+    d.text((78, 584), "서울시 송파구 가락로 79, 106호", font=font(17), fill=MUTED)
 
     out = os.path.join(STATIC, "leaders_og.png")
     img.convert("RGB").save(out, "PNG", optimize=True)

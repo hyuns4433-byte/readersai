@@ -813,6 +813,9 @@
   }
   .chk input{width:17px; height:17px; accent-color:var(--green2); margin:0}
   .chk em{font-style:normal; font-size:10.5px; font-weight:700; color:var(--green2)}
+  .cardpicks{display:grid; gap:7px}
+  .cardpicks .chk{font-size:12.5px; line-height:1.35}
+  .cardpicks .chk em{color:var(--muted); font-weight:600}
   .hint{font-size:11.5px; color:var(--muted); line-height:1.5; margin:2px 2px 8px}
   #shareKakao{
     width:100%; font-family:inherit; font-size:12.5px; line-height:1.55; color:var(--ink);
@@ -1323,6 +1326,15 @@
       </div>
     </div>
     <div class="hint">0일이면 기간 제한 없이 열립니다. 번지수를 가리면 주소의 지번이 '일대'로 바뀌고, 지도 핀도 동네 블록 기준으로 옮겨 보입니다.</div>
+    <div class="fld">
+      <label>포함할 명함 선택 <span style="font-weight:500;color:var(--muted)">(여러 장 가능)</span></label>
+      <div class="cardpicks">
+        <label class="chk"><input type="checkbox" class="shareCard" value="joo_commercial" checked> 주현지 대표 <em>상업용</em></label>
+        <label class="chk"><input type="checkbox" class="shareCard" value="joo_housing"> 주현지 대표 <em>주택용</em></label>
+        <label class="chk"><input type="checkbox" class="shareCard" value="hwang"> 황재현 이사 <em>행정사·상업용</em></label>
+      </div>
+      <div class="hint" style="margin:5px 2px 0">주택 손님께는 주택용 명함만 고르시면 상단 안내문·카톡 문구도 주택에 맞게 나갑니다.</div>
+    </div>
     <div id="shareResult" hidden>
       <div class="fld">
         <label>공유 주소</label>
@@ -5619,6 +5631,20 @@
   var lastShareUrl = "";
   var lastShareId = "";
   var lastShareKakao = "";
+  /* 브리핑에 넣을 명함 — 기본은 주현지 대표 상업용 한 장(옛 링크와 같은 모습) */
+  var SHARE_CARD_DEFAULTS = ["joo_commercial"];
+  function shareCardInputs(){
+    return Array.prototype.slice.call(document.querySelectorAll(".shareCard"));
+  }
+  function resetShareCards(){
+    shareCardInputs().forEach(function(c){
+      c.checked = SHARE_CARD_DEFAULTS.indexOf(c.value) >= 0;
+    });
+  }
+  function selectedShareCards(){
+    return shareCardInputs().filter(function(c){ return c.checked; })
+                            .map(function(c){ return c.value; });
+  }
   function updatePickBar(){
     var bar = $("pickBar");
     if (!bar) return;
@@ -5649,6 +5675,7 @@
     if ($("sharePin")) $("sharePin").value = "";
     if ($("shareDays")) $("shareDays").value = "14";
     if ($("shareHide")) $("shareHide").checked = true;
+    resetShareCards();
     $("shareResult").hidden = true;
     $("shareUrlBox").textContent = "";
     if ($("shareKakao")) $("shareKakao").value = "";
@@ -5669,6 +5696,7 @@
       pin: $("sharePin") ? $("sharePin").value.trim() : "",
       expires_days: days === "" ? 14 : Math.max(0, Math.min(365, Number(days) || 0)),
       hide_exact_addr: $("shareHide") ? $("shareHide").checked : true,
+      cards: selectedShareCards(),
       items: Array.from(PICKED.values())
     };
   }
@@ -5711,8 +5739,16 @@
     try { document.execCommand("copy"); toast(okMsg); } catch(e){ toast("길게 눌러 복사해 주세요."); }
     document.body.removeChild(t);
   }
-  if ($("pickClear")){
-    $("pickClear").addEventListener("click", function(){
+  shareCardInputs().forEach(function(c){
+    c.addEventListener("change", function(){
+      if (!selectedShareCards().length){
+        var d = document.querySelector('.shareCard[value="joo_commercial"]');
+        if (d) d.checked = true;
+        toast("명함은 한 장 이상 넣어 주세요.");
+      }
+    });
+  });
+  if ($("pickClear")){    $("pickClear").addEventListener("click", function(){
       PICKED.clear();
       updatePickBar();
       document.querySelectorAll(".pick-cb").forEach(function(c){ c.checked = false; });

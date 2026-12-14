@@ -1139,12 +1139,133 @@ def healthz():
 
 SHARE_COLS = ("id", "title", "payload", "created_at", "client_name", "pin",
               "expires_at", "hide_exact_addr", "view_count", "last_viewed_at",
-              "reactions_json")
+              "reactions_json", "cards")
 SHARE_EXPIRE_DEFAULT_DAYS = 14
 SHARE_EXPIRE_MAX_DAYS = 365
 SHARE_VIEW_DEDUPE_SEC = 1800   # 같은 손님이 30분 안에 새로고침해도 조회수는 한 번만
 SHARE_OFFSET_M = 22.0          # 상세 번지를 가릴 때 원 중심을 옮기는 거리(대략)
 SHARE_RADIUS_M = 50.0          # 가린 매물을 지도에 보여 줄 원의 반경(m)
+
+
+# ---------------------------------------------------------------- 리더스 명함 3종
+# 2026-12-14 대표님이 주신 실제 명함 그대로. 손님 브리핑과 연락처(.vcf)에 골라 넣는다.
+# 주현지 대표는 '리더스부동산 대표 · 공인중개사', 황재현 이사는 '공인중개사 · 행정사'로
+# 역할이 다르므로 한 사람의 직함에 두 자격을 붙이지 않는다.
+LEADERS_CARDS = {
+    "joo_commercial": {
+        "key": "joo_commercial",
+        "label": "주현지 대표 (상업용)",
+        "kind": "commercial",
+        "org": "리더스부동산",
+        "name": "주현지",
+        "suffix": "대표",
+        "role": "공인중개사",
+        "mobile": "010-8913-1255",
+        "mobile_tel": "01089131255",
+        "office": "02-423-7797",
+        "office_tel": "024237797",
+        "email": "bujaju@naver.com",
+        "blog": "상업용전문중개 리더스",
+        "addr": "서울시 송파구 가락로 79, 106호",
+        "addr_note": "건물 뒤편 주차장 · 도착 전 전화 주시면 차단기를 열어 드립니다",
+        "tags": ["상가·업무시설·건물 임대/매매", "프랜차이즈·점포개발·상권분석",
+                 "리더스부동산 × 리더스행정사"],
+        "quote": "부동산중개에 진심 — 성공 창업을 위해 안전하게, 리더스행정사가 인허가·권리를 함께 봅니다.",
+        "vcf_title": "리더스부동산 대표 · 공인중개사",
+        "vcf_note": ("상업용 부동산 전문 중개(상가·업무시설·건물 임대/매매, "
+                     "프랜차이즈·점포개발·상권분석). 리더스행정사 황재현 행정사와 협업해 "
+                     "인허가·권리분석까지 함께 확인합니다. 블로그: 상업용전문중개 리더스. "
+                     "건물 뒤편 주차장 — 도착 전 전화 주시면 차단기를 열어 드립니다."),
+        "vcf_file": "leaders_joo_hyunji_commercial.vcf",
+    },
+    "joo_housing": {
+        "key": "joo_housing",
+        "label": "주현지 대표 (주택용)",
+        "kind": "housing",
+        "org": "리더스부동산",
+        "name": "주현지",
+        "suffix": "대표",
+        "role": "공인중개사",
+        "mobile": "010-8913-1255",
+        "mobile_tel": "01089131255",
+        "office": "02-423-7797",
+        "office_tel": "024237797",
+        "email": "assabuja@naver.com",
+        "blog": "",
+        "addr": "서울시 송파구 가락로 79, 1F",
+        "addr_note": "전화 주시면 찾아오시는 길과 주차를 안내해 드립니다",
+        "tags": ["주택 전세·월세", "주택 매매", "상담 환영"],
+        "quote": "정직하고 꼼꼼하게 — 주택 전세·월세·매매도 편하게 물어보세요.",
+        "vcf_title": "리더스부동산 대표 · 공인중개사",
+        "vcf_note": ("주택 전세·월세·매매 중개. 서울 송파구 가락로 79, 1F. "
+                     "문의 010-8913-1255 / 02-423-7797."),
+        "vcf_file": "leaders_joo_hyunji_housing.vcf",
+    },
+    "hwang": {
+        "key": "hwang",
+        "label": "황재현 이사 (행정사·상업용)",
+        "kind": "commercial",
+        "org": "리더스부동산 · 리더스행정사",
+        "name": "황재현",
+        "suffix": "이사",
+        "role": "공인중개사 · 행정사",
+        "mobile": "010-4433-9192",
+        "mobile_tel": "01044339192",
+        "office": "02-423-7797",
+        "office_tel": "024237797",
+        "email": "hyunscar@naver.com",
+        "blog": "황's 법과부동산 이야기",
+        "addr": "서울시 송파구 가락로 79, 106호",
+        "addr_note": "건물 뒤편 주차장 · 도착 전 전화 주시면 차단기를 열어 드립니다",
+        "tags": ["상가·업무시설·건물 임대/매매", "점포개발 및 상권분석",
+                 "인허가 및 권리계약", "권리분석까지 한번에"],
+        "quote": "부동산중개에 진심 — 성공 창업을 위해 안전하게, 행정사가 직접 책임 중개합니다.",
+        "vcf_title": "공인중개사 · 행정사 (이사)",
+        "vcf_note": ("상가·업무시설·건물 임대/매매, 점포개발·상권분석, 인허가·권리계약·권리분석. "
+                     "블로그: 황's 법과부동산 이야기. 건물 뒤편 주차장 — 도착 전 전화 주시면 "
+                     "차단기를 열어 드립니다."),
+        "vcf_file": "leaders_hwang_jaehyun.vcf",
+    },
+}
+LEADERS_CARD_ORDER = ("joo_commercial", "joo_housing", "hwang")
+DEFAULT_SHARE_CARDS = ("joo_commercial",)
+
+
+def normalize_share_cards(raw):
+    """손님이 고른 명함 키 목록을 안전하게 다듬는다.
+
+    없거나(옛 링크·옛 화면), 빈 목록이거나, 모르는 키뿐이면 기본값(주현지 상업용)으로
+    돌아간다. 화면·연락처(.vcf)는 늘 이 결과의 순서를 따른다.
+    """
+    if isinstance(raw, str):
+        s = raw.strip()
+        if s.startswith("["):
+            try:
+                raw = json.loads(s)
+            except Exception:
+                raw = [s]
+        else:
+            raw = [s] if s else []
+    if not isinstance(raw, (list, tuple, set)):
+        raw = []
+    picked = {str(k).strip() for k in raw if isinstance(k, (str, int))}
+    out = [k for k in LEADERS_CARD_ORDER if k in picked]
+    return out or list(DEFAULT_SHARE_CARDS)
+
+
+def _share_cards(row):
+    """공유 링크에 담긴 명함 키 목록(옛 링크는 기본값)."""
+    return normalize_share_cards(row.get("cards") if hasattr(row, "get") else None)
+
+
+def _share_card_views(keys):
+    """화면에 넘길 명함 정보(키 + 실제 내용)."""
+    return [dict(LEADERS_CARDS[k]) for k in normalize_share_cards(keys)]
+
+
+def _share_housing_only(keys):
+    """주택용 명함만 골랐는지 — 신뢰 띠·카톡 문구·안내문을 주택 손님에 맞춘다."""
+    return normalize_share_cards(keys) == ["joo_housing"]
 
 
 def migrate_shares():
@@ -1163,6 +1284,8 @@ def migrate_shares():
         ("view_count", "INTEGER", "0"),
         ("last_viewed_at", "TEXT", "''"),
         ("reactions_json", "TEXT", "'{}'"),
+        # 명함 선택(JSON 목록). 옛 링크는 주현지 대표 상업용 명함만 나오던 화면 그대로.
+        ("cards", "TEXT", "'[\"joo_commercial\"]'"),
     )
     try:
         if USE_PG:
@@ -1353,18 +1476,25 @@ def _reaction_summary(reactions, items):
     return {"want_count": want_n, "pass_count": pass_n, "notes_count": note_n, "items": rows}
 
 
-def _share_kakao_text(title, url, count, client_name="", pin="", expires_at=""):
+def _share_kakao_text(title, url, count, client_name="", pin="", expires_at="", cards=None):
     """카톡에 그대로 붙여 넣을 브리핑 문구.
 
     링크는 맨 끝에 '한 번만' 적는다. 카카오톡은 메시지 끝의 링크를 OG 미리보기 카드로
     펼쳐 주므로, 링크를 중간에 또 넣으면 카드 대신 링크 글자만 늘어놓은 메시지처럼 보인다.
+
+    cards 로 고른 명함에 맞춰 신뢰 문구를 바꾼다. 주택용 명함만 골랐는데 행정사 협업을
+    내세우면 이상하므로, 그때는 공인중개사가 직접 확인했다고만 적는다.
     """
+    cards = normalize_share_cards(cards)
     who = (client_name or "").strip()
     if who and not who.endswith("님"):
         who += "님"
     lines = [f"[리더스부동산] {title}"]
     lines.append(f"{who + ', ' if who else ''}요청하신 추천 매물 {count}건을 브리핑으로 정리했습니다.")
-    lines.append("공인중개사·행정사가 권리·건축물대장을 직접 확인한 매물만 담았습니다.")
+    if _share_housing_only(cards):
+        lines.append("공인중개사가 권리·건축물대장을 직접 확인한 매물만 담았습니다.")
+    else:
+        lines.append("리더스부동산 공인중개사와 리더스행정사 행정사가 함께 확인한 매물만 담았습니다.")
     if pin:
         lines.append(f"🔒 열람 비밀번호 {pin}")
     if expires_at:
@@ -1463,21 +1593,22 @@ def create_share():
         hide = bool(hv)
 
     title = clean(d.get("title"), 80) or f"추천 매물 {len(items)}건"
+    cards = normalize_share_cards(d.get("cards"))
     sid = secrets.token_urlsafe(6).replace("-", "a").replace("_", "b")
     now = now_iso()
     x(
         "INSERT INTO shares(id, title, payload, created_at, client_name, pin, expires_at,"
-        " hide_exact_addr, view_count, last_viewed_at, reactions_json)"
-        " VALUES(?,?,?,?,?,?,?,?,0,'','{}')",
+        " hide_exact_addr, view_count, last_viewed_at, reactions_json, cards)"
+        " VALUES(?,?,?,?,?,?,?,?,0,'','{}',?)",
         (sid, title, json.dumps(items, ensure_ascii=False), now, client_name, pin,
-         expires_at, 1 if hide else 0),
+         expires_at, 1 if hide else 0, json.dumps(cards, ensure_ascii=False)),
     )
     url = f"{_share_base_url()}/s/{sid}"
     return jsonify(
         ok=True, id=sid, url=url, count=len(items),
         client_name=client_name, has_pin=bool(pin), expires_at=expires_at,
-        hide_exact_addr=bool(hide),
-        kakao_text=_share_kakao_text(title, url, len(items), client_name, pin, expires_at),
+        hide_exact_addr=bool(hide), cards=cards,
+        kakao_text=_share_kakao_text(title, url, len(items), client_name, pin, expires_at, cards),
     )
 
 
@@ -1504,6 +1635,7 @@ def list_shares():
         except (TypeError, ValueError):
             views = 0
         url = f"{base}/s/{r.get('id')}"
+        cards = _share_cards(r)
         out.append({
             "id": r.get("id"),
             "url": url,
@@ -1517,9 +1649,10 @@ def list_shares():
             "expired": _share_expired(r),
             "has_pin": bool(pin),
             "hide_exact_addr": _share_hide(r),
+            "cards": cards,
             "reactions": _reaction_summary(_share_reactions(r), items),
             "kakao_text": _share_kakao_text(title, url, len(items),
-                                            str(r.get("client_name") or ""), pin, expires_at),
+                                            str(r.get("client_name") or ""), pin, expires_at, cards),
         })
     return jsonify(ok=True, items=out, count=len(out))
 
@@ -1538,6 +1671,7 @@ def delete_share(sid):
 def _share_page(sid, row):
     """공유 링크 화면을 상태(만료·비밀번호·정상)에 맞춰 그린다."""
     items = _share_items(row)
+    card_keys = _share_cards(row)
     ctx = {
         "not_found": False, "expired": False, "locked": False,
         "pin_error": False,
@@ -1549,6 +1683,8 @@ def _share_page(sid, row):
         "has_pin": bool(_share_pin(row)),
         "expires_at": str(row.get("expires_at") or ""),
         "count": len(items),
+        "cards": _share_card_views(card_keys),
+        "housing_only": _share_housing_only(card_keys),
         "items": [], "reactions": {}, "map_items": [],
     }
     if _share_expired(row):
@@ -1584,6 +1720,7 @@ def view_share(sid):
             "share.html", not_found=True, expired=False, locked=False, pin_error=False,
             sid="", title="리더스 홈", created_at="", client_name="", hide_exact_addr=True,
             has_pin=False, expires_at="", count=0, items=[], reactions={}, map_items=[],
+            cards=[], housing_only=False,
         ), 404
     return _share_page(sid, row)
 
@@ -1676,7 +1813,7 @@ def share_react(sid):
     )
 
 
-LEADERS_VCARD_NAME = "leaders_joo_hyeonji.vcf"
+LEADERS_VCARD_NAME = "leaders_joo_hyeonji.vcf"   # 옛 링크·버튼 호환용 이름(기본 상업용)
 
 
 def _vcard_fold(line, limit=72):
@@ -1695,22 +1832,29 @@ def _vcard_fold(line, limit=72):
     return out
 
 
-def _leaders_vcard_body(base_url=""):
-    """손님 휴대폰 연락처에 그대로 저장되는 리더스부동산 대표 명함."""
+def _leaders_vcard_body(base_url="", card_key="joo_commercial"):
+    """손님 휴대폰 연락처에 그대로 저장되는 리더스 명함(3종 중 고른 한 장).
+
+    주현지 대표(상업용·주택용)와 황재현 이사의 이름·직함·번호·메일·주소가 서로 다르므로
+    카드마다 따로 만든다. 모르는 card 값은 기본(주현지 상업용)으로 돌린다.
+    """
+    key = card_key if card_key in LEADERS_CARDS else "joo_commercial"
+    c = LEADERS_CARDS[key]
     url = (base_url or "").rstrip("/")
+    surname, given = (c["name"][:1], c["name"][1:])
+    org = c["org"]
     lines = [
         "BEGIN:VCARD",
         "VERSION:3.0",
-        "N:주;현지;;;",
-        "FN:주현지 (리더스부동산)",
-        "ORG:리더스부동산·리더스행정사",
-        "TITLE:대표(CEO) 공인중개사·행정사",
-        "TEL;TYPE=CELL:010-8913-1255",
-        "TEL;TYPE=WORK,VOICE:02-423-7797",
-        "EMAIL;TYPE=WORK:bujaju@naver.com",
-        "ADR;TYPE=WORK:;;서울시 송파구 가락로 79, 106호;송파구;서울특별시;;대한민국",
-        "NOTE:상업용 부동산 전문 중개 (상가·업무시설·건물 / 점포개발·상권분석 / "
-        "인허가·권리분석). 건물 뒤편 주차장 이용, 도착 전 전화 주시면 차단기를 열어드립니다.",
+        f"N:{surname};{given};;;",
+        f"FN:{c['name']} ({org.split(' · ')[0]})",
+        f"ORG:{org}",
+        f"TITLE:{c['vcf_title']}",
+        f"TEL;TYPE=CELL:{c['mobile']}",
+        f"TEL;TYPE=WORK,VOICE:{c['office']}",
+        f"EMAIL;TYPE=WORK:{c['email']}",
+        f"ADR;TYPE=WORK:;;{c['addr']};송파구;서울특별시;;대한민국",
+        f"NOTE:{c['vcf_note']}",
     ]
     if url:
         lines.append(f"URL:{url}/")
@@ -1720,11 +1864,19 @@ def _leaders_vcard_body(base_url=""):
 
 @app.get("/leaders.vcf")
 def leaders_vcard():
-    """리더스부동산 대표 명함을 휴대폰 연락처로 저장(.vcf). 로그인 없이 받을 수 있다."""
-    resp = app.response_class(_leaders_vcard_body(_share_base_url()),
+    """고른 리더스 명함을 휴대폰 연락처로 저장(.vcf). 로그인 없이 받을 수 있다.
+
+    /leaders.vcf?card=joo_housing 처럼 카드를 고른다. 값이 없거나 모르는 값이면
+    예전처럼 주현지 대표 상업용 명함을 준다(옛 링크·버튼도 그대로 동작).
+    """
+    key = clean(request.args.get("card"), 32) or "joo_commercial"
+    if key not in LEADERS_CARDS:
+        key = "joo_commercial"
+    resp = app.response_class(_leaders_vcard_body(_share_base_url(), key),
                               mimetype="text/vcard")
     resp.headers["Content-Type"] = "text/vcard; charset=utf-8"
-    resp.headers["Content-Disposition"] = f'attachment; filename="{LEADERS_VCARD_NAME}"'
+    fname = LEADERS_CARDS[key]["vcf_file"]
+    resp.headers["Content-Disposition"] = f'attachment; filename="{fname}"'
     resp.headers["Cache-Control"] = "public, max-age=3600"
     return resp
 
@@ -1743,7 +1895,7 @@ def _pdf_font():
     return "HYGothic-Medium"
 
 
-def _build_share_pdf(title, items, created_at="", client_name=""):
+def _build_share_pdf(title, items, created_at="", client_name="", cards=None):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
@@ -1777,8 +1929,11 @@ def _build_share_pdf(title, items, created_at="", client_name=""):
     st_foot = ParagraphStyle("foot", fontName=font, fontSize=8.5, textColor=muted, leading=12, alignment=1, spaceBefore=8)
 
     story = [
-        Paragraph("리더스부동산 · 행정사", st_shop),
-        Paragraph("리더스공인중개사사무소 · 송파구 상가·사무실·건물", st_brand),
+        Paragraph("리더스부동산 · 리더스행정사" if not _share_housing_only(cards)
+                  else "리더스부동산", st_shop),
+        Paragraph("대표 공인중개사 주현지 · 행정사 황재현 · 송파구 상가·사무실·건물"
+                  if not _share_housing_only(cards)
+                  else "대표 공인중개사 주현지 · 송파구 주택 전세·월세·매매", st_brand),
         Spacer(1, 3 * mm),
     ]
 
@@ -1868,7 +2023,7 @@ def _build_share_pdf(title, items, created_at="", client_name=""):
         story.append(Spacer(1, 5 * mm))
 
     story.append(Paragraph(
-        "리더스공인중개사사무소 · 문의 시 매물 번호를 말씀해 주세요<br/>"
+        "리더스공인중개사사무소 · 리더스행정사 · 문의 시 매물 번호를 말씀해 주세요<br/>"
         "<link href='tel:01089131255' color='#0f766e'>휴대폰 010-8913-1255</link>"
         " · <link href='tel:024237797' color='#0f766e'>사무실 02-423-7797</link>",
         st_foot))
@@ -1891,7 +2046,8 @@ def view_share_pdf(sid):
     title = row.get("title") or f"추천 매물 {len(_share_items(row))}건"
     items = _share_view_items(_share_items(row), sid, _share_hide(row))
     pdf_bytes = _build_share_pdf(title, items, str(row.get("created_at") or "")[:10],
-                                 str(row.get("client_name") or ""))
+                                 str(row.get("client_name") or ""),
+                                 cards=_share_cards(row))
     fname = re.sub(r'[\\/:*?"<>|]+', "_", title).strip() or "leaders_listings"
     disp = f"attachment; filename=\"leaders_{sid}.pdf\"; filename*=UTF-8''{urllib.parse.quote(fname + '.pdf')}"
     return Response(pdf_bytes, mimetype="application/pdf", headers={"Content-Disposition": disp})
