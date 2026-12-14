@@ -259,6 +259,53 @@
   @media (prefers-color-scheme: dark){ .lk{color:#e6d7ae} .lk.pdfbtn{color:#fff} .lk.sharebtn{color:#111827} }
   .skeleton{color:var(--muted); font-size:13px; padding:20px 4px; text-align:center}
 
+  /* ── 네이버 매물번호 조회 ── */
+  .artbar{padding:9px 14px 0}
+  .artbar[hidden]{display:none}
+  .artbar .arow{display:flex; gap:7px; align-items:stretch}
+  .artbar .arow input{flex:1; min-width:0}
+  .artbar .arow .go{padding:0 15px}
+  .artcard{
+    margin-top:9px; background:var(--card); border:1px solid var(--line); border-radius:12px;
+    padding:11px 12px; box-shadow:var(--shadow);
+  }
+  .artcard .ah{display:flex; align-items:center; gap:7px; flex-wrap:wrap}
+  .artcard .ah b{font-family:"Do Hyeon",Pretendard,sans-serif; font-weight:400; font-size:14.5px}
+  .artcard .ah .num{font-family:"Barlow Condensed",Pretendard,sans-serif; font-size:16px; letter-spacing:.4px;
+    color:var(--muted); font-variant-numeric:tabular-nums}
+  .artcard .ah .x{
+    margin-left:auto; border:1px solid var(--line); background:var(--chip); color:var(--muted);
+    width:27px; height:27px; border-radius:50%; font-family:inherit; font-size:12px; line-height:1;
+    cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;
+  }
+  .artsum{font-size:12px; color:var(--muted); margin:5px 0 0}
+  .artsum b{color:var(--ink); font-weight:700}
+  .artlist{display:flex; flex-direction:column; gap:8px; margin-top:9px}
+  .artitem{border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:var(--chip); min-width:0}
+  .artitem .it{display:flex; align-items:baseline; gap:6px; flex-wrap:wrap}
+  .artitem .badge{
+    flex:0 0 auto; font-size:10.5px; font-weight:700; letter-spacing:-.2px; border-radius:999px;
+    padding:2px 7px; border:1px solid var(--line); background:var(--card); color:var(--green2);
+  }
+  .artitem .badge.b-comp{color:var(--neg)}
+  .artitem .badge.b-house{color:var(--hold)}
+  .artitem .nm{font-weight:700; font-size:13px; min-width:0; overflow:hidden; text-overflow:ellipsis;
+    white-space:nowrap; flex:1}
+  .artitem .stt{font-size:11px; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:1px 7px}
+  .artitem .stt.gone{color:#a89b96; border-color:#c9b6b0}
+  .artitem .ln{font-size:12px; color:var(--muted); margin:3px 0 0; word-break:break-all}
+  .artitem .md{font-size:12.5px; margin:3px 0 0; font-variant-numeric:tabular-nums}
+  .artitem .md b{font-weight:700}
+  .artitem .acts{display:flex; gap:5px; flex-wrap:wrap; margin:6px 0 0}
+  .artitem .partial{font-size:10.5px; color:var(--muted)}
+  .artnone{border:1px dashed var(--line); border-radius:10px; padding:10px; margin-top:9px; background:var(--chip)}
+  .artnone b{font-size:13px}
+  .artnone p{margin:4px 0 0; font-size:12px; color:var(--muted)}
+  .artprev{margin:8px 0 0; border-left:3px solid var(--green2); padding:2px 0 2px 9px}
+  .artprev .t{font-size:13px; font-weight:700}
+  .artprev .d{font-size:12px; color:var(--muted); margin-top:2px}
+  .artfoot{display:flex; gap:6px; flex-wrap:wrap; margin-top:9px}
+
   /* ── 신축 규모 가계산 ── */
   .calcCard .paper{
     margin-top:9px; padding:11px; border:1px solid var(--line); border-radius:10px;
@@ -765,6 +812,14 @@
     <button class="tab" type="button" data-tab="ledger">공적장부</button>
     <button class="tab" type="button" data-tab="aura">송파아우라</button>
   </nav>
+
+  <div class="artbar" id="artBar"{% if not admin %} hidden{% endif %}>
+    <div class="arow">
+      <input id="artQ" type="search" placeholder="네이버 매물번호 또는 링크 입력 (예: 2664323309)" autocomplete="off" enterkeyhint="search" aria-label="네이버 매물번호 또는 링크">
+      <button class="go" id="btnArt" type="button" title="매물번호로 내 매물·경쟁 매물·주택에서 한 번에 찾기">조회</button>
+    </div>
+    <div id="artOut" hidden></div>
+  </div>
 
   <section class="view" id="viewBoard">
     <div class="metarow">
@@ -4672,6 +4727,188 @@
     window.scrollTo(0, 0);
   }
 
+  /* ── 네이버 매물번호 조회 ──
+     매물번호(또는 네이버부동산 링크) 하나로 `내 매물`·`경쟁 매물`·`주택`을 한 번에 찾는다.
+     서버 GET /api/article-lookup 이 결과를 주고, 화면은 탭 위 조회줄 밑에 카드로 보여 준다. */
+  var ART = { busy: false, q: "" };
+
+  function artAddr(it){
+    var d = String(it.dong || "").trim(), a = String(it.addr || "").trim();
+    if (!a) return d;
+    if (d && a.indexOf(d) < 0) return a + " (" + d + ")";
+    return a;
+  }
+
+  function artArea(it){
+    var py = Number(it.pyeong) || 0, m2 = Number(it.m2) || 0;
+    if (!py && m2) py = m2 / PYEONG_M2;
+    if (!m2 && py) m2 = py * PYEONG_M2;
+    if (!(py || m2)) return "";
+    return f1(py) + "평 (" + f1(m2) + "㎡)";
+  }
+
+  function artItem(it){
+    var box = el("div", "artitem");
+    var top = el("div", "it");
+    var bcls = "badge" + (it.kind === "competitor" ? " b-comp" : (it.kind === "housing" ? " b-house" : ""));
+    top.appendChild(el("span", bcls, it.kind_label || ""));
+    var nm = String(it.name || "").trim() || (it.kind === "competitor" ? (it.realtor || "경쟁 매물") : "이름 없음");
+    top.appendChild(el("span", "nm", nm));
+    if (it.status) top.appendChild(el("span", "stt" + (it.gone ? " gone" : ""), it.status));
+    box.appendChild(top);
+
+    var line = artAddr(it);
+    if (line) box.appendChild(el("p", "ln", line));
+
+    var bits = [];
+    if (it.type) bits.push(it.type);
+    if (it.trade) bits.push(it.trade);
+    if (bits.length || it.price){
+      var md = el("p", "md");
+      if (bits.length) md.appendChild(document.createTextNode(bits.join(" · ") + (it.price ? " · " : "")));
+      if (it.price) md.appendChild(el("b", null, it.price));
+      box.appendChild(md);
+    }
+
+    var ex = [];
+    var area = artArea(it);
+    if (area) ex.push(area);
+    if (it.floor) ex.push(it.floor);
+    if (it.realtor) ex.push(it.realtor);
+    if (it.agent) ex.push("담당 " + it.agent);
+    if (it.date) ex.push(it.date);
+    if (ex.length) box.appendChild(el("p", "ln", ex.join(" · ")));
+    if (it.memo){
+      var memo = el("p", "memo", it.memo);
+      memo.addEventListener("click", function(){ memo.classList.toggle("open"); });
+      box.appendChild(memo);
+    }
+
+    var acts = el("div", "acts");
+    if (line){
+      var lb = el("button", "lk", "공적장부 조회");
+      lb.type = "button";
+      lb.addEventListener("click", function(){ goLedger(it.addr || it.dong || ""); });
+      acts.appendChild(lb);
+    }
+    if (it.naver_url){
+      var a = el("a", "lk", "네이버에서 보기 ↗");
+      a.href = it.naver_url;
+      a.target = "_blank";
+      a.rel = "noreferrer";
+      acts.appendChild(a);
+    }
+    if (it.article_no && !it.exact) acts.appendChild(el("span", "partial", "번호 " + it.article_no));
+    if (acts.children.length) box.appendChild(acts);
+    return box;
+  }
+
+  function renderArticle(j){
+    var out = $("artOut");
+    out.textContent = "";
+    out.hidden = false;
+    var card = el("div", "artcard");
+    var head = el("div", "ah");
+    head.appendChild(el("b", null, "네이버 매물번호 조회"));
+    head.appendChild(el("span", "num", j.article_no || ""));
+    var x = el("button", "x", "✕");
+    x.type = "button";
+    x.title = "닫기";
+    x.addEventListener("click", closeArticle);
+    head.appendChild(x);
+    card.appendChild(head);
+
+    var c = j.counts || {};
+    var sum = el("div", "artsum");
+    [["내 매물", c.listings], ["경쟁 매물", c.competitors], ["주택", c.housing]].forEach(function(p, i){
+      if (i) sum.appendChild(document.createTextNode(" · "));
+      sum.appendChild(document.createTextNode(p[0] + " "));
+      sum.appendChild(el("b", null, String(Number(p[1]) || 0)));
+    });
+    card.appendChild(sum);
+
+    if (j.found){
+      var list = el("div", "artlist");
+      (j.listings || []).concat(j.competitors || [], j.housing || []).forEach(function(it){
+        list.appendChild(artItem(it));
+      });
+      card.appendChild(list);
+      var foot = el("div", "artfoot");
+      var open = el("a", "lk", "네이버부동산에서 바로 보기 ↗");
+      open.href = j.naver_url;
+      open.target = "_blank";
+      open.rel = "noreferrer";
+      foot.appendChild(open);
+      card.appendChild(foot);
+    } else {
+      var none = el("div", "artnone");
+      none.appendChild(el("b", null, "리더스 홈 DB(내 매물·경쟁 매물·주택)에 아직 없는 매물입니다."));
+      var ext = j.external || {};
+      if (ext.ok){
+        var pv = el("div", "artprev");
+        if (ext.title) pv.appendChild(el("div", "t", ext.title));
+        if (ext.description) pv.appendChild(el("div", "d", ext.description));
+        none.appendChild(pv);
+      } else {
+        none.appendChild(el("p", null, "네이버에서 매물 정보를 읽어 오지 못했습니다(" + (ext.error || "차단·로그인 화면") + "). 아래 버튼으로 직접 열어 확인해 주세요."));
+      }
+      card.appendChild(none);
+      var foot2 = el("div", "artfoot");
+      var open2 = el("a", "lk", "네이버부동산에서 바로 보기 ↗");
+      open2.href = j.naver_url;
+      open2.target = "_blank";
+      open2.rel = "noreferrer";
+      foot2.appendChild(open2);
+      card.appendChild(foot2);
+    }
+    out.appendChild(card);
+    try { out.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+    catch (e) { out.scrollIntoView(); }
+  }
+
+  function closeArticle(){
+    var out = $("artOut");
+    if (!out) return;
+    out.hidden = true;
+    out.textContent = "";
+  }
+
+  function lookupArticle(){
+    if (!$("artQ")) return;
+    var q = String($("artQ").value || "").trim();
+    if (!q){ toast("매물번호나 링크를 넣어 주세요"); return; }
+    if (ART.busy) return;
+    ART.busy = true;
+    var btn = $("btnArt");
+    var out = $("artOut");
+    btn.disabled = true;
+    btn.textContent = "조회 중";
+    out.hidden = false;
+    out.textContent = "";
+    out.appendChild(el("div", "skeleton", "매물번호로 내 매물·경쟁 매물·주택을 찾고 있습니다…"));
+    api("api/article-lookup?q=" + encodeURIComponent(q))
+      .then(function(j){ ART.q = q; renderArticle(j); })
+      .catch(function(e){
+        out.textContent = "";
+        var card = el("div", "artcard");
+        var head = el("div", "ah");
+        head.appendChild(el("b", null, "조회하지 못했습니다"));
+        var x = el("button", "x", "✕");
+        x.type = "button";
+        x.title = "닫기";
+        x.addEventListener("click", closeArticle);
+        head.appendChild(x);
+        card.appendChild(head);
+        card.appendChild(el("p", "ln", (e && e.message) || "잠시 뒤 다시 시도해 주세요."));
+        out.appendChild(card);
+      })
+      .then(function(){
+        ART.busy = false;
+        btn.disabled = false;
+        btn.textContent = "조회";
+      });
+  }
+
   /* ── 등록/수정 시트 ── */
   function pickRow(host, values, key){
     host.textContent = "";
@@ -4885,6 +5122,12 @@
       if (e.key === "Escape" && $("auraPostBack") && !$("auraPostBack").hidden) closeAuraPost();
     });
     $("q").addEventListener("input", function(e){ state.q = e.target.value; savePrefs(); renderBoard(); });
+    if ($("btnArt")){
+      $("btnArt").addEventListener("click", lookupArticle);
+      $("artQ").addEventListener("keydown", function(e){
+        if (e.key === "Enter"){ e.preventDefault(); lookupArticle(); }
+      });
+    }
     $("fDong").addEventListener("change", function(e){ state.dong = e.target.value; savePrefs(); renderBoard(); });
     $("fType").addEventListener("change", function(e){ state.type = e.target.value; savePrefs(); renderBoard(); });
     $("fTrade").addEventListener("change", function(e){ state.trade = e.target.value; savePrefs(); renderBoard(); });

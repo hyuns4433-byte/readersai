@@ -28,6 +28,7 @@ from concurrent.futures import TimeoutError as FuturesTimeout
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from html import escape as html_escape
+from html import unescape as html_unescape
 
 import requests
 from flask import (Flask, Response, abort, jsonify, redirect, render_template,
@@ -4735,6 +4736,225 @@ def purge_gone():
             deleted["listings"] += x(f"DELETE FROM listings WHERE id IN ({marks})", tuple(chunk))
     return jsonify(ok=True, date=base, days=days, cutoff=cutoff, deleted=deleted,
                    synced_at=now_iso())
+
+
+# ---------------------------------------------------------------- 네이버 매물번호 조회
+#
+# 매물번호 하나(또는 네이버부동산 링크)로 `내 매물`·`경쟁 매물`·`주택`을 한 번에 찾는다.
+# 화면 위 조회줄이 GET /api/article-lookup 을 부르고, DB에 없으면 네이버 매물 페이지의
+# 제목·설명만 살짝 읽어 와 "아직 우리 DB에 없는 매물"임을 보여 준다. 읽기는 실패해도
+# 조회 자체를 깨뜨리지 않는다.
+
+ARTICLE_NO_RE = re.compile(r"(?<!\d)(\d{6,})(?!\d)")
+
+
+def article_no_in(text):
+    """입력에서 네이버 매물번호(6자리 이상 숫자)를 꺼낸다. 못 찾으면 ''.
+
+    숫자만(`2664323309`), fin·m·new.land 링크(`/articles/2664323309`,
+    `/article/info/2664323309`, `?articleNo=2664323309`), "매물 2664323309"처럼
+    글 속에 번호만 있는 경우까지 받는다. 주소에서 번호를 꺼내는 규칙은
+    위의 `article_no_text` 것을 그대로 쓰고, 여기서는 숫자만 입력하거나
+    글 속에 넣은 경우를 더 받아 준다.
+    """
+    s = re.sub(r"\s+", "", str(text or ""))
+    if not s:
+        return ""
+    if re.fullmatch(r"\d{6,}", s):
+        return s
+    no = article_no_text(s)
+    if no:
+        return no
+    m = ARTICLE_NO_RE.search(s)
+    return m.group(1) if m else ""
+
+
+NAVER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
+
+
+def _og_value(html_text, *names):
+    """<meta property="og:title" content="..."> 같은 값을 꺼낸다(속성 순서 무관)."""
+    for name in names:
+        n = re.escape(name)
+        for pat in (
+            r"""<meta[^>]+(?:property|name)=["']""" + n + r"""["'][^>]*content=["']([^"']*)""",
+            r"""<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']""" + n + r"""["']""",
+        ):
+            m = re.search(pat, html_text, re.I)
+            if m:
+                v = re.sub(r"\s+", " ", html_unescape(m.group(1))).strip()
+                if v:
+                    return v
+    return ""
+
+
+def naver_article_preview(no):
+    """네이버 매물 페이지에서 제목·설명만 읽어 본다. 어떤 이유든 실패하면 조용히 포기.
+
+    네이버부동산은 로그인·차단 화면을 돌려 줄 수 있어, 4초 안에 못 읽으면 그만둔다.
+    이 함수는 조회 API를 절대 실패시키지 않는다 — 결과의 external.ok 로만 알린다.
+    """
+    url = FIN_ARTICLE_URL + str(no)
+    out = {"ok": False, "url": url, "title": "", "description": "", "error": ""}
+    try:
+        r = requests.get(
+            url,
+            headers={"User-Agent": NAVER_UA, "Accept-Language": "ko-KR,ko;q=0.9"},
+            timeout=4,
+        )
+    except Exception as e:
+        out["error"] = "네이버에 연결하지 못했습니다"
+        app.logger.info("매물 미리보기 연결 실패 %s: %s", no, e)
+        return out
+    if r.status_code != 200:
+        out["error"] = "네이버 응답 " + str(r.status_code)
+        return out
+    text = (r.text or "")[:400000]
+    out["title"] = _og_value(text, "og:title", "twitter:title")
+    out["description"] = _og_value(text, "og:description", "description")
+    out["ok"] = bool(out["title"] or out["description"])
+    if not out["ok"]:
+        out["error"] = "페이지에서 매물 정보를 읽지 못했습니다"
+    return out
+
+
+def _art_area(py=None, m2=None):
+    """평·㎡ 둘 다 돌려준다. 하나만 있으면 환산한다. (평, ㎡)"""
+    p = as_float(py)
+    m = as_float(m2)
+    if not p and m:
+        p = m / PYEONG
+    if not m and p:
+        m = p * PYEONG
+    return (round(p, 1) if p else None, round(m, 1) if m else None)
+
+
+def _art_listing(r, no):
+    py, m2 = _art_area(r.get("pyeong"))
+    real = article_no_in(r.get("source_url")) or no
+    return {
+        "kind": "listing", "kind_label": "내 매물",
+        "id": r["id"], "article_no": real, "exact": real == no,
+        "name": r["name"], "addr": r["addr"], "dong": r["dong"],
+        "type": r["type"], "trade": r["trade"], "price": r["price"],
+        "pyeong": py, "m2": m2, "floor": r["floor"],
+        "status": r["status"] or "", "gone": r["status"] == LISTING_STATUS_GONE,
+        "realtor": "", "agent": r["agent"] or "",
+        "memo": r["memo"] or "", "date": str(r["updated_at"] or "")[:10],
+        "source_url": r["source_url"] or "",
+        "naver_url": FIN_ARTICLE_URL + real,
+    }
+
+
+def _art_comp(r, no):
+    py, m2 = _art_area(r.get("pyeong"), r.get("area_excl"))
+    real = str(r["article_no"] or "").strip() or article_no_in(r.get("source_url")) or no
+    return {
+        "kind": "competitor", "kind_label": "경쟁 매물",
+        "id": r["id"], "article_no": real, "exact": real == no,
+        "name": "", "addr": r["addr"], "dong": r["dong"],
+        "type": r["btype"] or r["type"], "trade": r["trade"], "price": r["price"],
+        "pyeong": py, "m2": m2, "floor": r["floor"],
+        "status": r["status"] or COMP_STATUS_ON,
+        "gone": (r["status"] or "") == COMP_STATUS_GONE,
+        "realtor": r["realtor"], "agent": "",
+        "memo": r["memo"] or "", "date": r["snap_date"] or "",
+        "source_url": r["source_url"] or "",
+        "naver_url": FIN_ARTICLE_URL + real,
+    }
+
+
+def _art_house(r, no):
+    py, m2 = _art_area(r.get("area_py"), r.get("area_m2"))
+    real = str(r["article_no"] or "").strip() or article_no_in(r.get("source_url")) or no
+    return {
+        "kind": "housing", "kind_label": "주택",
+        "id": r["id"], "article_no": real, "exact": real == no,
+        "name": r["title"], "addr": r["addr"], "dong": r["dong"],
+        "type": r["house_type"], "trade": r["deal"], "price": r["price_txt"],
+        "pyeong": py, "m2": m2, "floor": r["floor"],
+        "status": r["status"] or HOUSE_STATUS_ON,
+        "gone": (r["status"] or "") == HOUSE_STATUS_GONE,
+        "realtor": r["realtor"], "agent": "",
+        "memo": r["desc_txt"] or "", "date": r["collect_date"] or "",
+        "source_url": r["source_url"] or "",
+        "naver_url": FIN_ARTICLE_URL + real,
+    }
+
+
+def _art_latest(rows, limit=20):
+    """같은 매물번호의 여러 날 자료는 가장 최근(먼저 온) 한 건만 남긴다."""
+    out, seen = [], set()
+    for r in rows:
+        key = str(r.get("article_no") or "").strip() or "id:" + str(r.get("id"))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(r)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _art_order(items):
+    """매물번호가 꼭 맞는 것 먼저, 그 안에서는 최신순."""
+    items.sort(key=lambda it: str(it.get("date") or ""), reverse=True)
+    items.sort(key=lambda it: 0 if it.get("exact") else 1)
+    return items
+
+
+@app.get("/api/article-lookup")
+def article_lookup():
+    """?q=매물번호 또는 네이버 링크 → 내 매물·경쟁 매물·주택에서 찾은 결과.
+
+    로그인은 `_guard`(before_request)가 다른 /api/* 와 똑같이 막는다.
+    찾지 못해도 200 + found:false 로 답하고, 그때만 네이버 페이지의 제목·설명을
+    시도해 본다(실패하면 external.ok:false).
+    """
+    init_db()
+    raw = (request.args.get("q") or "").strip()
+    no = article_no_in(raw)
+    if not no:
+        return jsonify(
+            ok=False,
+            error="네이버부동산 매물번호(숫자 6자리 이상) 또는 매물 링크를 입력해 주세요.",
+        ), 400
+
+    like = "%" + no + "%"
+    lrows = q(
+        "SELECT * FROM listings WHERE source_url LIKE ? ORDER BY id DESC", (like,)
+    )
+    crows = q(
+        "SELECT * FROM competitors WHERE article_no=? OR source_url LIKE ? "
+        "ORDER BY snap_date DESC, id DESC", (no, like)
+    )
+    hrows = q(
+        "SELECT * FROM housing WHERE article_no=? OR source_url LIKE ? "
+        "ORDER BY collect_date DESC, id DESC", (no, like)
+    )
+
+    listings_out = _art_order([_art_listing(r, no) for r in _art_latest(lrows)])
+    comps_out = _art_order([_art_comp(r, no) for r in _art_latest(crows)])
+    houses_out = _art_order([_art_house(r, no) for r in _art_latest(hrows)])
+    total = len(listings_out) + len(comps_out) + len(houses_out)
+
+    naver_url = FIN_ARTICLE_URL + no
+    if total:
+        external = {"ok": False, "url": naver_url, "title": "", "description": "",
+                    "skipped": True}
+    else:
+        external = naver_article_preview(no)
+        external["skipped"] = False
+
+    return jsonify(
+        ok=True, q=raw, article_no=no, naver_url=naver_url,
+        found=total > 0, total=total,
+        counts={"listings": len(listings_out), "competitors": len(comps_out),
+                "housing": len(houses_out)},
+        listings=listings_out, competitors=comps_out, housing=houses_out,
+        external=external,
+    )
 
 
 # ---------------------------------------------------------------- 실행

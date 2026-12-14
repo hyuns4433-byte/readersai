@@ -24,7 +24,7 @@ PIN_BAD = {"X-Admin-Pin": "test-pin-0000"}
 
 BLOCKED_GET = [
     "/", "/api/load", "/api/competitors", "/api/housing", "/api/aura",
-    "/api/aura/summary", "/api/listings.xlsx",
+    "/api/aura/summary", "/api/listings.xlsx", "/api/article-lookup?q=2664323309",
 ]
 BLOCKED_POST = [
     "/api/listings", "/api/settings", "/api/lookup", "/api/shares",
