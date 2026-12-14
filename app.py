@@ -1100,6 +1100,19 @@ def housing_columns():
         return set()
 
 
+def share_columns():
+    """shares 테이블에 실제로 있는 칸 이름(공유 링크 칸 자동 마이그레이션 점검용)."""
+    try:
+        if USE_PG:
+            rows = q("SELECT column_name AS name FROM information_schema.columns "
+                     "WHERE table_name='shares'")
+        else:
+            rows = q("PRAGMA table_info(shares)")
+        return {r["name"] for r in rows}
+    except Exception:
+        return set()
+
+
 HOUSING_NEW_COLS = ("status", "gone_date")
 
 
@@ -1117,6 +1130,7 @@ def healthz():
             excel_ok = False
         missing = [c for c in LISTING_NEW_COLS if c not in cols]
         missing += [c for c in COMP_NEW_COLS if c not in ccols]
+        missing += [f"shares.{c}" for c in SHARE_NEW_COLS if c not in share_columns()]
         missing += [f"housing.{c}" for c in HOUSING_NEW_COLS if c not in hcols]
         return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"), seed=_seed_status,
                        commit=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],
@@ -1140,6 +1154,9 @@ def healthz():
 SHARE_COLS = ("id", "title", "payload", "created_at", "client_name", "pin",
               "expires_at", "hide_exact_addr", "view_count", "last_viewed_at",
               "reactions_json", "cards")
+# healthz가 운영 DB에서 확인하는 칸 — 앱을 올렸는데 마이그레이션이 빠지면 바로 보이게.
+SHARE_NEW_COLS = ("client_name", "pin", "expires_at", "hide_exact_addr", "view_count",
+                  "last_viewed_at", "reactions_json", "cards")
 SHARE_EXPIRE_DEFAULT_DAYS = 14
 SHARE_EXPIRE_MAX_DAYS = 365
 SHARE_VIEW_DEDUPE_SEC = 1800   # 같은 손님이 30분 안에 새로고침해도 조회수는 한 번만
