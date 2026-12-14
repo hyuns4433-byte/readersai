@@ -93,6 +93,7 @@ Render 무료 웹서비스는 **다시 뜰 때 로컬 파일이 초기화**됩�
 | 매물 등록 / 수정 / 삭제 / 상태 변경 | 401 | ✅ |
 | 공공데이터 인증키 설정 | 401 | ✅ |
 | 경쟁 매물 동기화 API | 401 | ✅ (세션 또는 `X-Admin-Pin` 헤더) |
+| 네이버 매물번호 조회 API (`GET /api/article-lookup`) | 401 | ✅ |
 | 손님 추천 링크 `/s/<id>`, `/s/<id>.pdf` | ✅ | ✅ |
 | 상태확인 `/healthz` | ✅ | ✅ |
 
@@ -177,6 +178,25 @@ LEADERS_PIN=4821 \
 
 `competitors_2026-12-11.json` 은 `{"date": "...", "items": [...]}` 또는 `[...]` 둘 다 됩니다.
 (`X-Admin-Pin` 헤더는 관리자 세션 쿠키를 대신하는 자동화용 통로입니다. 이 값도 비밀번호이므로 스크립트·로그에 노출되지 않게 하세요.)
+
+---
+
+## 8-1. 네이버 매물번호로 한 번에 찾기
+
+화면 위 **네이버 매물번호 조회** 줄에 매물번호(`2664323309`)나 네이버부동산 링크
+(`https://fin.land.naver.com/articles/2664323309`, `?articleNo=…`, `m.land…/article/info/…`)를
+넣고 **조회**를 누르면 `내 매물`·`경쟁 매물`·`주택`에서 한 번에 찾아 줍니다.
+
+```
+GET https://<내-주소>/api/article-lookup?q=2664323309
+```
+
+- 응답: `{ok, article_no, naver_url, found, total, counts:{listings,competitors,housing},
+  listings:[…], competitors:[…], housing:[…], external:{ok,url,title,description}}`
+- 매물번호(숫자 6자리 이상)를 못 찾으면 `400` + `{"ok":false,"error":"…"}`.
+- DB에 없으면 `found:false` 로 답하고, 그때만 네이버 매물 페이지의 제목·설명을 4초 안에
+  읽어 봅니다(`external.ok`). 네이버가 막거나 느려도 조회는 실패하지 않습니다.
+- 경쟁 매물·주택은 같은 매물번호의 여러 날 자료 중 **가장 최근 한 건**만 보여 줍니다.
 
 ---
 
