@@ -15,6 +15,7 @@ import io
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -643,6 +644,7 @@ def init_db():
         migrate_competitors()
         migrate_housing()
         migrate_aura()
+        migrate_shares()
         _schema_ready["done"] = True
     seed_if_empty()
 
@@ -977,7 +979,7 @@ def _safe_next(nxt):
 # 로그인 없이 열어 두는 곳: 상태확인, 로그인/로그아웃, 손님 추천 링크, 정적 파일.
 PUBLIC_ENDPOINTS = {
     "healthz", "login", "do_login", "logout",
-    "view_share", "view_share_pdf", "static",
+    "view_share", "view_share_pdf", "share_unlock", "share_react", "static",
     "view_building_share", "view_building_share_pdf",
 }
 
@@ -1128,6 +1130,268 @@ def healthz():
 
 
 # ---------------------------------------------------------------- 손님 전용 공유
+#
+# 손님 브리핑 링크(/s/<sid>)는 로그인 없이 열린다. 그래서 여기서 만드는 화면·PDF에는
+# '손님에게 보여도 되는 모양'으로 다듬은 값만 넘긴다. 특히 상세 번지수 가리기
+# (hide_exact_addr)가 켜진 링크는 번지와 원문 링크를 지우고 좌표도 130m 옮겨서,
+# 화면 소스·지도 스크립트 어디에도 정확한 건물 위치가 남지 않게 한다.
+
+SHARE_COLS = ("id", "title", "payload", "created_at", "client_name", "pin",
+              "expires_at", "hide_exact_addr", "view_count", "last_viewed_at",
+              "reactions_json")
+SHARE_EXPIRE_DEFAULT_DAYS = 14
+SHARE_EXPIRE_MAX_DAYS = 365
+SHARE_VIEW_DEDUPE_SEC = 1800   # 같은 손님이 30분 안에 새로고침해도 조회수는 한 번만
+SHARE_OFFSET_M = 130.0         # 상세 번지를 가릴 때 좌표를 옮기는 거리(대략)
+
+
+def migrate_shares():
+    """이미 운영 중인 DB의 shares 표에 손님 브리핑용 칸을 붙인다.
+
+    손님 공유는 예전부터 `id·title·payload·created_at` 네 칸만 썼다. 고객명·비밀번호·
+    유효기간·번지 가리기·조회수·반응을 담으려면 칸이 더 필요한데, 운영 중인 표라
+    지우고 다시 만들 수 없다. 그래서 SQLite(PRAGMA로 확인)와 Postgres(IF NOT EXISTS)
+    각각에 맞는 방법으로 없는 칸만 붙이고, 이미 쌓인 링크는 기본값으로 그대로 남긴다.
+    """
+    cols = (
+        ("client_name", "TEXT", "''"),
+        ("pin", "TEXT", "''"),
+        ("expires_at", "TEXT", "''"),
+        ("hide_exact_addr", "INTEGER", "1"),
+        ("view_count", "INTEGER", "0"),
+        ("last_viewed_at", "TEXT", "''"),
+        ("reactions_json", "TEXT", "'{}'"),
+    )
+    try:
+        if USE_PG:
+            for name, typ, dflt in cols:
+                x(f"ALTER TABLE shares ADD COLUMN IF NOT EXISTS {name} {typ} NOT NULL DEFAULT {dflt}")
+        else:
+            have = {r["name"] for r in q("PRAGMA table_info(shares)")}
+            for name, typ, dflt in cols:
+                if name not in have:
+                    x(f"ALTER TABLE shares ADD COLUMN {name} {typ} NOT NULL DEFAULT {dflt}")
+    except Exception as e:  # 칸을 못 붙여도 예전처럼 링크는 열리게 둔다
+        app.logger.warning("shares 새 칸 마이그레이션 건너뜀: %s", e)
+
+
+# 상세 번지수 가리기: '석촌동 274-2' → '석촌동 일대', '방이동 122-17 3룸' → '방이동 일대 3룸'
+# 동·가·로·길 이름 뒤에 붙은 지번만 지운다. 번지 뒤에 '길'·'호'가 붙은 도로명(예: 45길)은
+# 숫자만 지우면 이름이 깨지므로 건드리지 않는다.
+_LOT_IN_DONG_RE = re.compile(
+    r"((?:[가-힣]{1,10}(?:동|가|로|길))\s+)\d{1,4}(?:-\d{1,4})?(?:\s*번지)?(?=\s|$|[,)]|·|\|)"
+)
+# 동 이름 없이 남은 '122-17' 같은 지번. 전화번호(010-8913-1255)는 세 마디라 걸리지 않는다.
+_BARE_LOT_RE = re.compile(r"(?<![\d-])\d{1,4}-\d{1,4}(?![\d-])")
+
+
+def mask_lot(text):
+    """지번(274-2)을 '일대'로 바꿔 정확한 건물을 가린다."""
+    s = str(text or "")
+    if not s:
+        return s
+    s = _LOT_IN_DONG_RE.sub(r"\1일대", s)
+    return _BARE_LOT_RE.sub("일대", s)
+
+
+def _offset_coords(lat, lng, seed):
+    """좌표를 결정적으로 약 130m 옮긴다(같은 링크·같은 매물이면 늘 같은 자리).
+
+    같은 동네 블록·역 근처까지만 보이게 해서 지도 핀으로 건물을 특정할 수 없게 한다.
+    """
+    try:
+        lat = float(lat)
+        lng = float(lng)
+    except (TypeError, ValueError):
+        return None, None
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
+        return None, None
+    if lat == 0 and lng == 0:
+        return None, None
+    h = hashlib.sha256(f"{seed}|{lat:.6f}|{lng:.6f}".encode("utf-8")).digest()
+    ang = (int.from_bytes(h[:4], "big") / 0xFFFFFFFF) * 2 * math.pi
+    dlat = (SHARE_OFFSET_M * math.cos(ang)) / 111320.0
+    dlng = (SHARE_OFFSET_M * math.sin(ang)) / max(1e-6, 111320.0 * math.cos(math.radians(lat)))
+    return round(lat + dlat, 6), round(lng + dlng, 6)
+
+
+def _share_row(sid):
+    """공유 링크 한 줄. 새 칸이 아직 없으면 예전 칸만으로 다시 읽는다."""
+    try:
+        rows = q(f"SELECT {', '.join(SHARE_COLS)} FROM shares WHERE id=?", (sid,))
+    except Exception:
+        app.logger.exception("shares 조회 실패 — 예전 칸만으로 다시 읽습니다")
+        rows = q("SELECT id, title, payload, created_at FROM shares WHERE id=?", (sid,))
+    return rows[0] if rows else None
+
+
+def _share_items(row):
+    try:
+        items = json.loads(row.get("payload") or "[]")
+    except Exception:
+        items = []
+    return [it for it in items if isinstance(it, dict)] if isinstance(items, list) else []
+
+
+def _share_pin(row):
+    return str(row.get("pin") or "").strip()
+
+
+def _share_hide(row):
+    """상세 번지수 가리기 여부(기본 켜짐)."""
+    v = row.get("hide_exact_addr")
+    if v is None or v == "":
+        return True
+    try:
+        return bool(int(v))
+    except (TypeError, ValueError):
+        return True
+
+
+def _share_expired(row):
+    exp = str(row.get("expires_at") or "").strip()
+    return bool(exp) and now_iso() > exp
+
+
+def _share_unlocked(sid):
+    return bool(session.get("share_unlocked_" + sid))
+
+
+def _share_reactions(row):
+    try:
+        d = json.loads(row.get("reactions_json") or "{}")
+    except Exception:
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def _share_reactions_for(view_items, reactions):
+    """화면에 넘길 반응(있는 항목만, 번호는 1부터)."""
+    out = {}
+    for k, v in reactions.items():
+        try:
+            idx = int(k)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(v, dict) or idx < 1 or idx > len(view_items):
+            continue
+        out[str(idx)] = {
+            "want": bool(v.get("want")),
+            "pass": bool(v.get("pass")),
+            "note": str(v.get("note") or ""),
+        }
+    return out
+
+
+def _share_view_items(items, sid, hide):
+    """손님에게 보여도 되는 모양으로 다듬은 매물 목록.
+
+    hide가 켜져 있으면 이름·주소·메모의 지번을 '일대'로 바꾸고, 원문 링크(정확한 주소로
+    이어지는 네이버 매물 주소)를 지우고, 좌표를 130m 옮긴다. 화면·지도 스크립트에는
+    이 결과만 넘기므로 원래 값이 남지 않는다.
+    """
+    out = []
+    for i, it in enumerate(items, 1):
+        name = str(it.get("name") or "")
+        addr = str(it.get("addr") or "")
+        memo = str(it.get("memo") or "")
+        url = str(it.get("source_url") or "")
+        lat, lng = it.get("lat"), it.get("lng")
+        if hide:
+            name, addr, memo = mask_lot(name), mask_lot(addr), mask_lot(memo)
+            url = ""
+            lat, lng = _offset_coords(lat, lng, f"{sid}|{i}")
+        out.append({
+            "idx": i,
+            "mine": bool(it.get("mine")),
+            "name": name,
+            "addr": addr,
+            "dong": str(it.get("dong") or ""),
+            "type": str(it.get("type") or ""),
+            "trade": str(it.get("trade") or ""),
+            "price": str(it.get("price") or ""),
+            "pyeong": it.get("pyeong"),
+            "area_excl": it.get("area_excl"),
+            "floor": str(it.get("floor") or ""),
+            "memo": memo,
+            "key_money": str(it.get("key_money") or ""),
+            "elevator": str(it.get("elevator") or ""),
+            "source_url": url,
+            "lat": lat,
+            "lng": lng,
+        })
+    return out
+
+
+def _reaction_summary(reactions, items):
+    """공유 현황에 쓰는 반응 요약(보고싶어요·패스·메모 수 + 항목별 내역)."""
+    rows = []
+    want_n = pass_n = note_n = 0
+    for k in sorted(reactions, key=lambda s: (len(str(s)), str(s))):
+        try:
+            idx = int(k)
+        except (TypeError, ValueError):
+            continue
+        r = reactions.get(k)
+        if not isinstance(r, dict):
+            continue
+        want, pas = bool(r.get("want")), bool(r.get("pass"))
+        note = str(r.get("note") or "")
+        want_n += 1 if want else 0
+        pass_n += 1 if pas else 0
+        note_n += 1 if note else 0
+        name = ""
+        if 1 <= idx <= len(items):
+            it = items[idx - 1]
+            name = str(it.get("name") or it.get("addr") or "")
+        rows.append({"idx": idx, "name": name, "want": want, "pass": pas,
+                     "note": note, "at": str(r.get("at") or "")})
+    return {"want_count": want_n, "pass_count": pass_n, "notes_count": note_n, "items": rows}
+
+
+def _share_kakao_text(title, url, count, client_name="", pin="", expires_at=""):
+    """카톡에 그대로 붙여 넣을 브리핑 문구."""
+    who = (client_name or "").strip()
+    if who and not who.endswith("님"):
+        who += "님"
+    lines = [f"[리더스부동산] {title}"]
+    lines.append(f"{who + ', ' if who else ''}요청하신 추천 매물 {count}건을 브리핑으로 정리했습니다.")
+    lines.append(f"▶ {url}")
+    if pin:
+        lines.append(f"🔒 열람 비밀번호: {pin}")
+    lines.append("보시고 '⭐ 보고싶어요 / 패스'와 방문 가능한 시간을 남겨 주시면 일정을 잡아 드리겠습니다.")
+    if expires_at:
+        lines.append(f"{expires_at[:10].replace('-', '.')}까지 열람하실 수 있습니다.")
+    lines.append("문의: 010-8913-1255")
+    lines.append("※ 안내드린 매물의 계약·조건 문의는 담당 중개사(리더스부동산)를 통해 진행 부탁드립니다.")
+    return "\n".join(lines)
+
+
+def _share_base_url():
+    return request.host_url.rstrip("/")
+
+
+def _count_share_view(row):
+    """조회수 +1, 마지막 열람 시각 기록. 30분 안의 새로고침은 세지 않는다."""
+    sid = str(row.get("id") or "")
+    if not sid:
+        return False
+    key = "share_seen_" + sid
+    now = time.time()
+    try:
+        last = float(session.get(key) or 0)
+    except (TypeError, ValueError):
+        last = 0.0
+    if now - last < SHARE_VIEW_DEDUPE_SEC:
+        return False
+    try:
+        x("UPDATE shares SET view_count=COALESCE(view_count,0)+1, last_viewed_at=? WHERE id=?",
+          (now_iso(), sid))
+    except Exception:
+        app.logger.warning("공유 조회수 기록 실패: %s", sid)
+        return False
+    session[key] = now
+    return True
 
 
 @app.post("/api/shares")
@@ -1168,36 +1432,234 @@ def create_share():
         })
     if not items:
         return jsonify(ok=False, error="유효한 매물이 없습니다."), 400
+
+    # 고객명·비밀번호·유효기간·번지 가리기 (모두 선택. 예전처럼 {title, items}만 보내도 된다)
+    client_name = clean(d.get("client_name"), 40)
+    pin = clean(d.get("pin"), 8)
+    if pin and not re.fullmatch(r"\d{4}", pin):
+        return jsonify(ok=False, error="비밀번호는 숫자 4자리로 정해 주세요."), 400
+    try:
+        days = int(d.get("expires_days", SHARE_EXPIRE_DEFAULT_DAYS))
+    except (TypeError, ValueError):
+        days = SHARE_EXPIRE_DEFAULT_DAYS
+    days = max(0, min(days, SHARE_EXPIRE_MAX_DAYS))
+    expires_at = ("" if days == 0 else
+                  (datetime.now(KST) + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S"))
+    hv = d.get("hide_exact_addr", True)
+    if hv is None:
+        hide = True
+    elif isinstance(hv, str):
+        hide = hv.strip().lower() not in ("", "0", "false", "no", "off", "n")
+    else:
+        hide = bool(hv)
+
     title = clean(d.get("title"), 80) or f"추천 매물 {len(items)}건"
     sid = secrets.token_urlsafe(6).replace("-", "a").replace("_", "b")
     now = now_iso()
     x(
-        "INSERT INTO shares(id, title, payload, created_at) VALUES(?,?,?,?)",
-        (sid, title, json.dumps(items, ensure_ascii=False), now),
+        "INSERT INTO shares(id, title, payload, created_at, client_name, pin, expires_at,"
+        " hide_exact_addr, view_count, last_viewed_at, reactions_json)"
+        " VALUES(?,?,?,?,?,?,?,?,0,'','{}')",
+        (sid, title, json.dumps(items, ensure_ascii=False), now, client_name, pin,
+         expires_at, 1 if hide else 0),
     )
-    base = request.host_url.rstrip("/")
-    return jsonify(ok=True, id=sid, url=f"{base}/s/{sid}", count=len(items))
+    url = f"{_share_base_url()}/s/{sid}"
+    return jsonify(
+        ok=True, id=sid, url=url, count=len(items),
+        client_name=client_name, has_pin=bool(pin), expires_at=expires_at,
+        hide_exact_addr=bool(hide),
+        kakao_text=_share_kakao_text(title, url, len(items), client_name, pin, expires_at),
+    )
+
+
+@app.get("/api/shares")
+def list_shares():
+    """최근에 손님에게 보낸 브리핑 링크와 그 반응(로그인한 팀원만)."""
+    init_db()
+    try:
+        rows = q(f"SELECT {', '.join(SHARE_COLS)} FROM shares"
+                 " ORDER BY created_at DESC, id DESC LIMIT 60")
+    except Exception:
+        app.logger.exception("shares 목록 조회 실패 — 예전 칸만으로 다시 읽습니다")
+        rows = q("SELECT id, title, payload, created_at FROM shares"
+                 " ORDER BY created_at DESC, id DESC LIMIT 60")
+    base = _share_base_url()
+    out = []
+    for r in rows:
+        items = _share_items(r)
+        title = r.get("title") or f"추천 매물 {len(items)}건"
+        pin = _share_pin(r)
+        expires_at = str(r.get("expires_at") or "")
+        try:
+            views = int(r.get("view_count") or 0)
+        except (TypeError, ValueError):
+            views = 0
+        url = f"{base}/s/{r.get('id')}"
+        out.append({
+            "id": r.get("id"),
+            "url": url,
+            "title": title,
+            "client_name": str(r.get("client_name") or ""),
+            "created_at": str(r.get("created_at") or ""),
+            "count": len(items),
+            "view_count": views,
+            "last_viewed_at": str(r.get("last_viewed_at") or ""),
+            "expires_at": expires_at,
+            "expired": _share_expired(r),
+            "has_pin": bool(pin),
+            "hide_exact_addr": _share_hide(r),
+            "reactions": _reaction_summary(_share_reactions(r), items),
+            "kakao_text": _share_kakao_text(title, url, len(items),
+                                            str(r.get("client_name") or ""), pin, expires_at),
+        })
+    return jsonify(ok=True, items=out, count=len(out))
+
+
+@app.delete("/api/shares/<sid>")
+def delete_share(sid):
+    """브리핑 링크를 지운다(= 손님에게 보낸 링크를 닫는다)."""
+    init_db()
+    sid = clean(sid, 32)
+    if not _share_row(sid):
+        return jsonify(ok=False, error="이미 없거나 닫힌 링크입니다."), 404
+    x("DELETE FROM shares WHERE id=?", (sid,))
+    return jsonify(ok=True, id=sid)
+
+
+def _share_page(sid, row):
+    """공유 링크 화면을 상태(만료·비밀번호·정상)에 맞춰 그린다."""
+    items = _share_items(row)
+    ctx = {
+        "not_found": False, "expired": False, "locked": False,
+        "pin_error": False,
+        "sid": sid,
+        "title": row.get("title") or f"추천 매물 {len(items)}건",
+        "created_at": str(row.get("created_at") or "")[:10],
+        "client_name": str(row.get("client_name") or ""),
+        "hide_exact_addr": _share_hide(row),
+        "has_pin": bool(_share_pin(row)),
+        "expires_at": str(row.get("expires_at") or ""),
+        "count": len(items),
+        "items": [], "reactions": {}, "map_items": [],
+    }
+    if _share_expired(row):
+        ctx["expired"] = True
+        return render_template("share.html", **ctx), 410
+    if _share_pin(row) and not _share_unlocked(sid):
+        ctx["locked"] = True
+        ctx["pin_error"] = bool(request.args.get("e"))
+        return render_template("share.html", **ctx)
+    _count_share_view(row)
+    view_items = _share_view_items(items, sid, _share_hide(row))
+    ctx["items"] = view_items
+    ctx["reactions"] = _share_reactions_for(view_items, _share_reactions(row))
+    ctx["map_items"] = [
+        {"idx": it["idx"], "name": it["name"] or it["addr"] or "매물",
+         "lat": it["lat"], "lng": it["lng"]}
+        for it in view_items if it.get("lat") and it.get("lng")
+    ]
+    return render_template("share.html", **ctx)
 
 
 @app.get("/s/<sid>")
 def view_share(sid):
     init_db()
     sid = clean(sid, 32)
-    rows = q("SELECT id, title, payload, created_at FROM shares WHERE id=?", (sid,))
-    if not rows:
-        return render_template("share.html", not_found=True, sid="", title="리더스 홈", items=[], created_at=""), 404
-    r = rows[0]
+    row = _share_row(sid)
+    if not row:
+        return render_template(
+            "share.html", not_found=True, expired=False, locked=False, pin_error=False,
+            sid="", title="리더스 홈", created_at="", client_name="", hide_exact_addr=True,
+            has_pin=False, expires_at="", count=0, items=[], reactions={}, map_items=[],
+        ), 404
+    return _share_page(sid, row)
+
+
+@app.post("/s/<sid>/unlock")
+def share_unlock(sid):
+    """손님이 4자리 비밀번호를 넣으면 그 브라우저 세션에서만 링크를 열어 준다."""
+    init_db()
+    sid = clean(sid, 32)
+    row = _share_row(sid)
+    if not row or _share_expired(row):
+        return redirect(url_for("view_share", sid=sid))
+    pin = _share_pin(row)
+    if not pin:
+        session["share_unlocked_" + sid] = True
+        return redirect(url_for("view_share", sid=sid))
+    ip = _client_ip()
+    fkey = f"share:{sid}:{ip}"
+    if _too_many(fkey):
+        return redirect(url_for("view_share", sid=sid, e="many"))
+    body = request.get_json(silent=True) or {}
+    given = clean(request.form.get("pin") or body.get("pin"), 8)
+    if given and hmac.compare_digest(given.encode("utf-8"), pin.encode("utf-8")):
+        with _fail_lock:
+            _fail.pop(fkey, None)
+        session["share_unlocked_" + sid] = True
+        return redirect(url_for("view_share", sid=sid))
+    _note_fail(fkey)
+    return redirect(url_for("view_share", sid=sid, e="pin"))
+
+
+@app.post("/s/<sid>/react")
+def share_react(sid):
+    """손님의 '⭐ 보고싶어요 / 패스 / 한 줄 메모'를 링크에 쌓아 둔다."""
+    init_db()
+    sid = clean(sid, 32)
+    row = _share_row(sid)
+    if not row:
+        return jsonify(ok=False, error="링크를 찾을 수 없습니다."), 404
+    if _share_expired(row):
+        return jsonify(ok=False, error="열람 기간이 끝난 링크입니다."), 410
+    if _share_pin(row) and not _share_unlocked(sid):
+        return jsonify(ok=False, error="비밀번호를 먼저 입력해 주세요."), 403
+    items = _share_items(row)
+    d = request.get_json(silent=True) or {}
     try:
-        items = json.loads(r["payload"])
-    except Exception:
-        items = []
-    return render_template(
-        "share.html",
-        not_found=False,
-        sid=r["id"],
-        title=r["title"] or f"추천 매물 {len(items)}건",
-        items=items,
-        created_at=(r["created_at"] or "")[:10],
+        idx = int(d.get("idx", d.get("item", 0)))
+    except (TypeError, ValueError):
+        idx = 0
+    if idx < 1 or idx > len(items):
+        return jsonify(ok=False, error="매물 번호가 맞지 않습니다."), 400
+    action = clean(d.get("action"), 10)
+    if action not in ("want", "pass", "note"):
+        if "want" in d:
+            action = "want"
+        elif "pass" in d:
+            action = "pass"
+        elif "note" in d:
+            action = "note"
+    reactions = _share_reactions(row)
+    cur = {"want": False, "pass": False, "note": "", "at": ""}
+    if isinstance(reactions.get(str(idx)), dict):
+        cur.update({k: v for k, v in reactions[str(idx)].items() if k in cur})
+    if action == "note":
+        cur["note"] = clean(d.get("note"), 200)
+    elif action in ("want", "pass"):
+        raw = d.get(action, d.get("value", True))
+        if isinstance(raw, str):
+            on = raw.strip().lower() not in ("", "0", "false", "no", "off", "n")
+        else:
+            on = bool(raw)
+        cur[action] = on
+        if on:  # 보고싶어요와 패스는 하나만 남는다
+            cur["pass" if action == "want" else "want"] = False
+    else:
+        return jsonify(ok=False, error="어떤 반응인지 알 수 없습니다."), 400
+    cur["at"] = now_iso()
+    if cur["want"] or cur["pass"] or cur["note"]:
+        reactions[str(idx)] = cur
+    else:
+        reactions.pop(str(idx), None)
+    x("UPDATE shares SET reactions_json=? WHERE id=?",
+      (json.dumps(reactions, ensure_ascii=False), sid))
+    saved = reactions.get(str(idx))
+    return jsonify(
+        ok=True, idx=idx,
+        item={"want": bool((saved or {}).get("want")), "pass": bool((saved or {}).get("pass")),
+              "note": str((saved or {}).get("note") or "")},
+        summary=_reaction_summary(reactions, items),
     )
 
 
@@ -1215,7 +1677,7 @@ def _pdf_font():
     return "HYGothic-Medium"
 
 
-def _build_share_pdf(title, items, created_at=""):
+def _build_share_pdf(title, items, created_at="", client_name=""):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
@@ -1278,6 +1740,9 @@ def _build_share_pdf(title, items, created_at=""):
         Paragraph(html_escape(title or f"추천 매물 {len(items)}건"), st_title),
         Paragraph(html_escape(f"총 {len(items)}건" + (f" · {created_at}" if created_at else "")), st_sub),
     ]
+    if client_name:
+        who = client_name if client_name.endswith("님") else client_name + "님"
+        story.append(Paragraph(html_escape(f"{who}께 드리는 추천 매물 브리핑입니다."), st_sub))
     for idx, it in enumerate(items, 1):
         name = html_escape(str(it.get("name") or it.get("addr") or "추천 매물"))
         tag = html_escape(" · ".join(x for x in [it.get("type"), it.get("trade")] if x))
@@ -1347,18 +1812,20 @@ def _build_share_pdf(title, items, created_at=""):
 
 @app.get("/s/<sid>.pdf")
 def view_share_pdf(sid):
+    """브리핑 PDF — 화면과 똑같이 만료·비밀번호·번지 가리기를 지킨다."""
     init_db()
     sid = clean(sid, 32)
-    rows = q("SELECT id, title, payload, created_at FROM shares WHERE id=?", (sid,))
-    if not rows:
+    row = _share_row(sid)
+    if not row:
         abort(404)
-    r = rows[0]
-    try:
-        items = json.loads(r["payload"])
-    except Exception:
-        items = []
-    title = r["title"] or f"추천 매물 {len(items)}건"
-    pdf_bytes = _build_share_pdf(title, items, (r["created_at"] or "")[:10])
+    if _share_expired(row):
+        abort(410)
+    if _share_pin(row) and not _share_unlocked(sid):
+        return redirect(url_for("view_share", sid=sid))  # 비밀번호는 화면에서 받는다
+    title = row.get("title") or f"추천 매물 {len(_share_items(row))}건"
+    items = _share_view_items(_share_items(row), sid, _share_hide(row))
+    pdf_bytes = _build_share_pdf(title, items, str(row.get("created_at") or "")[:10],
+                                 str(row.get("client_name") or ""))
     fname = re.sub(r'[\\/:*?"<>|]+', "_", title).strip() or "leaders_listings"
     disp = f"attachment; filename=\"leaders_{sid}.pdf\"; filename*=UTF-8''{urllib.parse.quote(fname + '.pdf')}"
     return Response(pdf_bytes, mimetype="application/pdf", headers={"Content-Disposition": disp})

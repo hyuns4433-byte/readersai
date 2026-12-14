@@ -112,7 +112,7 @@
     font-size:13px; font-weight:700; border-radius:10px; padding:8px 14px; cursor:pointer;
   }
   .add:active{opacity:.85}
-  .mbtns{display:flex; align-items:center; gap:6px}
+  .mbtns{display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end}
 
   /* ── 매물 표찰 ── */
   .grid{display:grid; grid-template-columns:minmax(0,1fr); gap:10px}
@@ -806,6 +806,43 @@
     border:1.25px solid var(--line); border-radius:10px; padding:10px; color:var(--ink);
     word-break:break-all; user-select:all;
   }
+  /* ── 손님 브리핑 링크 만들기 ── */
+  .chk{
+    display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:var(--ink);
+    background:var(--chip); border:1px solid var(--line); border-radius:10px; padding:9px 10px;
+  }
+  .chk input{width:17px; height:17px; accent-color:var(--green2); margin:0}
+  .chk em{font-style:normal; font-size:10.5px; font-weight:700; color:var(--green2)}
+  .hint{font-size:11.5px; color:var(--muted); line-height:1.5; margin:2px 2px 8px}
+  #shareKakao{
+    width:100%; font-family:inherit; font-size:12.5px; line-height:1.55; color:var(--ink);
+    background:var(--chip); border:1.25px solid var(--line); border-radius:10px; padding:10px;
+    resize:vertical; min-height:120px;
+  }
+  /* ── 공유 현황 ── */
+  .shlist{display:grid; gap:9px}
+  .shrow{border:1px solid var(--line); border-radius:11px; padding:10px 11px; background:var(--card)}
+  .shrow .shtop{display:flex; align-items:flex-start; justify-content:space-between; gap:8px}
+  .shrow .shtop b{font-size:13.5px; line-height:1.35}
+  .shstat{
+    flex:0 0 auto; font-size:10.5px; font-weight:700; border-radius:999px; padding:2px 8px;
+    border:1px solid var(--line); background:var(--chip); color:var(--muted);
+  }
+  .shstat.gone{color:#b3452f; border-color:#e5b6ab}
+  .shstat.live{color:var(--green2); border-color:var(--green2)}
+  .shmeta{font-size:11.5px; color:var(--muted); margin-top:3px; font-variant-numeric:tabular-nums}
+  .shnotes{margin-top:6px; display:grid; gap:4px}
+  .shnote{font-size:12px; line-height:1.45; background:var(--chip); border-radius:7px; padding:6px 8px}
+  .shnote b{font-weight:700}
+  .shnote .tagw{color:var(--green2); font-weight:700}
+  .shacts{display:flex; gap:6px; flex-wrap:wrap; margin-top:8px}
+  .shacts button, .shacts a{
+    font-family:inherit; font-size:11.5px; font-weight:700; text-decoration:none; cursor:pointer;
+    color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px;
+    padding:6px 9px;
+  }
+  .shacts button.del{color:#b3452f}
+  .shnone{font-size:12.5px; color:var(--muted); padding:16px 4px; text-align:center}
 </style>
 </head>
 <body>
@@ -855,6 +892,7 @@
     <div class="metarow">
       <span class="count" id="countText">불러오는 중…</span>
       <div class="mbtns">
+        <button class="mini ghost" id="btnShares" type="button" title="손님에게 보낸 브리핑 링크의 조회·반응을 봅니다">공유 현황</button>
         <button class="mini ghost" id="btnXlsx" type="button" title="필터와 상관없이 내 매물 전체를 엑셀로 저장">엑셀 저장</button>
         <button class="add" id="btnAdd" type="button"{% if not admin %} hidden{% endif %}>＋ 매물 등록</button>
       </div>
@@ -1258,25 +1296,68 @@
 <div class="sheet-back" id="shareModal" hidden>
   <div class="sheet">
     <div class="grip"></div>
-    <h2>손님 전용 추천 링크</h2>
+    <h2>손님 전용 브리핑 링크</h2>
     <p class="sub" id="shareSub">체크한 매물만 깔끔하게 보입니다. (관리자 메뉴·경쟁사 정보 제외)</p>
     <div class="fld">
       <label for="shareTitle">제목 (선택)</label>
       <input id="shareTitle" type="text" placeholder="예: 방이동·잠실동 추천 상가">
     </div>
+    <div class="row2">
+      <div class="fld">
+        <label for="shareClient">고객명 (선택)</label>
+        <input id="shareClient" type="text" maxlength="40" placeholder="예: 김 사장님">
+      </div>
+      <div class="fld">
+        <label for="sharePin">비밀번호 (선택·4자리)</label>
+        <input id="sharePin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="예: 1234">
+      </div>
+    </div>
+    <div class="row2">
+      <div class="fld">
+        <label for="shareDays">유효기간 (일)</label>
+        <input id="shareDays" type="number" min="0" max="365" step="1" inputmode="numeric" value="14">
+      </div>
+      <div class="fld">
+        <label>손님에게 보이는 범위</label>
+        <label class="chk"><input id="shareHide" type="checkbox" checked> 상세 번지수 가리기 <em>권장</em></label>
+      </div>
+    </div>
+    <div class="hint">0일이면 기간 제한 없이 열립니다. 번지수를 가리면 주소의 지번이 '일대'로 바뀌고, 지도 핀도 동네 블록 기준으로 옮겨 보입니다.</div>
     <div id="shareResult" hidden>
       <div class="fld">
         <label>공유 주소</label>
         <div class="share-url" id="shareUrlBox"></div>
       </div>
+      <div class="fld">
+        <label for="shareKakao">카톡 브리핑 문구 (그대로 붙여 넣기)</label>
+        <textarea id="shareKakao" readonly rows="7"></textarea>
+      </div>
+      <div class="hint">비밀번호 줄은 따로 알려 주실 거면 지우고 보내세요.</div>
     </div>
     <div class="err" id="shareErr"></div>
+    <div class="bs-acts" id="shareActs" hidden>
+      <button class="strong" id="shareCopy" type="button">링크 복사</button>
+      <button id="shareKakaoCopy" type="button">카톡 문구 복사</button>
+      <button id="shareOpen" type="button">링크 열기</button>
+      <button id="shareNative" type="button" hidden>공유하기</button>
+    </div>
     <div class="sheet-foot">
       <button class="cancel" id="shareClose" type="button">닫기</button>
       <button class="save" id="sharePdf" type="button">PDF 저장</button>
       <button class="save" id="shareGen" type="button">링크 생성</button>
-      <button class="save" id="shareCopy" type="button" hidden>링크 복사</button>
-      <button class="save" id="shareNative" type="button" hidden>공유하기</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-back" id="sharesModal" hidden>
+  <div class="sheet">
+    <div class="grip"></div>
+    <h2>공유 현황</h2>
+    <p class="sub">손님이 링크를 연 횟수와 '보고싶어요·패스', 남긴 메모를 여기서 봅니다.</p>
+    <div class="shlist" id="sharesList"></div>
+    <div class="err" id="sharesErr"></div>
+    <div class="bs-acts">
+      <button class="wide" id="sharesClose" type="button">닫기</button>
     </div>
   </div>
 </div>
@@ -5537,6 +5618,7 @@
   var PICKED = new Map();
   var lastShareUrl = "";
   var lastShareId = "";
+  var lastShareKakao = "";
   function updatePickBar(){
     var bar = $("pickBar");
     if (!bar) return;
@@ -5561,13 +5643,73 @@
   function resetShareModal(){
     lastShareUrl = "";
     lastShareId = "";
+    lastShareKakao = "";
     $("shareTitle").value = "";
+    if ($("shareClient")) $("shareClient").value = "";
+    if ($("sharePin")) $("sharePin").value = "";
+    if ($("shareDays")) $("shareDays").value = "14";
+    if ($("shareHide")) $("shareHide").checked = true;
     $("shareResult").hidden = true;
     $("shareUrlBox").textContent = "";
+    if ($("shareKakao")) $("shareKakao").value = "";
     $("shareErr").textContent = "";
     $("shareGen").hidden = false;
-    $("shareCopy").hidden = true;
-    $("shareNative").hidden = true;
+    $("shareGen").disabled = false;
+    $("shareGen").textContent = "링크 생성";
+    $("shareActs").hidden = true;
+    $("shareNative").hidden = !navigator.share;
+  }
+  /* 브리핑 링크 만들 때 함께 보내는 값 — 고객명·4자리 비밀번호·유효기간·번지 가리기.
+     비워 두면 서버 기본값(14일, 번지 가리기 켜짐)으로 만든다. */
+  function sharePayload(){
+    var days = $("shareDays") ? String($("shareDays").value).trim() : "";
+    return {
+      title: $("shareTitle").value.trim(),
+      client_name: $("shareClient") ? $("shareClient").value.trim() : "",
+      pin: $("sharePin") ? $("sharePin").value.trim() : "",
+      expires_days: days === "" ? 14 : Math.max(0, Math.min(365, Number(days) || 0)),
+      hide_exact_addr: $("shareHide") ? $("shareHide").checked : true,
+      items: Array.from(PICKED.values())
+    };
+  }
+  function fillShareResult(j){
+    lastShareId = j.id;
+    lastShareUrl = j.url;
+    lastShareKakao = j.kakao_text || j.url;
+    $("shareUrlBox").textContent = j.url;
+    if ($("shareKakao")) $("shareKakao").value = lastShareKakao;
+    $("shareResult").hidden = false;
+    $("shareGen").hidden = true;
+    $("shareActs").hidden = false;
+    $("shareNative").hidden = !navigator.share;
+  }
+  async function createShare(){
+    var p = sharePayload();
+    if (p.pin && !/^\d{4}$/.test(p.pin)){
+      $("shareErr").textContent = "비밀번호는 숫자 4자리로 정해 주세요.";
+      return null;
+    }
+    var r = await fetch("/api/shares", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(p)
+    });
+    var j = await r.json();
+    if (!r.ok || !j.ok) throw new Error(j.error || "링크 생성에 실패했습니다.");
+    return j;
+  }
+  function copyText(text, okMsg){
+    if (!text) return;
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ toast(okMsg); },
+        function(){ toast("길게 눌러 복사해 주세요."); });
+      return;
+    }
+    var t = document.createElement("textarea");
+    t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.appendChild(t); t.select();
+    try { document.execCommand("copy"); toast(okMsg); } catch(e){ toast("길게 눌러 복사해 주세요."); }
+    document.body.removeChild(t);
   }
   if ($("pickClear")){
     $("pickClear").addEventListener("click", function(){
@@ -5593,30 +5735,16 @@
       var btn = $("shareGen");
       btn.disabled = true; btn.textContent = "만드는 중…";
       try {
-        var r = await fetch("/api/shares", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: $("shareTitle").value.trim(),
-            items: Array.from(PICKED.values())
-          })
-        });
-        var j = await r.json();
-        if (!r.ok || !j.ok){
-          $("shareErr").textContent = j.error || "링크 생성에 실패했습니다.";
-        } else {
-          lastShareId = j.id;
-          lastShareUrl = j.url;
-          $("shareUrlBox").textContent = j.url;
-          $("shareResult").hidden = false;
-          $("shareGen").hidden = true;
-          $("shareCopy").hidden = false;
-          if (navigator.share) $("shareNative").hidden = false;
+        var j = await createShare();
+        if (j){
+          fillShareResult(j);
+          toast(j.has_pin ? "비밀번호가 걸린 브리핑 링크를 만들었습니다." : "브리핑 링크를 만들었습니다.");
         }
       } catch(e){
-        $("shareErr").textContent = "연결 오류가 발생했습니다.";
+        $("shareErr").textContent = (e && e.message) || "연결 오류가 발생했습니다.";
       } finally {
-        btn.disabled = false; btn.textContent = "링크 생성";
+        btn.disabled = false;
+        if (!$("shareGen").hidden) btn.textContent = "링크 생성";
       }
     });
   }
@@ -5630,43 +5758,31 @@
       var btn = $("sharePdf");
       btn.disabled = true; btn.textContent = "PDF 만드는 중…";
       try {
-        var r = await fetch("/api/shares", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: $("shareTitle").value.trim(),
-            items: Array.from(PICKED.values())
-          })
-        });
-        var j = await r.json();
-        if (!r.ok || !j.ok){
-          $("shareErr").textContent = j.error || "PDF 생성에 실패했습니다.";
-        } else {
-          lastShareId = j.id;
-          lastShareUrl = j.url;
-          $("shareUrlBox").textContent = j.url;
-          $("shareResult").hidden = false;
-          $("shareGen").hidden = true;
-          $("shareCopy").hidden = false;
-          if (navigator.share) $("shareNative").hidden = false;
+        var j = await createShare();
+        if (j){
+          fillShareResult(j);
           window.location.href = "/s/" + encodeURIComponent(j.id) + ".pdf";
         }
       } catch(e){
-        $("shareErr").textContent = "연결 오류가 발생했습니다.";
+        $("shareErr").textContent = (e && e.message) || "연결 오류가 발생했습니다.";
       } finally {
         btn.disabled = false; btn.textContent = "PDF 저장";
       }
     });
   }
   if ($("shareCopy")){
-    $("shareCopy").addEventListener("click", async function(){
-      if (!lastShareUrl) return;
-      try {
-        await navigator.clipboard.writeText(lastShareUrl);
-        toast("손님 전용 링크가 복사되었습니다.");
-      } catch(e){
-        toast("링크를 길게 눌러 복사해 주세요.");
-      }
+    $("shareCopy").addEventListener("click", function(){
+      copyText(lastShareUrl, "손님 전용 링크가 복사되었습니다.");
+    });
+  }
+  if ($("shareKakaoCopy")){
+    $("shareKakaoCopy").addEventListener("click", function(){
+      copyText(lastShareKakao || lastShareUrl, "카톡 브리핑 문구가 복사되었습니다.");
+    });
+  }
+  if ($("shareOpen")){
+    $("shareOpen").addEventListener("click", function(){
+      if (lastShareUrl) window.open(lastShareUrl, "_blank", "noopener");
     });
   }
   if ($("shareNative")){
@@ -5675,10 +5791,145 @@
       try {
         await navigator.share({
           title: $("shareTitle").value.trim() || "리더스 홈 추천 매물",
+          text: lastShareKakao || undefined,
           url: lastShareUrl
         });
       } catch(e){}
     });
+  }
+
+  /* ── 공유 현황: 손님에게 보낸 브리핑 링크의 조회·반응 ── */
+  function smallBtn(label, cls, onClick){
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    if (cls) b.className = cls;
+    b.addEventListener("click", onClick);
+    return b;
+  }
+  function shareRowNode(it){
+    var row = document.createElement("div");
+    row.className = "shrow";
+    var top = document.createElement("div");
+    top.className = "shtop";
+    var t = document.createElement("b");
+    t.textContent = it.title || "추천 매물";
+    top.appendChild(t);
+    var st = document.createElement("span");
+    st.className = "shstat " + (it.expired ? "gone" : "live");
+    st.textContent = it.expired ? "기간 만료" : "열람 가능";
+    top.appendChild(st);
+    row.appendChild(top);
+
+    var bits = [];
+    if (it.client_name) bits.push(it.client_name);
+    bits.push((it.created_at || "").slice(0, 10).replace(/-/g, "."));
+    bits.push("매물 " + (it.count || 0) + "건");
+    bits.push("조회 " + (it.view_count || 0) + "회");
+    if (it.last_viewed_at) bits.push("마지막 " + it.last_viewed_at.slice(5, 16).replace(/-/g, ".").replace("T", " "));
+    if (it.has_pin) bits.push("🔒 비밀번호");
+    if (it.hide_exact_addr) bits.push("번지 가림");
+    if (it.expires_at) bits.push(it.expires_at.slice(0, 10).replace(/-/g, ".") + "까지");
+    var meta = document.createElement("div");
+    meta.className = "shmeta";
+    meta.textContent = bits.join(" · ");
+    row.appendChild(meta);
+
+    var re = it.reactions || {};
+    var count = document.createElement("div");
+    count.className = "shmeta";
+    count.textContent = "⭐ 보고싶어요 " + (re.want_count || 0) + " · 패스 " + (re.pass_count || 0) + " · 메모 " + (re.notes_count || 0);
+    row.appendChild(count);
+
+    var notes = (re.items || []).filter(function(x){ return x.note || x.want || x.pass; });
+    if (notes.length){
+      var box = document.createElement("div");
+      box.className = "shnotes";
+      notes.forEach(function(x){
+        var line = document.createElement("div");
+        line.className = "shnote";
+        var who = document.createElement("b");
+        who.textContent = (x.idx || "") + "번 " + (x.name || "매물");
+        line.appendChild(who);
+        var tag = [];
+        if (x.want) tag.push("⭐ 보고싶어요");
+        if (x.pass) tag.push("패스");
+        if (tag.length){
+          var tg = document.createElement("span");
+          tg.className = "tagw";
+          tg.textContent = " " + tag.join("·");
+          line.appendChild(tg);
+        }
+        if (x.note){
+          var nt = document.createElement("div");
+          nt.textContent = x.note;
+          line.appendChild(nt);
+        }
+        box.appendChild(line);
+      });
+      row.appendChild(box);
+    }
+
+    var acts = document.createElement("div");
+    acts.className = "shacts";
+    var open = document.createElement("a");
+    open.href = it.url; open.target = "_blank"; open.rel = "noopener"; open.textContent = "열기";
+    acts.appendChild(open);
+    acts.appendChild(smallBtn("링크 복사", null, function(){ copyText(it.url, "링크가 복사되었습니다."); }));
+    if (it.kakao_text) acts.appendChild(smallBtn("카톡 문구", null, function(){ copyText(it.kakao_text, "카톡 브리핑 문구가 복사되었습니다."); }));
+    acts.appendChild(smallBtn("삭제", "del", function(){
+      if (!confirm("이 브리핑 링크를 닫을까요? 손님이 링크를 열 수 없게 됩니다.")) return;
+      fetch("/api/shares/" + encodeURIComponent(it.id), { method: "DELETE" })
+        .then(function(r){ return r.json().then(function(j){ return { ok: r.ok && j && j.ok, j: j || {} }; }); })
+        .then(function(res){
+          if (!res.ok){ toast((res.j && res.j.error) || "삭제하지 못했습니다."); return; }
+          toast("브리핑 링크를 닫았습니다.");
+          loadShares();
+        })
+        .catch(function(){ toast("연결 오류가 발생했습니다."); });
+    }));
+    row.appendChild(acts);
+    return row;
+  }
+  async function loadShares(){
+    var list = $("sharesList");
+    if (!list) return;
+    $("sharesErr").textContent = "";
+    list.innerHTML = "";
+    var loading = document.createElement("div");
+    loading.className = "shnone";
+    loading.textContent = "불러오는 중…";
+    list.appendChild(loading);
+    try {
+      var r = await fetch("/api/shares", { credentials: "same-origin" });
+      var j = await r.json();
+      list.innerHTML = "";
+      if (!r.ok || !j.ok){
+        $("sharesErr").textContent = (j && j.error) || "공유 현황을 불러오지 못했습니다.";
+        return;
+      }
+      var items = j.items || [];
+      if (!items.length){
+        var none = document.createElement("div");
+        none.className = "shnone";
+        none.textContent = "아직 손님에게 보낸 브리핑이 없습니다. 매물을 체크하고 '손님 전용 링크 만들기'를 눌러 보세요.";
+        list.appendChild(none);
+        return;
+      }
+      items.forEach(function(it){ list.appendChild(shareRowNode(it)); });
+    } catch(e){
+      list.innerHTML = "";
+      $("sharesErr").textContent = "연결 오류가 발생했습니다.";
+    }
+  }
+  if ($("btnShares")){
+    $("btnShares").addEventListener("click", function(){
+      $("sharesModal").hidden = false;
+      loadShares();
+    });
+  }
+  if ($("sharesClose")){
+    $("sharesClose").addEventListener("click", function(){ $("sharesModal").hidden = true; });
   }
 
   if ($("bshareClose")){
