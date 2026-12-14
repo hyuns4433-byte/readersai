@@ -83,6 +83,21 @@ def run():
     r = c.get("/api/nope")
     check(r.status_code == 401, f"없는 API /api/nope → {r.status_code} (자료 없음)")
 
+    print("/healthz — DB 오류 때 문구가 새지 않는지")
+    orig_q = leaders.q
+
+    def boom(*a, **k):
+        raise RuntimeError("password authentication failed for user leaders_secret_user")
+
+    leaders.q = boom
+    try:
+        r = c.get("/healthz")
+        body = r.get_data(as_text=True)
+        check(r.status_code == 500 and "check_failed" in body, "DB 오류 → 500 check_failed")
+        check("leaders_secret_user" not in body, "DB 계정·접속 정보가 화면에 없다")
+    finally:
+        leaders.q = orig_q
+
     print("자동 동기화용 X-Admin-Pin 헤더")
     r = c.get("/api/load", headers=PIN_BAD)
     check(r.status_code == 401, f"틀린 헤더 → {r.status_code}")
