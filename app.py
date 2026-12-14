@@ -1133,8 +1133,9 @@ def healthz():
 #
 # 손님 브리핑 링크(/s/<sid>)는 로그인 없이 열린다. 그래서 여기서 만드는 화면·PDF에는
 # '손님에게 보여도 되는 모양'으로 다듬은 값만 넘긴다. 특히 상세 번지수 가리기
-# (hide_exact_addr)가 켜진 링크는 번지와 원문 링크를 지우고 좌표도 130m 옮겨서,
-# 화면 소스·지도 스크립트 어디에도 정확한 건물 위치가 남지 않게 한다.
+# (hide_exact_addr)가 켜진 링크는 번지와 원문 링크를 지우고 좌표도 약 22m 옮긴 뒤,
+# 그 자리를 중심으로 반경 50m 원을 그려서 화면 소스·지도 스크립트 어디에도 정확한
+# 건물 위치가 남지 않게 한다(원 안에 실제 건물이 들어오되 한가운데는 비켜 놓는다).
 
 SHARE_COLS = ("id", "title", "payload", "created_at", "client_name", "pin",
               "expires_at", "hide_exact_addr", "view_count", "last_viewed_at",
@@ -1142,7 +1143,8 @@ SHARE_COLS = ("id", "title", "payload", "created_at", "client_name", "pin",
 SHARE_EXPIRE_DEFAULT_DAYS = 14
 SHARE_EXPIRE_MAX_DAYS = 365
 SHARE_VIEW_DEDUPE_SEC = 1800   # 같은 손님이 30분 안에 새로고침해도 조회수는 한 번만
-SHARE_OFFSET_M = 130.0         # 상세 번지를 가릴 때 좌표를 옮기는 거리(대략)
+SHARE_OFFSET_M = 22.0          # 상세 번지를 가릴 때 원 중심을 옮기는 거리(대략)
+SHARE_RADIUS_M = 50.0          # 가린 매물을 지도에 보여 줄 원의 반경(m)
 
 
 def migrate_shares():
@@ -1195,9 +1197,11 @@ def mask_lot(text):
 
 
 def _offset_coords(lat, lng, seed):
-    """좌표를 결정적으로 약 130m 옮긴다(같은 링크·같은 매물이면 늘 같은 자리).
+    """좌표를 결정적으로 약 22m 옮긴다(같은 링크·같은 매물이면 늘 같은 자리).
 
-    같은 동네 블록·역 근처까지만 보이게 해서 지도 핀으로 건물을 특정할 수 없게 한다.
+    이 자리를 중심으로 반경 50m 원을 그리면 실제 건물은 늘 원 안에 들어오고,
+    원의 한가운데는 건물에서 22m 비켜 있어 핀만으로 건물을 특정할 수는 없다.
+    옮기는 거리가 22m라 같은 동·블록을 벗어나지 않는다.
     """
     try:
         lat = float(lat)
@@ -1287,8 +1291,8 @@ def _share_view_items(items, sid, hide):
     """손님에게 보여도 되는 모양으로 다듬은 매물 목록.
 
     hide가 켜져 있으면 이름·주소·메모의 지번을 '일대'로 바꾸고, 원문 링크(정확한 주소로
-    이어지는 네이버 매물 주소)를 지우고, 좌표를 130m 옮긴다. 화면·지도 스크립트에는
-    이 결과만 넘기므로 원래 값이 남지 않는다.
+    이어지는 네이버 매물 주소)를 지우고, 좌표를 약 22m 옮긴다(지도에서는 그 자리에
+    반경 50m 원을 그린다). 화면·지도 스크립트에는 이 결과만 넘기므로 원래 값이 남지 않는다.
     """
     out = []
     for i, it in enumerate(items, 1):
@@ -1550,12 +1554,16 @@ def _share_page(sid, row):
         ctx["pin_error"] = bool(request.args.get("e"))
         return render_template("share.html", **ctx)
     _count_share_view(row)
-    view_items = _share_view_items(items, sid, _share_hide(row))
+    hide = _share_hide(row)
+    view_items = _share_view_items(items, sid, hide)
     ctx["items"] = view_items
     ctx["reactions"] = _share_reactions_for(view_items, _share_reactions(row))
+    # 지도에 넘기는 값 — hide가 켜진 링크는 '핀'이 아니라 '반경 50m 원'으로 그린다.
+    # 원 반경은 item마다 적어 두어 화면 스크립트가 hide 값을 따로 알 필요가 없게 한다.
     ctx["map_items"] = [
         {"idx": it["idx"], "name": it["name"] or it["addr"] or "매물",
-         "lat": it["lat"], "lng": it["lng"]}
+         "lat": it["lat"], "lng": it["lng"],
+         "hide": bool(hide), "radius": SHARE_RADIUS_M if hide else 0}
         for it in view_items if it.get("lat") and it.get("lng")
     ]
     return render_template("share.html", **ctx)

@@ -112,6 +112,15 @@
     display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:800;
     border:2px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,.35);
   }
+  /* 번지 가리기 링크: 정확한 점이 아니라 '대략 위치'라는 것을 모양으로도 알린다 */
+  .pinmark.approx{
+    background:rgba(37,99,235,.9); border:2px dashed #fff; box-shadow:0 2px 10px rgba(37,99,235,.45);
+  }
+  .aptip{
+    font-size:11.5px; font-weight:700; color:#1e3a8a; background:#fff;
+    border:1px solid #93c5fd; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,.15);
+  }
+  .aptip::before{border-top-color:#93c5fd}
   .empty{
     border:1.25px solid var(--line); border-radius:12px; padding:32px 16px; text-align:center;
     color:var(--muted);
@@ -259,12 +268,12 @@
     <section class="mapsec" aria-label="추천 매물 위치">
       <div class="maphead">
         <b>한눈에 보는 위치</b>
-        <span>핀을 누르면 아래 매물로 이동합니다</span>
+        <span>{% if hide_exact_addr %}번호나 동그라미를 누르면 아래 매물로 이동합니다{% else %}핀을 누르면 아래 매물로 이동합니다{% endif %}</span>
       </div>
       <div id="briefMap"></div>
       <div class="mapfallback" id="mapFallback" hidden></div>
       <div class="mapnote"{% if not hide_exact_addr %} hidden{% endif %} id="mapMaskNote">
-        지도 위치는 매물이 있는 동네(블록) 기준입니다. 정확한 건물 위치는 상담 때 안내드립니다.
+        동그라미는 매물이 있는 대략 위치(반경 50m)입니다. 정확한 건물 위치는 상담 때 안내드립니다.
       </div>
     </section>
     {% endif %}
@@ -448,32 +457,65 @@
           if (el.parentNode) el.parentNode.appendChild(n);
         }
         n.hidden = false;
-        n.textContent = "지도 그림을 불러오지 못했습니다. 핀 위치 대신 아래 목록의 주소로 확인해 주세요.";
+        n.textContent = "지도 그림을 불러오지 못했습니다. 지도 위치 대신 아래 목록의 주소로 확인해 주세요.";
       }
     }).addTo(map);
 
-    var bounds = [];
+    var bounds = L.latLngBounds([]);
     var markers = {};
+    var circles = {};
+    var anyCircle = false;
     MAP.forEach(function(p){
+      var hidden = !!p.hide;
+      var radius = Number(p.radius) || 0;
+      if (radius > 0) hidden = true;
       var icon = L.divIcon({
         className: "pinwrap",
-        html: '<span class="pinmark">' + p.idx + "</span>",
+        html: '<span class="pinmark' + (hidden ? " approx" : "") + '">' + p.idx + "</span>",
         iconSize: [28, 28],
         iconAnchor: [14, 14],
         popupAnchor: [0, -14]
       });
-      var m = L.marker([p.lat, p.lng], { icon: icon, title: p.name || "" }).addTo(map);
+      var at = [p.lat, p.lng];
+      var m = L.marker(at, {
+        icon: icon, title: p.name || "", zIndexOffset: hidden ? 200 : 0
+      }).addTo(map);
       m.on("click", function(){ focusCard(p.idx); });
-      if (p.name) m.bindTooltip(p.name, { direction: "top", offset: [0, -12] });
+      if (p.name) {
+        m.bindTooltip(hidden ? p.name + " · 대략 위치 (반경 " + Math.round(radius || 50) + "m 이내)" : p.name,
+                      { direction: "top", offset: [0, -12] });
+      }
       markers[p.idx] = m;
-      bounds.push([p.lat, p.lng]);
+      bounds.extend(at);
+      if (radius > 0) {
+        /* 번지를 가린 매물: 정확한 점 대신 반경 50m 원으로 '이 근처'만 보여 준다.
+           원이나 번호를 누르면 지도에서 보기와 똑같이 아래 카드로 이동한다. */
+        var c = L.circle(at, {
+          radius: radius,
+          color: "#2563eb", fillColor: "#3b82f6",
+          fillOpacity: 0.22, weight: 2
+        }).addTo(map);
+        c.on("click", function(){ focusCard(p.idx); });
+        c.bindTooltip("대략 위치 (반경 " + Math.round(radius) + "m 이내)",
+                     { direction: "center", className: "aptip" });
+        circles[p.idx] = c;
+        anyCircle = true;
+        bounds.extend(c.getBounds());
+      }
     });
-    if (bounds.length === 1) map.setView(bounds[0], 16);
-    else map.fitBounds(bounds, { padding: [34, 34], maxZoom: 16 });
+    map.fitBounds(bounds, { padding: [34, 34], maxZoom: anyCircle ? 17 : 16 });
     window.__briefMarkers = markers;
+    window.__briefCircles = circles;
     window.__briefMapPoint = function(idx){
       var m = markers[idx];
       if (!m || !map) return;
+      var c = circles[idx];
+      /* 반경 원이 있으면 원이 통째로 보이게 맞춘다. 원 한가운데로만 옮기면 50m 원이
+         화면 밖으로 잘리거나 너무 멀리서 보여 어느 블록인지가 안 보인다. */
+      if (c) {
+        map.fitBounds(c.getBounds(), { padding: [28, 28], maxZoom: 17 });
+        return;
+      }
       map.panTo(m.getLatLng());
     };
   })();

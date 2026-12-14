@@ -117,7 +117,7 @@ def main():
     check("방이동 일대 3룸" in body, "'방이동 122-17 3룸' → '방이동 일대 3룸'")
     check("articleNo=2667402500" not in body and "fin.land.naver.com/articles/2667892878" not in body,
           "원문 링크(정확한 주소로 이어지는 주소)가 없다")
-    check("37.5015" not in body and "127.096" not in body, "원래 좌표가 화면에 없다")
+    check("반경 50m" in body, "지도에 '반경 50m' 안내 문구")
     check("권리·건축물대장 사전 검토 브리핑" in body, "신뢰 배지(공인중개사 × 행정사) 보임")
     check("보고싶어요" in body and "패스" in body, "손님 반응 버튼 보임")
     check("궁금한 점이나 방문 가능 시간을 남겨 주세요" in body, "한 줄 메모 칸 보임")
@@ -125,19 +125,38 @@ def main():
 
     pts = map_points(body)
     check(len(pts) == 2, f"지도 데이터 2건 (실제 {len(pts)}건)")
-    d0 = meters((ITEMS[0]["lat"], ITEMS[0]["lng"]), (pts[0]["lat"], pts[0]["lng"]))
-    check(100 <= d0 <= 160, f"지도 핀이 약 130m 옮겨 그려진다 ({d0:.0f}m)")
-    check("127.0960" not in json.dumps(pts), "지도 데이터에 원래 좌표가 없다")
+    # 좌표는 숫자로 견준다. 글자 포함("127.096")으로 보면 22m 옮긴 좌표가
+    # 127.096x 로 시작해 엉뚱하게 걸리는 일이 있다.
+    orig0 = (ITEMS[0]["lat"], ITEMS[0]["lng"])
+    orig1 = (ITEMS[1]["lat"], ITEMS[1]["lng"])
+    for k, orig in ((0, orig0), (1, orig1)):
+        got = (pts[k]["lat"], pts[k]["lng"])
+        check(abs(got[0] - orig[0]) > 1e-6 or abs(got[1] - orig[1]) > 1e-6,
+              f"{k + 1}번 지도 좌표가 원래 좌표와 같지 않다")
+    d0 = meters(orig0, (pts[0]["lat"], pts[0]["lng"]))
+    d1 = meters(orig1, (pts[1]["lat"], pts[1]["lng"]))
+    check(0 < d0 < 50 and 0 < d1 < 50,
+          f"지도 중심이 원래 건물에서 50m 안쪽으로만 옮겨진다 ({d0:.0f}m · {d1:.0f}m)")
+    check(15 <= d0 <= 30, f"지도 중심이 약 22m 옮겨 그려진다 ({d0:.0f}m)")
+    check(all(pts[k]["hide"] is True and pts[k]["radius"] == 50 for k in (0, 1)),
+          "지도 데이터가 '반경 50m 원' 모드로 넘어간다")
+    check("L.circle(" in body and "#2563eb" in body and "fillOpacity: 0.22" in body,
+          "반경 원 설정(테두리 #2563eb · 진하기 0.22)이 화면에 있다")
     code2, body2 = page(leaders.app.test_client(), sid)
-    check("37.5015" not in body2, "다른 손님에게도 원래 좌표가 없다")
-    pts2 = map_points(body2)
-    check(pts2 and pts2[0]["lat"] == pts[0]["lat"], "같은 링크면 옮긴 자리가 늘 같다(결정적)")
+    check(map_points(body2) and map_points(body2)[0]["lat"] == pts[0]["lat"],
+          "다른 손님에게도 원래 좌표가 없고 같은 링크면 옮긴 자리가 늘 같다(결정적)")
+    check(orig0[0] != map_points(body2)[0]["lat"], "다른 손님 화면에도 원래 좌표가 없다")
 
     print("[3] 가리지 않기로 고르면 지번이 그대로 보인다")
     j3 = make_share(admin, title="번지 포함", hide_exact_addr=False)
     code3, body3 = page(admin, j3["id"])
     check(code3 == 200 and "274-2" in body3, "hide_exact_addr=false → 지번 그대로")
     check(j3["hide_exact_addr"] is False, "응답에도 가리기 꺼짐으로 표시")
+    pts3 = map_points(body3)
+    check(pts3 and pts3[0]["lat"] == ITEMS[0]["lat"] and pts3[0]["lng"] == ITEMS[0]["lng"],
+          "가리지 않으면 지도는 정확한 좌표에 번호 핀으로 찍힌다")
+    check(all(pts3[k]["hide"] is False and pts3[k]["radius"] == 0 for k in (0, 1)),
+          "가리지 않으면 반경 원 데이터가 없다(radius 0)")
 
     print("[4] 4자리 비밀번호 — 잠김/틀림/열림")
     j4 = make_share(admin, title="비밀번호 브리핑", pin="1234", client_name="김 사장")
