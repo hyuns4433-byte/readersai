@@ -4006,12 +4006,15 @@
 
     var cms = Array.isArray(j.comments) ? j.comments : [];
     var box = el("div", "aop-comments");
-    var h = el("h3", null, "댓글 " + cms.length + "건");
+    var nTot = Math.max(cms.length, Number(j.ncom) || 0);
+    var h = el("h3", null, "댓글 " + nTot + "건");
     h.style.margin = "2px 0 0";
     h.style.fontSize = "13.5px";
     box.appendChild(h);
     if (cms.length) cms.forEach(function(c){ box.appendChild(auraCommentEl(c, "acm")); });
-    else box.appendChild(el("span", "acm-none", "모아 둔 댓글이 없습니다. 새 댓글이 달리면 다음 수집(30분 간격)에 들어옵니다."));
+    else if (nTot > 0) box.appendChild(el("span", "acm-none",
+      "원문에 댓글 " + nTot + "건이 있습니다. 댓글 내용은 ‘송파아우라에서 열기’로 확인해 주세요."));
+    else box.appendChild(el("span", "acm-none", "달린 댓글이 없습니다."));
     host.appendChild(box);
 
     var foot = el("div", "aop-foot");
@@ -4059,6 +4062,11 @@
     c.appendChild(caret);
     c.appendChild(el("span", null, r.title || r.text || r.memo || "제목 없음"));
     if (r.author) c.appendChild(el("span", "py", r.author));
+    if (Number(r.ncom) > 0){
+      var cb = el("span", "acmt", "댓글 " + Number(r.ncom));
+      cb.title = "원문에 달린 댓글 수";
+      c.appendChild(cb);
+    }
     c.addEventListener("keydown", function(e){
       if (e.key === "Enter" || e.key === " "){ e.preventDefault(); auraToggle(kind, key); }
     });

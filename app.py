@@ -2777,7 +2777,9 @@ def _aura_dong(v):
         if d in s:
             return d
     for d in AURA_DONGS:
-        if d[:-1] in s:
+        stem = d[:-1]
+        # '송파구'를 '송파동'으로 잘못 읽지 않게, 구·시·군 이름은 동으로 바꾸지 않는다.
+        if stem in s and not re.search(stem + r"(구|시|군)", s):
             return d
     return raw
 
@@ -3000,17 +3002,24 @@ def _aura_rows(kind, full=False):
     out = []
     for r in rows:
         comments = _aura_load(r.get("comments"), list)
+        detail = _aura_load(r.get("detail"), dict)
+        # 목록에서 읽은 댓글 수('댓글 [3] 개')를 상세 칸에 담아 오면, 댓글 내용을 모으지 못한
+        # 남의 글도 댓글이 있다는 것을 화면에 보여 줄 수 있다.
+        try:
+            hint = int(detail.get("댓글수") or 0)
+        except (TypeError, ValueError):
+            hint = 0
         view = _aura_fill(dict(
             no=r["post_no"], date=r["posted_at"], type=r["type"], trade=r["trade"],
             price=r["price"], py=r["py"], dong=r["dong"], title=r["title"],
             text=r["content"], realtor=r["realtor"], r=r["realtor"],
             phone=r["phone"], url=r["source_url"],
-            author=r.get("author") or "", ncom=len(comments),
+            author=r.get("author") or "", ncom=max(len(comments), hint),
             has_detail=bool(r.get("detail_at")), detail_at=r.get("detail_at") or "",
         ))
         if full:
             view["comments"] = comments
-            view["detail"] = _aura_load(r.get("detail"), dict)
+            view["detail"] = detail
         out.append(view)
     return out
 

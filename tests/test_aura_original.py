@@ -211,6 +211,18 @@ def main():
                    "function auraCommentEl("]:
         check(needle in html, f"화면에 {needle} 있음")
 
+    print("[11] 동 이름·목록 댓글 수")
+    check(leaders._aura_dong("송파구") == "송파구", "'송파구'를 '송파동'으로 바꾸지 않는다")
+    check(leaders._aura_dong("서울 송파구 잠실동") == "잠실동", "주소 속 동 이름은 읽는다")
+    item = dict(HAVE)
+    item["no"] = "777001"
+    item["detail"] = {"댓글수": 3}
+    item.pop("comments", None)
+    c.post("/api/aura/sync", json={"items": [item]}, headers=PIN)
+    j = c.get("/api/aura/summary", headers=PIN).get_json()
+    row = [r for r in j["have"]["rows"] if r["no"] == "777001"][0]
+    check(row["ncom"] == 3, f"댓글 내용 없이 목록의 댓글 수도 센다: {row['ncom']}")
+
     print("\n모두 통과")
 
 
