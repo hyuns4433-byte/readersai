@@ -152,6 +152,13 @@
     font-variant-numeric:tabular-nums; white-space:nowrap; user-select:all;
   }
   .ano b{font-weight:700; color:var(--ink); letter-spacing:.2px}
+  /* 같은 주소에 다른 부동산도 올린 매물 — 누르면 그 주소 매물만 모아 본다 */
+  .ano.dup{border-color:#c8842a; color:#7d5410; background:#fdf6e9; cursor:pointer}
+  .ano.dup b{color:#7d5410}
+  @media (prefers-color-scheme: dark){
+    .ano.dup{border-color:#8a6a2a; color:#f0c078; background:#2a2113}
+    .ano.dup b{color:#f0c078}
+  }
   /* 엘리베이터 있음/없음 배지 */
   .elev{
     display:inline-flex; align-items:center; gap:4px; margin:6px 0 0;
@@ -1541,6 +1548,42 @@
     return sp;
   }
 
+  /* 같은 주소(같은 건물)에 여러 부동산이 올린 매물 — 매물번호는 서로 다르다.
+     주소로 합치지 않고 부동산별로 모두 보여 주되, 이 배지로 그 주소만 모아 본다. */
+  function compAddrKey(x){
+    var a = String((x && x.a) || "").replace(/\s+/g, " ").trim();
+    if (!a) return "";
+    return a.replace(/^서울(특별시|시)?\s*/, "").replace(/^송파구\s*/, "");
+  }
+  function buildAddrIndex(items){
+    var idx = {};
+    (items || []).forEach(function(x){
+      var k = compAddrKey(x);
+      if (!k) return;
+      var g = idx[k] || (idx[k] = { n: 0, r: {}, nums: {} });
+      g.n += 1;
+      if (x.r) g.r[x.r] = 1;
+      if (x.n) g.nums[x.n] = 1;
+    });
+    return idx;
+  }
+  function sameAddrBadge(x){
+    var k = compAddrKey(x);
+    var g = (k && CV.addrIdx) ? CV.addrIdx[k] : null;
+    if (!g) return null;
+    var nr = Object.keys(g.r).length, nn = Object.keys(g.nums).length;
+    if (nr < 2 || nn < 2) return null;
+    var b = el("button", "ano dup");
+    b.type = "button";
+    b.setAttribute("data-act", "sameaddr");
+    b.setAttribute("data-addr", String(x.a || ""));
+    b.appendChild(document.createTextNode("같은 주소 부동산 "));
+    b.appendChild(el("b", null, nr + "곳"));
+    b.appendChild(document.createTextNode(" · " + nn + "건"));
+    b.title = "이 주소에 다른 부동산이 올린 매물이 " + (nn - 1) + "건 더 있습니다 — 누르면 이 주소 매물만 모아 봅니다";
+    return b;
+  }
+
   function buildCard(l){
     var pkey = "l:" + l.id;
     var gone = l.status === "노출종료";
@@ -2111,6 +2154,9 @@
     var anoC = anoBadge(x.n);
     if (anoC) body.appendChild(anoC);
 
+    var dupC = sameAddrBadge(x);
+    if (dupC) body.appendChild(dupC);
+
     if (x.el === "있음" || x.el === "없음"){
       body.appendChild(el("span", "elev " + (x.el === "있음" ? "yes" : "no"),
         "엘리베이터 " + x.el));
@@ -2309,6 +2355,7 @@
     if (!CV.data) return;
     var grid = $("cGrid");
     CV.cur = filteredComps();
+    CV.addrIdx = buildAddrIndex((CV.data && CV.data.items) || []);
     parkPlace();
     grid.textContent = "";
     CV.cur.forEach(function(x, i){ grid.appendChild(buildCompCard(x, i)); });
@@ -5181,7 +5228,26 @@
       var it = CV.cur[Number(card.getAttribute("data-idx"))];
       if (!it) return;
       var act = e.target.getAttribute && e.target.getAttribute("data-act");
+      if (!act && e.target.closest){
+        var ae = e.target.closest("[data-act]");
+        if (ae) act = ae.getAttribute("data-act");
+      }
       if (act === "ledger"){ goLedger(it.a); return; }
+      if (act === "sameaddr"){
+        var se = e.target.closest ? e.target.closest("[data-addr]") : null;
+        var saddr = se ? se.getAttribute("data-addr") : "";
+        if (saddr){
+          CV.f.q = saddr; CV.f.realtor = ""; CV.f.status = "";
+          if ($("cq")) $("cq").value = saddr;
+          if ($("cStatus")) $("cStatus").value = "";
+          savePrefsC();
+          renderRealtorChips();
+          renderRivalsFilters();
+          renderCompList();
+          toast("같은 주소 매물만 모았습니다 — 부동산별로 비교해 보세요");
+        }
+        return;
+      }
       if (act === "gone"){ markCompGone(it, true); return; }
       if (act === "ungone"){ markCompGone(it, false); return; }
       /* 같은 카드를 다시 누르면 접기 */

@@ -4159,7 +4159,9 @@ def lookup():
 def _comp_recent_cte():
     """최근 30일 경쟁 매물 CTE. 매물번호가 같으면 최신 날짜 1건만 남긴다(rn=1).
 
-    매물번호가 빈 행은 부동산·동·주소·거래·가격이 모두 같은 것끼리 한 건으로 본다.
+    같은 주소·같은 물건에 여러 부동산이 올린 매물은 매물번호(article_no)가 다르므로
+    각각 한 건씩 모두 남는다 — 주소로는 절대 합치지 않는다.
+    매물번호가 빈 행만 부동산·동·주소·거래·가격이 모두 같은 것끼리 한 건으로 본다.
     반환: (CTE SQL, 파라미터, 30일 시작일)
     """
     last = q("SELECT MAX(snap_date) AS d FROM competitors")
@@ -4297,18 +4299,30 @@ COMP_INSERT = """INSERT INTO competitors
 
 
 def _save_competitors(day, items, mode="replace"):
+    """그 날짜의 경쟁 매물을 저장한다.
+
+    중복은 매물번호(article_no)로만 가린다. 같은 주소·같은 물건에 다른 부동산이
+    올린 매물은 매물번호가 다르므로 부동산마다 한 줄씩 모두 저장한다.
+    매물번호가 없는 자료만 부동산·주소·거래·가격이 같은 줄을 한 번으로 줄인다.
+    """
     now = now_iso()
-    recs, seen = [], set()
+    recs, seen, seen_no = [], set(), set()
     for it in items:
         if not isinstance(it, dict):
             continue
         rec = _norm_comp(it, day, now)
         if rec is None:
             continue
-        sig = (rec[1], rec[2], rec[3], rec[4], rec[9], rec[10])
-        if sig in seen:
-            continue
-        seen.add(sig)
+        if rec[1]:
+            # (snap_date, article_no) 는 유일 — 같은 번호가 한 배치에 두 번 오면 한 줄만 남긴다.
+            if rec[1] in seen_no:
+                continue
+            seen_no.add(rec[1])
+        else:
+            sig = (rec[2], rec[3], rec[4], rec[9], rec[10])
+            if sig in seen:
+                continue
+            seen.add(sig)
         recs.append(rec)
     with tx():
         if mode == "replace":
@@ -4606,8 +4620,13 @@ def _save_housing(day, items, mode="replace"):
         rec = _norm_housing(it, day, now)
         if rec is None:
             continue
-        # 매물번호가 있으면 번호로, 없으면 동·주소·거래·가격으로 같은 매물을 가린다.
-        sig = (rec[0], rec[2], rec[3], rec[7], rec[8])
+        # 중복은 매물번호로만 가린다. 같은 주소에 다른 부동산이 올린 매물은
+        # 매물번호가 다르므로 부동산마다 한 줄씩 모두 남긴다.
+        # 매물번호가 없을 때만 동·주소·거래·가격·부동산·제목이 모두 같은 줄을 줄인다.
+        if rec[0]:
+            sig = ("n", rec[0])
+        else:
+            sig = ("s", rec[2], rec[3], rec[7], rec[8], rec[17], rec[15])
         if sig in seen:
             continue
         seen.add(sig)
