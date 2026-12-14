@@ -488,16 +488,16 @@
   }
   .adetail .aorig:active{opacity:.75}
 
-  /* 리더스 구합니다: 우리가 올린 글에 달린 댓글 */
-  .adetail .acms{display:flex; flex-direction:column; gap:7px}
-  .adetail .acm{
+  /* 리더스 구합니다: 우리가 올린 글에 달린 댓글(표 펼침·원본 팝업 둘 다) */
+  .acms, .aop-comments{display:flex; flex-direction:column; gap:7px}
+  .acm{
     background:var(--card); border:1px solid var(--line); border-radius:9px; padding:8px 10px;
   }
-  .adetail .acm-h{display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 7px; font-size:11.5px}
-  .adetail .acm-h b{font-size:12.3px; color:var(--ink)}
-  .adetail .acm-h i{font-style:normal; color:var(--muted)}
-  .adetail .acm-x{font-size:12.6px; line-height:1.6; white-space:pre-wrap; word-break:break-word; margin-top:3px}
-  .adetail .acm-none{font-size:11.8px; color:var(--muted)}
+  .acm-h{display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 7px; font-size:11.5px}
+  .acm-h b{font-size:12.3px; color:var(--ink)}
+  .acm-h i{font-style:normal; color:var(--muted)}
+  .acm-x{font-size:12.6px; line-height:1.6; white-space:pre-wrap; word-break:break-word; margin-top:3px}
+  .acm-none{font-size:11.8px; color:var(--muted)}
   .acmt{
     display:inline-block; font-size:10.5px; font-weight:800; color:#fff; background:var(--green2);
     border-radius:999px; padding:1px 6px; margin-left:4px; vertical-align:1px;
