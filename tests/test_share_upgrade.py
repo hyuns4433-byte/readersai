@@ -1,0 +1,239 @@
+"""손님 공유 브리핑 업그레이드 시험 — 예전 방식 호환, 상세 번지수 가리기, 4자리 비밀번호,
+유효기간, 손님 반응(보고싶어요·패스·메모), 공유 현황 목록·삭제 권한.
+
+실행: python3 tests/test_share_upgrade.py
+"""
+
+import json
+import math
+import os
+import re
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+APP_DIR = os.path.dirname(HERE)
+
+_tmp = tempfile.mkdtemp(prefix="leaders_share_upgrade_test_")
+os.environ["DATA_DIR"] = _tmp
+os.environ["ADMIN_PIN"] = "test-pin-1234"
+os.environ["COOKIE_SECURE"] = "0"
+os.environ.pop("DATABASE_URL", None)
+
+sys.path.insert(0, APP_DIR)
+import app as leaders  # noqa: E402
+
+PIN = {"X-Admin-Pin": "test-pin-1234"}
+
+# 손님에게 보낼 매물: 내 매물 1건(정확한 지번 '석촌동 274-2') + 경쟁 매물 1건('방이동 122-17')
+ITEMS = [
+    {
+        "mine": True, "name": "석촌동 274-2 1층 상가", "addr": "송파구 석촌동 274-2",
+        "dong": "석촌동", "type": "상가", "trade": "월세", "price": "2,000/150",
+        "pyeong": 15.0, "floor": "1/4", "memo": "대로변 코너. 주차 1대.",
+        "source_url": "https://fin.land.naver.com/articles/2667892878",
+        "lat": 37.5015, "lng": 127.0960,
+    },
+    {
+        "mine": False, "name": "방이동 122-17 3룸", "addr": "송파구 방이동 122-17",
+        "dong": "방이동", "type": "상가", "trade": "매매", "price": "12억",
+        "area_excl": 99.0, "floor": "3/5",
+        "source_url": "https://new.land.naver.com/offices?articleNo=2667402500",
+        "lat": 37.5110, "lng": 127.1170,
+    },
+]
+
+
+def check(cond, msg):
+    if not cond:
+        print(f"  ✗ {msg}")
+        raise SystemExit(1)
+    print(f"  ✓ {msg}")
+
+
+def login(c):
+    r = c.post("/login", data={"pin": "test-pin-1234", "next": "/"})
+    check(r.status_code in (302, 303), "팀원 로그인")
+
+
+def make_share(c, **kw):
+    body = {"title": kw.pop("title", "브리핑 시험"), "items": kw.pop("items", ITEMS)}
+    body.update(kw)
+    r = c.post("/api/shares", json=body)
+    j = r.get_json() or {}
+    check(r.status_code == 200 and j.get("ok") is True, f"브리핑 링크 만들기 ({kw or '기본값'})")
+    return j
+
+
+def page(c, sid):
+    r = c.get(f"/s/{sid}")
+    return r.status_code, r.get_data(as_text=True)
+
+
+def map_points(body):
+    m = re.search(r"var MAP = (\[.*?\]);", body, re.S)
+    if not m:
+        return []
+    try:
+        return json.loads(m.group(1))
+    except Exception:
+        return []
+
+
+def meters(a, b):
+    """두 좌표(위도, 경도) 사이 거리(m)."""
+    r = 6371000.0
+    p1, p2 = math.radians(a[0]), math.radians(b[0])
+    dp = p2 - p1
+    dl = math.radians(b[1] - a[1])
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(h))
+
+
+def main():
+    leaders.app.config["TESTING"] = True
+    admin = leaders.app.test_client()
+    login(admin)
+
+    print("[1] 예전 방식({title, items}) 그대로 — 기본값은 14일·번지 가리기·비밀번호 없음")
+    j = make_share(admin, title="방이동·석촌동 추천 상가")
+    sid = j["id"]
+    check(j["count"] == 2, "건수 2")
+    check(j["url"].endswith(f"/s/{sid}"), "url 이 /s/<id>")
+    check(j["has_pin"] is False, "비밀번호 없음")
+    check(j["hide_exact_addr"] is True, "기본으로 상세 번지수 가리기 켜짐")
+    check(bool(j["expires_at"]), f"만료일 자동 지정 ({j['expires_at'][:10]})")
+    check(j["url"] in j["kakao_text"] and "리더스부동산" in j["kakao_text"],
+          "카톡 브리핑 문구에 링크·상호")
+    check("리더스부동산" in j["kakao_text"] and "담당 중개사" in j["kakao_text"],
+          "카톡 문구에 계약 문의 안내")
+
+    print("[2] 상세 번지수 가리기 — 지번·원문 링크·원래 좌표가 화면 어디에도 없다")
+    code, body = page(admin, sid)
+    check(code == 200, f"/s/<id> {code}")
+    check("274-2" not in body, "지번 274-2 가 없다")
+    check("122-17" not in body, "지번 122-17 이 없다")
+    check("석촌동 일대" in body, "'석촌동 274-2' → '석촌동 일대'")
+    check("방이동 일대 3룸" in body, "'방이동 122-17 3룸' → '방이동 일대 3룸'")
+    check("articleNo=2667402500" not in body and "fin.land.naver.com/articles/2667892878" not in body,
+          "원문 링크(정확한 주소로 이어지는 주소)가 없다")
+    check("37.5015" not in body and "127.096" not in body, "원래 좌표가 화면에 없다")
+    check("권리·건축물대장 사전 검토 브리핑" in body, "신뢰 배지(공인중개사 × 행정사) 보임")
+    check("보고싶어요" in body and "패스" in body, "손님 반응 버튼 보임")
+    check("궁금한 점이나 방문 가능 시간을 남겨 주세요" in body, "한 줄 메모 칸 보임")
+    check("계약·조건 문의는 담당 중개사" in body, "예의 안내문 보임")
+
+    pts = map_points(body)
+    check(len(pts) == 2, f"지도 데이터 2건 (실제 {len(pts)}건)")
+    d0 = meters((ITEMS[0]["lat"], ITEMS[0]["lng"]), (pts[0]["lat"], pts[0]["lng"]))
+    check(100 <= d0 <= 160, f"지도 핀이 약 130m 옮겨 그려진다 ({d0:.0f}m)")
+    check("127.0960" not in json.dumps(pts), "지도 데이터에 원래 좌표가 없다")
+    code2, body2 = page(leaders.app.test_client(), sid)
+    check("37.5015" not in body2, "다른 손님에게도 원래 좌표가 없다")
+    pts2 = map_points(body2)
+    check(pts2 and pts2[0]["lat"] == pts[0]["lat"], "같은 링크면 옮긴 자리가 늘 같다(결정적)")
+
+    print("[3] 가리지 않기로 고르면 지번이 그대로 보인다")
+    j3 = make_share(admin, title="번지 포함", hide_exact_addr=False)
+    code3, body3 = page(admin, j3["id"])
+    check(code3 == 200 and "274-2" in body3, "hide_exact_addr=false → 지번 그대로")
+    check(j3["hide_exact_addr"] is False, "응답에도 가리기 꺼짐으로 표시")
+
+    print("[4] 4자리 비밀번호 — 잠김/틀림/열림")
+    j4 = make_share(admin, title="비밀번호 브리핑", pin="1234", client_name="김 사장")
+    sid4 = j4["id"]
+    check(j4["has_pin"] is True, "has_pin true")
+    check("1234" in j4["kakao_text"], "카톡 문구에 비밀번호 안내")
+    check("김 사장님" in j4["kakao_text"], "카톡 문구에 고객명")
+    guest = leaders.app.test_client()
+    code4, body4 = page(guest, sid4)
+    check(code4 == 200, "비밀번호 화면 200")
+    check("274-2" not in body4 and "석촌동" not in body4, "잠긴 화면에는 매물 내용이 없다")
+    check("비밀번호" in body4, "비밀번호 입력 화면")
+    r = guest.post(f"/s/{sid4}/unlock", data={"pin": "0000"}, follow_redirects=True)
+    check("맞지 않습니다" in r.get_data(as_text=True), "틀린 비밀번호 → 안내")
+    code4b, body4b = page(guest, sid4)
+    check("석촌동" not in body4b, "틀린 뒤에도 잠김")
+    r = guest.post(f"/s/{sid4}/unlock", data={"pin": "1234"}, follow_redirects=True)
+    check(r.status_code == 200 and "석촌동 일대" in r.get_data(as_text=True),
+          "맞는 비밀번호 → 브리핑 열림")
+    r = guest.post(f"/s/{sid4}/react", json={"idx": 1, "action": "want", "value": True})
+    check(r.status_code == 200, "열린 뒤에는 반응을 남길 수 있다")
+    locked = leaders.app.test_client()
+    check(locked.post(f"/s/{sid4}/react", json={"idx": 1, "want": True}).status_code == 403,
+          "잠긴 채로는 반응 403")
+    check(locked.get(f"/s/{sid4}.pdf").status_code in (302, 303), "잠긴 채로는 PDF 대신 비밀번호 화면")
+    check(guest.get(f"/s/{sid4}.pdf").status_code == 200, "열린 뒤에는 PDF 200")
+    bad = admin.post("/api/shares", json={"title": "x", "items": ITEMS, "pin": "12"})
+    check(bad.status_code == 400, "4자리가 아닌 비밀번호는 400")
+
+    print("[5] 손님 반응 — 보고싶어요 / 패스 / 메모")
+    j5 = make_share(admin, title="반응 시험")
+    sid5 = j5["id"]
+    g = leaders.app.test_client()
+    g.get(f"/s/{sid5}")   # 손님이 링크를 연다(조회수 1)
+    r = g.post(f"/s/{sid5}/react", json={"idx": 1, "want": True}).get_json()
+    check(r["ok"] and r["item"]["want"] is True, "1번 보고싶어요")
+    r = g.post(f"/s/{sid5}/react", json={"idx": 1, "pass": True}).get_json()
+    check(r["item"]["pass"] is True and r["item"]["want"] is False, "패스로 바꾸면 보고싶어요는 풀린다")
+    r = g.post(f"/s/{sid5}/react", json={"idx": 1, "note": "토요일 오후 방문 가능"}).get_json()
+    check(r["item"]["note"] == "토요일 오후 방문 가능", "한 줄 메모 저장")
+    r = g.post(f"/s/{sid5}/react", json={"idx": 2, "action": "want", "value": True}).get_json()
+    check(r["summary"]["want_count"] == 1 and r["summary"]["pass_count"] == 1
+          and r["summary"]["notes_count"] == 1, "요약: 보고싶어요 1 · 패스 1 · 메모 1")
+    r = g.post(f"/s/{sid5}/react", json={"idx": 9, "want": True})
+    check(r.status_code == 400, "없는 매물 번호는 400")
+
+    print("[6] 공유 현황(GET /api/shares) · 삭제(DELETE)")
+    lst = admin.get("/api/shares")
+    check(lst.status_code == 200, "로그인 상태 200")
+    rows = {it["id"]: it for it in (lst.get_json() or {}).get("items", [])}
+    check(sid5 in rows, "방금 보낸 링크가 목록에 있다")
+    row = rows[sid5]
+    check(row["reactions"]["want_count"] == 1 and row["reactions"]["pass_count"] == 1
+          and row["reactions"]["notes_count"] == 1, "목록에 반응 요약")
+    notes = [x for x in row["reactions"]["items"] if x["note"]]
+    check(notes and notes[0]["note"] == "토요일 오후 방문 가능", "목록에 손님 메모 문구")
+    check(row["view_count"] >= 1 and row["last_viewed_at"], "조회수·마지막 열람 시각")
+    check(row["url"].endswith(f"/s/{sid5}"), "목록에 링크 주소")
+    check(rows[sid4]["has_pin"] is True, "목록에 비밀번호 여부")
+    check(rows[sid5]["hide_exact_addr"] is True, "목록에 번지 가리기 여부")
+
+    anon = leaders.app.test_client()
+    check(anon.get("/api/shares").status_code == 401, "로그인 없이는 목록 401")
+    check(anon.delete(f"/api/shares/{sid5}").status_code == 401, "로그인 없이는 삭제 401")
+    check(admin.delete(f"/api/shares/{sid5}").status_code == 200, "로그인 상태 삭제 200")
+    check(admin.get(f"/s/{sid5}").status_code == 404, "삭제한 링크는 404")
+    check(admin.delete(f"/api/shares/{sid5}").status_code == 404, "이미 지운 링크는 404")
+
+    print("[7] 유효기간 — 지나면 손님에게 열리지 않는다")
+    j7 = make_share(admin, title="만료 시험")
+    sid7 = j7["id"]
+    leaders.x("UPDATE shares SET expires_at=? WHERE id=?", ("2020-01-01T00:00:00", sid7))
+    code7, body7 = page(leaders.app.test_client(), sid7)
+    check(code7 == 410, f"만료된 링크 → {code7} (410)")
+    check("열람 기간이 끝난" in body7, "만료 안내 문구")
+    check("274-2" not in body7 and "석촌동" not in body7, "만료된 화면에는 매물 내용이 없다")
+    check(leaders.app.test_client().post(f"/s/{sid7}/react",
+                                        json={"idx": 1, "want": True}).status_code == 410,
+          "만료된 링크에는 반응 410")
+    j7b = make_share(admin, title="기간 없음", expires_days=0)
+    check(j7b["expires_at"] == "", "expires_days=0 → 기간 제한 없음")
+
+    print("[8] 조회수 — 같은 손님이 새로고침해도 한 번만 센다")
+    j8 = make_share(admin, title="조회 시험")
+    sid8 = j8["id"]
+    one = leaders.app.test_client()
+    one.get(f"/s/{sid8}")
+    one.get(f"/s/{sid8}")
+    row8 = {it["id"]: it for it in admin.get("/api/shares").get_json()["items"]}[sid8]
+    check(row8["view_count"] == 1, f"두 번 열어도 조회 1회 (실제 {row8['view_count']})")
+    leaders.app.test_client().get(f"/s/{sid8}")
+    row8b = {it["id"]: it for it in admin.get("/api/shares").get_json()["items"]}[sid8]
+    check(row8b["view_count"] == 2, "다른 손님이 열면 조회 2회")
+
+    print("\n모두 통과")
+
+
+if __name__ == "__main__":
+    main()
