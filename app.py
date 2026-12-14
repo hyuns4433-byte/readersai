@@ -400,6 +400,23 @@ SCHEMA_SQLITE = [
     """CREATE INDEX IF NOT EXISTS idx_housing_date ON housing(collect_date)""",
     """CREATE INDEX IF NOT EXISTS idx_housing_no ON housing(article_no)""",
     """CREATE INDEX IF NOT EXISTS idx_housing_dong ON housing(dong)""",
+    """CREATE TABLE IF NOT EXISTS aura (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL DEFAULT 'want',
+        post_no TEXT NOT NULL DEFAULT '',
+        posted_at TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL DEFAULT '',
+        type TEXT NOT NULL DEFAULT '',
+        trade TEXT NOT NULL DEFAULT '',
+        price TEXT NOT NULL DEFAULT '',
+        py REAL,
+        dong TEXT NOT NULL DEFAULT '',
+        realtor TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        source_url TEXT NOT NULL DEFAULT '',
+        synced_at TEXT NOT NULL)""",
+    """CREATE UNIQUE INDEX IF NOT EXISTS ux_aura ON aura(kind, post_no)""",
     """CREATE TABLE IF NOT EXISTS shares (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL DEFAULT '',
@@ -485,6 +502,23 @@ SCHEMA_PG = [
     """CREATE INDEX IF NOT EXISTS idx_housing_date ON housing(collect_date)""",
     """CREATE INDEX IF NOT EXISTS idx_housing_no ON housing(article_no)""",
     """CREATE INDEX IF NOT EXISTS idx_housing_dong ON housing(dong)""",
+    """CREATE TABLE IF NOT EXISTS aura (
+        id SERIAL PRIMARY KEY,
+        kind TEXT NOT NULL DEFAULT 'want',
+        post_no TEXT NOT NULL DEFAULT '',
+        posted_at TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL DEFAULT '',
+        type TEXT NOT NULL DEFAULT '',
+        trade TEXT NOT NULL DEFAULT '',
+        price TEXT NOT NULL DEFAULT '',
+        py DOUBLE PRECISION,
+        dong TEXT NOT NULL DEFAULT '',
+        realtor TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        source_url TEXT NOT NULL DEFAULT '',
+        synced_at TEXT NOT NULL)""",
+    """CREATE UNIQUE INDEX IF NOT EXISTS ux_aura ON aura(kind, post_no)""",
     """CREATE TABLE IF NOT EXISTS shares (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL DEFAULT '',
@@ -2564,12 +2598,232 @@ def aura_summary_payload(want_rows=None, have_rows=None, updated_at=None):
 
 @app.get("/api/aura/summary")
 def aura_summary():
-    """송파아우라(property2016.cafe24.com) 게시판 요약 — 지금은 빈 상태.
+    """송파아우라(property2016.cafe24.com) 게시판 요약 — DB(aura)에서 읽어 그린다.
 
-    화면(`송파아우라` 탭)은 이 응답 모양에 맞춰 미리 만들어 두었다. 게시글 수집을
-    붙일 때 aura_summary_payload() 에 목록만 넘기면 화면이 그대로 그린다.
+    화면(`송파아우라` 탭)은 aura_summary_payload() 모양에 맞춰 그려진다. 게시글이
+    하나도 없으면 ready=false 로 답해 화면이 `연동 전` 안내를 보여 준다.
     """
-    return jsonify(aura_summary_payload())
+    init_db()
+    want, have = _aura_rows("want"), _aura_rows("have")
+    last = q("SELECT MAX(synced_at) AS s FROM aura")
+    updated = (last[0]["s"] if last and last[0]["s"] else "")
+    return jsonify(aura_summary_payload(want, have, updated_at=updated))
+
+
+AURA_TYPES = ["원룸", "투룸", "쓰리룸", "포룸", "상가", "사무실", "건물·주택"]
+AURA_TRADES = ["월세", "전세", "매매"]
+AURA_KINDS = ("want", "have")  # want=구합니다, have=매물있어요
+AURA_DONGS = ["잠실동", "신천동", "풍남동", "송파동", "석촌동", "삼전동", "가라동",
+              "문정동", "장지동", "방이동", "오금동", "거여동", "마천동"]
+
+
+def _aura_type(v, text=""):
+    """아우라 카테고리/종류 → 화면 유형(원룸·투룸·쓰리룸·포룸·상가·사무실·건물·주택)."""
+    for src in (v, text):
+        s = re.sub(r"\s+", "", str(src or ""))
+        if not s:
+            continue
+        if s in AURA_TYPES:
+            return s
+        if "상가주택" in s or "주상" in s:
+            return "건물·주택"
+        if "원룸" in s or "1룸" in s:
+            return "원룸"
+        if "쓰리룸" in s or "3룸" in s:
+            return "쓰리룸"
+        if "투룸" in s or "2룸" in s:
+            return "투룸"
+        if "포룸" in s or "방4" in s or "방5" in s or "방6" in s:
+            return "포룸"
+        if "상가" in s:
+            return "상가"
+        if "사무실" in s:
+            return "사무실"
+        if any(k in s for k in ("아파트", "단독", "다가구", "다세대", "벌라", "연립", "빌딩",
+                                "오피스텔", "재건축", "재개발", "분양권", "토지", "임야",
+                                "공장", "창고", "전원", "놀가", "펜션")):
+            return "건물·주택"
+    return ""
+
+
+def _aura_trade(v, text=""):
+    """거래유형 → 월세·전세·매매."""
+    for src in (v, text):
+        s = re.sub(r"\s+", "", str(src or ""))
+        if not s:
+            continue
+        if "매매" in s:
+            return "매매"
+        if "전세" in s:
+            return "전세"
+        if "월세" in s or "연세" in s:
+            return "월세"
+    return ""
+
+
+def _aura_dong(v):
+    """'서울 송파구 잠실동' → '잠실동'. 법정동 13개 이름으로 맞추고, 못 맞추면 적힌 대로 둔다.
+
+    구합니다 글의 희망지역은 '잠,삼석'처럼 동 이름이 아니라 범위로 적히기도 해서,
+    법정동으로 맞춰지지 않으면 원문을 그대로 쓴다(지역 칸에 보이게).
+    """
+    raw = clean(re.sub(r"\s+", " ", str(v or "")).strip(), 20)
+    s = re.sub(r"\s+", "", str(v or ""))
+    if not s:
+        return ""
+    if "잠실" in s:
+        return "잠실동"
+    for d in AURA_DONGS:
+        if d in s:
+            return d
+    for d in AURA_DONGS:
+        if d[:-1] in s:
+            return d
+    return raw
+
+
+def _aura_py(v, text=""):
+    """평수 숫자만 뽑는다. '63㎡ 19평' → 19.0, '10~20%'은 앞 숫자."""
+    m = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*평", str(v or ""))
+    if m:
+        return round(float(m.group(1)), 1)
+    m2 = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*㎡", str(v or ""))
+    if m2:
+        return round(float(m2.group(1)) / PYEONG, 1)
+    m = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(?:~|-)?\s*([0-9]+(?:\.[0-9]+)?)?\s*평", str(text or ""))
+    if m:
+        return round(float(m.group(1)), 1)
+    return None
+
+
+AURA_INSERT = """INSERT INTO aura
+   (kind,post_no,posted_at,title,content,type,trade,price,py,dong,realtor,phone,source_url,synced_at)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""
+
+
+def _norm_aura(it, now):
+    """게시글 한 건 → aura 레코드. kind 는 want(구합니다)·have(매물있어요)."""
+    kind = str(pick(it, "kind", "k") or "").strip().lower()
+    if kind in ("구합니다", "want", "buy", "need"):
+        kind = "want"
+    elif kind in ("매물있어요", "매물있습니다", "have", "sale", "sale_all"):
+        kind = "have"
+    else:
+        kind = "want"
+    no = clean(pick(it, "no", "post_no", "wr_id", "idx", "n", "번호"), 40)
+    title = clean(pick(it, "title", "제목", "t"), 200)
+    body = clean(pick(it, "text", "content", "내용", "desc", "memo"), 1200)
+    if not (no or title):
+        return None
+    posted = clean(pick(it, "date", "posted_at", "작성일", "d"), 10)
+    m = re.search(r"(\d{2})-(\d{2})", posted or "")
+    if m and len(posted) <= 5:
+        posted = f"{AURA_BASE_YEAR}-{m.group(1)}-{m.group(2)}"
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", posted or ""):
+        posted = datetime.now(KST).date().isoformat()
+    realtor = clean(pick(it, "realtor", "r", "부동산", "중개업소"), 60)
+    phone = clean(pick(it, "phone", "전화", "tel"), 30)
+    raw_type = pick(it, "type", "유형", "종류", "카테고리", "ht")
+    raw_trade = pick(it, "trade", "거래", "거래유형", "tr")
+    price = clean(pick(it, "price", "금액", "가격", "p"), 60)
+    py = as_float(pick(it, "py", "평수", "area_py", "평"))
+    if not py:
+        py = _aura_py(pick(it, "area", "면적", "건물면적", "대지면적", "e"), title + " " + body)
+    return (
+        kind, no, posted, title, body,
+        _aura_type(raw_type, title + " " + body),
+        _aura_trade(raw_trade, title + " " + body),
+        price, py, _aura_dong(pick(it, "dong", "동", "지역", "소재지")),
+        realtor, phone,
+        clean(pick(it, "url", "source_url", "링크", "u"), 400),
+        now,
+    )
+
+
+AURA_BASE_YEAR = "2026"
+
+
+def _aura_rows(kind):
+    """aura 테이블에서 한 종류를 최신순으로 읽는다."""
+    rows = q("SELECT * FROM aura WHERE kind=? ORDER BY posted_at DESC, post_no DESC", (kind,))
+    out = []
+    for r in rows:
+        out.append(dict(
+            no=r["post_no"], date=r["posted_at"], type=r["type"], trade=r["trade"],
+            price=r["price"], py=r["py"], dong=r["dong"], title=r["title"],
+            text=r["content"], realtor=r["realtor"], r=r["realtor"],
+            phone=r["phone"], url=r["source_url"],
+        ))
+    return out
+
+
+def _save_aura(items, mode="append"):
+    """게시글을 저장한다. 같은 (kind, post_no) 는 새 값으로 갈아끼운다.
+
+    mode=replace 면 들어온 kind 의 기존 글을 먼저 지우고 새로 싣는다.
+    """
+    now = now_iso()
+    recs, seen = [], set()
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        rec = _norm_aura(it, now)
+        if rec is None:
+            continue
+        sig = (rec[0], rec[1])
+        if sig in seen:
+            continue
+        seen.add(sig)
+        recs.append(rec)
+    with tx():
+        if mode == "replace":
+            kinds = sorted({r[0] for r in recs})
+            for k in kinds:
+                x("DELETE FROM aura WHERE kind=?", (k,))
+        for kind, no, *_rest in recs:
+            x("DELETE FROM aura WHERE kind=? AND post_no=?", (kind, no))
+        if recs:
+            x(AURA_INSERT, many=recs)
+        # 보관 기간: 구합니다 30일, 매물있어요 7일.
+        today = datetime.now(KST).date()
+        x("DELETE FROM aura WHERE kind='want' AND posted_at < ?",
+          ((today - timedelta(days=29)).isoformat(),))
+        x("DELETE FROM aura WHERE kind='have' AND posted_at < ?",
+          ((today - timedelta(days=6)).isoformat(),))
+    counts = {k: q("SELECT COUNT(*) AS n FROM aura WHERE kind=?", (k,))[0]["n"]
+              for k in AURA_KINDS}
+    return len(recs), counts
+
+
+@app.get("/api/aura")
+def aura_list():
+    """송파아우라 글 목록(구합니다·매물있어요) — 확인용 JSON."""
+    init_db()
+    want, have = _aura_rows("want"), _aura_rows("have")
+    return jsonify(ok=True, total=len(want) + len(have),
+                   want=dict(total=len(want), rows=want),
+                   have=dict(total=len(have), rows=have))
+
+
+@app.post("/api/aura/sync")
+def aura_sync():
+    """{items:[{kind,no,date,type,trade,price,py,dong,title,text,realtor,phone,url}], mode}
+
+    10분 간격 새 글 확인이 X-Admin-Pin 헤더와 함께 밀어 넣으면 `송파아우라` 탭에 보인다.
+    mode=replace 면 그 종류(want/have)의 기존 글을 지우고 통째로 다시 싣는다.
+    """
+    init_db()
+    d = request.get_json(silent=True) or {}
+    items = d.get("items")
+    if not isinstance(items, list) or not items:
+        return jsonify(ok=False, error="items가 비어 있습니다."), 400
+    if len(items) > 2000:
+        return jsonify(ok=False, error="한 번에 2000건까지 저장합니다. 나춰 보내 주세요."), 400
+    mode = "replace" if str(d.get("mode") or "").lower() == "replace" else "append"
+    synced, counts = _save_aura(items, mode)
+    return jsonify(ok=True, mode=mode, synced=synced, counts=counts,
+                   synced_at=now_iso())
+
 
 
 # ---------------------------------------------------------------- 내 매물
