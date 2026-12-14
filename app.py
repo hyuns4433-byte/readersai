@@ -4950,22 +4950,17 @@ def _art_order(items):
     return items
 
 
-@app.get("/api/article-lookup")
-def article_lookup():
-    """?q=매물번호 또는 네이버 링크 → 내 매물·경쟁 매물·주택에서 찾은 결과.
+def _article_lookup_payload(raw):
+    """매물번호·네이버 링크 하나로 내 매물·경쟁 매물·주택을 찾은 결과(딕셔너리).
 
-    로그인은 `_guard`(before_request)가 다른 /api/* 와 똑같이 막는다.
-    찾지 못해도 200 + found:false 로 답하고, 그때만 네이버 페이지의 제목·설명을
-    시도해 본다(실패하면 external.ok:false).
+    `/api/article-lookup` 과 `/api/smart-match`(매물번호만 넣었을 때)가 함께 쓴다.
+    번호를 못 읽으면 ok:false + error 만 담아 돌려주고(부르는 쪽이 400), 찾지 못해도
+    200 + found:false 로 답하며 그때만 네이버 페이지의 제목·설명을 시도해 본다.
     """
-    init_db()
-    raw = (request.args.get("q") or "").strip()
     no = article_no_in(raw)
     if not no:
-        return jsonify(
-            ok=False,
-            error="네이버부동산 매물번호(숫자 6자리 이상) 또는 매물 링크를 입력해 주세요.",
-        ), 400
+        return {"ok": False,
+                "error": "네이버부동산 매물번호(숫자 6자리 이상) 또는 매물 링크를 입력해 주세요."}
 
     like = "%" + no + "%"
     lrows = q(
@@ -4993,13 +4988,786 @@ def article_lookup():
         external = naver_article_preview(no)
         external["skipped"] = False
 
-    return jsonify(
+    return dict(
         ok=True, q=raw, article_no=no, naver_url=naver_url,
         found=total > 0, total=total,
         counts={"listings": len(listings_out), "competitors": len(comps_out),
                 "housing": len(houses_out)},
         listings=listings_out, competitors=comps_out, housing=houses_out,
         external=external,
+    )
+
+
+@app.get("/api/article-lookup")
+def article_lookup():
+    """?q=매물번호 또는 네이버 링크 → 내 매물·경쟁 매물·주택에서 찾은 결과.
+
+    로그인은 `_guard`(before_request)가 다른 /api/* 와 똑같이 막는다.
+    찾지 못해도 200 + found:false 로 답하고, 그때만 네이버 페이지의 제목·설명을
+    시도해 본다(실패하면 external.ok:false).
+    """
+    init_db()
+    raw = (request.args.get("q") or "").strip()
+    payload = _article_lookup_payload(raw)
+    if payload.get("ok") is False:
+        return jsonify(**payload), 400
+    return jsonify(**payload)
+
+
+# ---------------------------------------------------------------- 말로 한 번에 조건 매칭
+#
+# "석촌동 15평 2천에 150" 처럼 말로 하거나 글로 적은 조건을 읽어, 내 매물·경쟁 매물·주택을
+# 한 번에 훑어 조건에 맞는 매물을 점수순으로 돌려준다. 화면 위 조회줄의 🎤 말로 찾기와
+# 조회 버튼이 GET /api/smart-match 를 부르고, 매물번호·네이버 링크만 넣으면
+# /api/article-lookup 과 똑같은 결과를 mode:"article" 로 준다.
+
+SMART_TOP = 30                     # 한 번에 돌려주는 매물 수(종류별·전체 모두)
+
+# 동네 이름 — 긴 이름부터 찾아야 '석촌고분역'이 '석촌'으로 잘리지 않는다.
+SMART_DONG_ALIASES = (
+    ("석촌고분역", "석촌동"), ("석촌고분", "석촌동"), ("석촌역", "석촌동"),
+    ("석촌동", "석촌동"), ("석촌", "석촌동"),
+    ("잠실새내", "잠실동"), ("잠실나루", "잠실동"), ("잠실역", "잠실동"),
+    ("잠실동", "잠실동"), ("잠실", "잠실동"),
+    ("방이역", "방이동"), ("방이동", "방이동"), ("방이", "방이동"),
+    ("송리단길", "송파동"), ("송파동", "송파동"),
+    ("삼전역", "삼전동"), ("삼전동", "삼전동"), ("삼전", "삼전동"),
+    ("가락시장", "가락동"), ("가락동", "가락동"), ("가락", "가락동"),
+    ("문정역", "문정동"), ("문정동", "문정동"), ("문정", "문정동"),
+    ("장지역", "장지동"), ("장지동", "장지동"), ("장지", "장지동"),
+    ("거여역", "거여동"), ("거여동", "거여동"), ("거여", "거여동"),
+    ("마천동", "마천동"), ("마천", "마천동"),
+    ("오금역", "오금동"), ("오금동", "오금동"), ("오금", "오금동"),
+    ("풍납동", "풍납동"), ("풍납", "풍납동"),
+    ("신천동", "신천동"), ("신천", "신천동"),
+)
+
+# 매물 유형 — 같은 계열끼리 묶어 비교한다(빌라=다세대, 근린상가=상가 …).
+SMART_TYPE_ALIASES = (
+    ("오피스텔", "오피스텔"), ("쓰리룸", "쓰리룸"), ("투룸", "투룸"), ("원룸", "원룸"),
+    ("다가구", "다가구"), ("다세대", "다세대"), ("빌라", "다세대"), ("연립", "다세대"),
+    ("단독주택", "단독"), ("단독", "단독"), ("아파트", "아파트"),
+    ("사무실", "사무실"), ("오피스", "사무실"), ("사무", "사무실"),
+    ("상가", "상가"), ("근린", "상가"), ("상점", "상가"), ("점포", "상가"),
+    ("주택", "주택"), ("건물", "건물"), ("공장", "공장"), ("창고", "창고"),
+)
+
+SMART_STOPWORDS = {
+    "에", "에서", "으로", "로", "는", "은", "이", "가", "를", "을", "의", "와", "과",
+    "좀", "매물", "물건", "찾아", "찾아줘", "찾아서", "구해", "구해줘", "해줘", "해",
+    "주세요", "보여줘", "보여", "추천", "추천해줘", "검색", "검색해줘", "조건", "정도",
+    "짜리", "내외", "안팎", "근처", "근방", "부근", "일대", "쪽", "지역", "하나", "한",
+    "번", "한번", "그", "저", "안", "중", "곳", "거", "것", "수", "때", "가능",
+    "가능한", "있는", "있", "이상", "이하", "미만", "정하고", "원", "만원", "만",
+    "천", "억", "없음", "있는거", "해주세요", "대해", "대한", "보조", "및", "혹은",
+    "또는", "아무", "아무거나", "적당한", "적당히", "싼", "좋은",
+}
+
+# 금액 한 덩이 — '1억5천', '2천', '5000만', '2억 3,000', '150' 을 모두 한 번에 잡는다.
+_MEXP = (r"(\d+(?:[.,]\d+)?\s*(?:억|천만|천|백만|백|만)?"
+         r"(?:\s*\d+(?:[.,]\d+)?\s*(?:억|천|백|만)?)?)")
+
+MAINT_RE = re.compile(r"관\s*리\s*비|관\s*비")
+PY_RE_RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:~|-|부터|에서)\s*(\d+(?:\.\d+)?)\s*평")
+PY_RE_DAE = re.compile(r"(\d+(?:\.\d+)?)\s*평대")
+PY_RE_MIN = re.compile(r"(\d+(?:\.\d+)?)\s*평\s*(?:이상|넘|초과|위쪽|위)")
+PY_RE_MAX = re.compile(r"(\d+(?:\.\d+)?)\s*평\s*(?:이하|미만|아래|안쪽|까지)")
+PY_RE_ONE = re.compile(r"(\d+(?:\.\d+)?)\s*평(?:짜리|정도|내외|안팎)?")
+
+
+def _smart_money(text):
+    """'1억5천'·'2천'·'5000만'·'150'·'2억 3,000' → 만원(int). 못 읽으면 None.
+
+    부동산에서 쓰는 말 그대로 읽는다: 억=10,000만, 천=1,000만, 백=100만, 만=1만.
+    '2천에 150' 은 보증금 2,000만 · 월세 150만이다.
+    """
+    s = re.sub(r"[,\s원]", "", str(text or ""))
+    if not s or not re.search(r"\d", s):
+        return None
+    total, found = 0.0, False
+    m = re.search(r"(\d+(?:\.\d+)?)억", s)
+    if m:
+        total += float(m.group(1)) * 10000.0
+        s = s[:m.start()] + s[m.end():]
+        found = True
+    for pat, units in ((r"(\d+(?:\.\d+)?)(천만|천|백만|백)",
+                        {"천만": 10000, "천": 1000, "백만": 100, "백": 100}),
+                       (r"(\d+(?:\.\d+)?)만", {"만": 1})):
+        while True:
+            m = re.search(pat, s)
+            if not m:
+                break
+            unit = units[m.group(2)] if m.lastindex and m.lastindex >= 2 else 1
+            total += float(m.group(1)) * unit
+            s = s[:m.start()] + s[m.end():]
+            found = True
+    m = re.search(r"(\d+(?:\.\d+)?)", s)
+    if m:
+        total += float(m.group(1))
+        found = True
+    return int(round(total)) if found else None
+
+
+def _man_label(v):
+    """만원 값을 '2,000만'·'1억 5,000만' 처럼 읽기 좋게."""
+    if v is None:
+        return ""
+    v = int(v)
+    if v >= 10000:
+        eok, rest = divmod(v, 10000)
+        return f"{eok:,}억" + (f" {rest:,}만" if rest else "")
+    return f"{v:,}만"
+
+
+def _smart_price(price, trade=""):
+    """매물 가격 글 → (보증금, 월세, 매매가) (모두 만원).
+
+    '4,000/300' · '1억 5,000/700' · '매매 25억' · '2억 3,000'(전세) 를 읽는다.
+    """
+    raw = str(price or "")
+    dep = rent = sale = None
+    if "/" in raw:
+        head, tail = raw.split("/", 1)
+        dep, rent = _smart_money(head), _smart_money(tail)
+        return dep, rent, sale
+    v = _smart_money(re.sub(r"(매매|전세|월세|보증금|반전세)", "", raw))
+    kind = _smart_trade_family(trade)
+    if not kind:
+        kind = ("매매" if "매매" in raw else ("전세" if "전세" in raw else ""))
+    if kind == "매매":
+        sale = v
+    else:
+        dep = v
+    return dep, rent, sale
+
+
+def _smart_trade_family(v):
+    """'반전세'는 월세, '전세'·'매매'는 그대로 — 거래 종류 하나로 맞춘다."""
+    s = re.sub(r"\s+", "", str(v or ""))
+    if "반전세" in s:
+        return "월세"
+    if "매매" in s:
+        return "매매"
+    if "전세" in s:
+        return "전세"
+    if "월세" in s or "임대" in s:
+        return "월세"
+    return ""
+
+
+def _smart_type_family(v):
+    """매물 유형 글 → 비교용 계열(상가·사무실·다세대 …). 못 정하면 ''."""
+    s = re.sub(r"\s+", "", str(v or ""))
+    if not s:
+        return ""
+    for alias, fam in SMART_TYPE_ALIASES:
+        if alias in s:
+            return fam
+    return ""
+
+
+def _smart_type_same(a, b):
+    """두 유형 계열이 같은 매물로 볼 만한가. '주택'은 주택 계열 전체를 뜻한다."""
+    if not (a and b):
+        return False
+    if a == b:
+        return True
+    house = {"다세대", "다가구", "단독", "주택", "아파트"}
+    if a in house and b in house:
+        return True
+    return False
+
+
+def _smart_trade_in(text):
+    """말/글에서 거래 조건을 읽는다('반전세'는 월세)."""
+    return _smart_trade_family(text)
+
+
+def _maint_in(text):
+    """메모·가격 글에서 관리비(만원)를 읽는다. '없음/포함'은 0, 못 읽으면 None."""
+    s = str(text or "")
+    m = MAINT_RE.search(s)
+    if not m:
+        m2 = re.search(r"(?:^|[\s,(])관\s*(\d+)", s)
+        return int(m2.group(1)) if m2 else None
+    tail = s[m.end():m.end() + 24]
+    if re.search(r"(없|무료|포함)", tail):
+        return 0
+    mm = re.search(r"(\d+(?:[.,]\d+)?)\s*(만|천|만원|원)?", tail)
+    if not mm:
+        return None
+    v = _smart_money(mm.group(0))
+    if v and re.search(r"원", mm.group(0)) and not re.search(r"만|천", mm.group(0)):
+        v = int(round(v / 10000.0))
+    return v
+
+
+def _cut(s, m):
+    """정규식이 잡은 부분을 지운 글자(앞뒤는 한 칸 띄운다)."""
+    return s[:m.start()] + " " + s[m.end():]
+
+
+def _smart_take_maint(s):
+    """관리비 조건을 읽고 지운다. (값, 이하 조건인지, 남은 글)"""
+    m = MAINT_RE.search(s)
+    if not m:
+        return None, False, s
+    tail = s[m.end():m.end() + 24]
+    limit = bool(re.search(r"(이하|미만|까지|안쪽)", tail))
+    if re.search(r"(없|무료|0원|포함)", tail):
+        return 0, True, s[:m.start()] + " " + s[m.end():]
+    mm = re.search(r"(\d+(?:[.,]\d+)?)\s*(만|천|만원|원)?", tail)
+    if not mm:
+        return None, limit, s[:m.start()] + " " + s[m.end():]
+    v = _smart_money(mm.group(0))
+    if v and re.search(r"원", mm.group(0)) and not re.search(r"만|천", mm.group(0)):
+        v = int(round(v / 10000.0))
+    return v, limit, s[:m.start()] + " " + s[m.end() + mm.end():]
+
+
+def _smart_take_pyeong(s):
+    """전용평 조건을 읽고 지운다. (dict 또는 None, 남은 글)"""
+    m = PY_RE_RANGE.search(s)
+    if m:
+        a, b = float(m.group(1)), float(m.group(2))
+        lo, hi = min(a, b), max(a, b)
+        return ({"min": round(lo, 1), "max": round(hi, 1),
+                 "target": round((lo + hi) / 2.0, 1),
+                 "label": f"{m.group(1)}~{m.group(2)}평"}, _cut(s, m))
+    m = PY_RE_DAE.search(s)
+    if m:
+        n = float(m.group(1))
+        return ({"min": round(n - 0.5, 1), "max": round(n + 4.5, 1),
+                 "target": round(n + 2.0, 1), "label": m.group(0).strip()}, _cut(s, m))
+    m = PY_RE_MIN.search(s)
+    if m:
+        n = float(m.group(1))
+        return ({"min": round(n, 1), "max": None, "target": round(n, 1),
+                 "label": f"{m.group(1)}평 이상"}, _cut(s, m))
+    m = PY_RE_MAX.search(s)
+    if m:
+        n = float(m.group(1))
+        return ({"min": None, "max": round(n, 1), "target": round(n, 1),
+                 "label": f"{m.group(1)}평 이하"}, _cut(s, m))
+    m = PY_RE_ONE.search(s)
+    if m:
+        n = float(m.group(1))
+        return ({"min": round(n * 0.75, 1), "max": round(n * 1.25, 1),
+                 "target": round(n, 1), "label": f"{m.group(1)}평"}, _cut(s, m))
+    return None, s
+
+
+def _smart_take_floor(s):
+    """층 조건을 읽고 지운다. (dict 또는 None, 남은 글)"""
+    m = re.search(r"지하\s*(?:(\d+)\s*층|층)", s)
+    if m:
+        return ({"kind": "basement", "n": int(m.group(1)) if m.group(1) else None,
+                 "label": "지하"}, _cut(s, m))
+    m = re.search(r"(\d+)\s*층\s*(?:이상|위쪽|위)", s)
+    if m:
+        return ({"kind": "min", "n": int(m.group(1)),
+                 "label": f"{m.group(1)}층 이상"}, _cut(s, m))
+    m = re.search(r"(\d+)\s*층\s*(?:이하|아래)", s)
+    if m:
+        return ({"kind": "max", "n": int(m.group(1)),
+                 "label": f"{m.group(1)}층 이하"}, _cut(s, m))
+    m = re.search(r"(\d+)\s*층", s)
+    if m:
+        return ({"kind": "exact", "n": int(m.group(1)),
+                 "label": f"{m.group(1)}층"}, _cut(s, m))
+    return None, s
+
+
+def _smart_take_money(s):
+    """보증금·월세·전세가·매매가를 읽고 지운다. (보증금, 월세, 매매가, 남은 글)"""
+    dep = rent = sale = None
+    for kind, pat in (("dep", r"보증금\s*"), ("rent", r"월세\s*"),
+                      ("dep", r"전세(?:가|금)?\s*"), ("sale", r"매매(?:가|시세)?\s*")):
+        m = re.search(pat + _MEXP, s)
+        if not m:
+            continue
+        v = _smart_money(m.group(1))
+        if kind == "rent":
+            rent = v
+        elif kind == "sale":
+            sale = v
+        else:
+            dep = v
+        s = _cut(s, m)
+    if dep is None and rent is None and sale is None:
+        m = re.search(_MEXP + r"\s*/\s*" + _MEXP, s)
+        if m:
+            dep, rent = _smart_money(m.group(1)), _smart_money(m.group(2))
+            s = _cut(s, m)
+    if dep is None and rent is None and sale is None:
+        m = re.search(_MEXP + r"\s*에\s*" + _MEXP, s)
+        if m:
+            dep, rent = _smart_money(m.group(1)), _smart_money(m.group(2))
+            s = _cut(s, m)
+    return dep, rent, sale, s
+
+
+def parse_smart_match_query(q):
+    """말/글로 적은 조건을 뜯어 딕셔너리로.
+
+    읽는 것: 동네(송파구 13개 동 + 줄임말·역이름), 유형, 거래, 전용평수,
+    보증금·월세·전세가·매매가(억/천/백/만), 관리비, 층·지하·엘리베이터, 나머지 키워드.
+    """
+    raw = str(q or "").strip()
+    s = re.sub(r"\s+", " ", raw.replace("송파구", " ").replace("서울", " "))
+    p = {
+        "q": raw, "dongs": [], "types": [], "keywords": [], "trade": "",
+        "pyeong": None, "deposit": None, "rent": None, "sale": None,
+        "maint": None, "maint_limit": False, "floor": None, "elevator": None,
+    }
+
+    p["maint"], p["maint_limit"], s = _smart_take_maint(s)
+    p["pyeong"], s = _smart_take_pyeong(s)
+    p["floor"], s = _smart_take_floor(s)
+    p["deposit"], p["rent"], p["sale"], s = _smart_take_money(s)
+
+    p["trade"] = _smart_trade_in(raw)
+    if not p["trade"] and (p["rent"] is not None or (p["deposit"] is not None and p["sale"] is None)):
+        # '2천에 150'처럼 보증금·월세를 나란히 적었으면 월세 매물이다.
+        if p["rent"] is not None:
+            p["trade"] = "월세"
+    # 거래 낱말은 조건으로 이미 읽었으니 키워드로 또 세지 않는다.
+    s = re.sub(r"(반전세|전세|월세|매매|보증금)", " ", s)
+
+    # 남은 금액 하나 — 거래를 알면 그 자리에 넣는다(모르면 보증금).
+    # 한 자리 숫자('1')는 금액으로 안 본다 — 그런 말은 보통 잘못 들린 것이다.
+    m = re.search(_MEXP, s)
+    if m:
+        v = _smart_money(m.group(1))
+        if v and v >= 10:
+            if p["trade"] == "매매" and p["sale"] is None:
+                p["sale"] = v
+            elif p["trade"] == "전세" and p["deposit"] is None:
+                p["deposit"] = v
+            elif p["deposit"] is None:
+                p["deposit"] = v
+            elif p["rent"] is None and p["deposit"] is not None and v < p["deposit"]:
+                # '보증금 2천에 150'처럼 뒤에 작은 수가 오면 월세다.
+                p["rent"] = v
+                p["trade"] = p["trade"] or "월세"
+            elif p["rent"] is None and p["trade"] == "월세":
+                p["rent"] = v
+            s = _cut(s, m)
+
+    # 엘리베이터(엘베) — '엘베 없는'까지 받는다.
+    if re.search(r"엘리베이터\s*없|엘베\s*없|엘리\s*없", s):
+        p["elevator"] = False
+        s = re.sub(r"(엘리베이터|엘베|엘리)\s*없(음|는|이)?", " ", s)
+    elif re.search(r"엘리베이터|엘베", s):
+        p["elevator"] = True
+        s = re.sub(r"엘리베이터|엘베", " ", s)
+
+    for alias, dong in SMART_DONG_ALIASES:
+        if alias in s:
+            if dong not in p["dongs"]:
+                p["dongs"].append(dong)
+            s = s.replace(alias, " ")
+    for alias, fam in SMART_TYPE_ALIASES:
+        if alias in s:
+            if fam not in p["types"]:
+                p["types"].append(fam)
+            s = s.replace(alias, " ")
+
+    for tok in re.split(r"[^0-9A-Za-z가-힣]+", s):
+        tok = tok.strip()
+        if not tok or tok in SMART_STOPWORDS:
+            continue
+        if re.fullmatch(r"[\d,.\s]+", tok):
+            continue
+        if len(tok) == 1 and tok not in ("역",):
+            continue
+        if tok not in p["keywords"]:
+            p["keywords"].append(tok)
+
+    if not p["trade"] and p["rent"] is not None:
+        p["trade"] = "월세"
+    if not p["trade"] and p["sale"] is not None:
+        p["trade"] = "매매"
+    return p
+
+
+SMART_COND_WORDS = (
+    "평", "보증금", "월세", "관리비", "관리", "전세", "매매", "동", "층", "지하",
+    "상가", "사무", "원룸", "투룸", "쓰리룸", "빌라", "오피스텔", "다세대", "다가구",
+    "단독", "주택", "건물", "엘베", "엘리베이터", "억", "천", "만", "이상", "이하",
+)
+
+
+def is_article_query(q):
+    """매물번호·네이버 링크만 넣었나 — 조건 낱말이 없어야 매물번호 조회로 본다."""
+    s = str(q or "").strip()
+    if not s:
+        return False
+    if re.match(r"(?i)^https?://", s):
+        return bool(article_no_in(s))
+    if re.fullmatch(r"\d{6,}", s):
+        return True
+    if article_no_in(s) and not any(w in s for w in SMART_COND_WORDS):
+        return True
+    return False
+
+
+def _smart_chips(p):
+    """읽어 낸 조건을 화면 위 알약(chip) 글자로."""
+    chips = []
+    for d in p["dongs"]:
+        chips.append("📍 " + d)
+    for t in p["types"]:
+        chips.append(t)
+    if p["trade"]:
+        chips.append(p["trade"])
+    if p["pyeong"]:
+        chips.append(p["pyeong"]["label"])
+    if p["deposit"] is not None:
+        if p["trade"] == "전세":
+            chips.append("전세 " + _man_label(p["deposit"]) + " 이하")
+        else:
+            chips.append("보증금 " + _man_label(p["deposit"]) + " 이하")
+    if p["rent"] is not None:
+        chips.append("월세 " + _man_label(p["rent"]) + " 이하")
+    if p["sale"] is not None:
+        chips.append("매매가 " + _man_label(p["sale"]) + " 이하")
+    if p["maint"] is not None:
+        chips.append("관리비 " + (_man_label(p["maint"]) if p["maint"] else "없음")
+                     + (" 이하" if p["maint_limit"] else ""))
+    if p["floor"]:
+        chips.append(p["floor"]["label"])
+    if p["elevator"] is True:
+        chips.append("엘리베이터")
+    elif p["elevator"] is False:
+        chips.append("엘리베이터 없음")
+    for kw in p["keywords"]:
+        chips.append("#" + kw)
+    return chips
+
+
+def _smart_floor_num(v):
+    """매물의 층 글('1/5'·'B1/7'·'지하1층') → ('층'|'지하', 숫자). 못 읽으면 (None, None)."""
+    s = re.sub(r"\s+", "", str(v or ""))
+    if not s:
+        return (None, None)
+    if s[0] in "Bb" or "지하" in s:
+        m = re.search(r"(\d+)", s)
+        return ("지하", int(m.group(1)) if m else None)
+    m = re.match(r"(\d+)", s)
+    if m:
+        return ("층", int(m.group(1)))
+    return (None, None)
+
+
+def _smart_listing_item(r):
+    dep, rent, sale = _smart_price(r["price"], r["trade"])
+    py, m2 = _art_area(r.get("pyeong"))
+    no = article_no_in(r["source_url"])
+    return {
+        "kind": "listing", "kind_label": "내 매물", "id": r["id"], "article_no": no,
+        "name": r["name"], "addr": r["addr"], "dong": r["dong"],
+        "type": r["type"], "trade": r["trade"], "price": r["price"],
+        "pyeong": py, "m2": m2, "floor": r["floor"],
+        "status": r["status"] or "", "gone": (r["status"] or "") == LISTING_STATUS_GONE,
+        "realtor": "", "agent": r["agent"] or "",
+        "memo": r["memo"] or "", "date": str(r["updated_at"] or "")[:10],
+        "deposit": dep, "rent": rent, "sale": sale,
+        "maint": _maint_in(" ".join([r["memo"] or "", r["price"] or "", r["note"] or ""])),
+        "elevator": (norm_elevator(r.get("elevator"))
+                     or elevator_from_text((r["memo"] or "") + " " + (r["note"] or ""))),
+        "source_url": r["source_url"] or "",
+        "naver_url": naver_article_url(no, r["source_url"]),
+    }
+
+
+def _smart_comp_item(r):
+    dep, rent, sale = _smart_price(r["price"], r["trade"])
+    py, m2 = _art_area(r.get("pyeong"), r.get("area_excl"))
+    no = str(r["article_no"] or "").strip() or article_no_in(r.get("source_url"))
+    return {
+        "kind": "competitor", "kind_label": "경쟁 매물", "id": r["id"], "article_no": no,
+        "name": "", "addr": r["addr"], "dong": r["dong"],
+        "type": r["btype"] or r["type"], "trade": r["trade"], "price": r["price"],
+        "pyeong": py, "m2": m2, "floor": r["floor"],
+        "status": r["status"] or COMP_STATUS_ON,
+        "gone": (r["status"] or "") == COMP_STATUS_GONE,
+        "realtor": r["realtor"], "agent": "",
+        "memo": r["memo"] or "", "date": r["snap_date"] or "",
+        "deposit": dep, "rent": rent, "sale": sale,
+        "maint": _maint_in(" ".join([r["memo"] or "", r["price"] or ""])),
+        "elevator": norm_elevator(r.get("elevator")) or elevator_from_text(r["memo"]),
+        "source_url": r["source_url"] or "",
+        "naver_url": naver_article_url(no, r["source_url"]),
+    }
+
+
+def _smart_house_item(r):
+    dep, rent, sale = _smart_price(r["price_txt"], r["deal"])
+    if r.get("deposit") is not None:
+        dep = int(r["deposit"])
+    if r.get("rent") is not None:
+        rent = int(r["rent"])
+    py, m2 = _art_area(r.get("area_py"), r.get("area_m2"))
+    no = str(r["article_no"] or "").strip() or article_no_in(r.get("source_url"))
+    return {
+        "kind": "housing", "kind_label": "주택", "id": r["id"], "article_no": no,
+        "name": r["title"], "addr": r["addr"], "dong": r["dong"],
+        "type": r["house_type"], "trade": r["deal"], "price": r["price_txt"],
+        "pyeong": py, "m2": m2, "floor": r["floor"],
+        "status": r["status"] or HOUSE_STATUS_ON,
+        "gone": (r["status"] or "") == HOUSE_STATUS_GONE,
+        "realtor": r["realtor"], "agent": "",
+        "memo": r["desc_txt"] or "", "date": r["collect_date"] or "",
+        "deposit": dep, "rent": rent, "sale": sale,
+        "maint": _maint_in(" ".join([r["desc_txt"] or "", r["title"] or ""])),
+        "elevator": elevator_from_text(" ".join([r["title"] or "", r["desc_txt"] or ""])),
+        "source_url": r["source_url"] or "",
+        "naver_url": naver_article_url(no, r["source_url"]),
+    }
+
+
+def _smart_candidates():
+    """지금 광고 중인 매물 전부 — 내 매물·경쟁 매물(최신 스냅숏)·주택(최근 30일)."""
+    out = []
+    for r in q("SELECT * FROM listings ORDER BY id DESC"):
+        if (r.get("status") or "") == LISTING_STATUS_GONE:
+            continue
+        out.append(_smart_listing_item(r))
+
+    cte, cparams, _cutoff = _comp_recent_cte()
+    if cte:
+        rows = q(
+            cte + "SELECT * FROM dedup WHERE rn=1 AND status<>? "
+            "ORDER BY snap_date DESC, id DESC",
+            cparams + (COMP_STATUS_GONE,),
+        )
+        out.extend(_smart_comp_item(r) for r in rows)
+
+    hcut, _latest = _housing_cutoff(30)
+    hsql = "SELECT * FROM housing WHERE status<>?"
+    hparams = [HOUSE_STATUS_GONE]
+    if hcut:
+        hsql += " AND collect_date>=?"
+        hparams.append(hcut)
+    hrows = q(hsql + " ORDER BY collect_date DESC, id DESC", tuple(hparams))
+    for r in _art_latest(hrows, limit=5000):
+        out.append(_smart_house_item(r))
+    return out
+
+
+def _smart_has_filter(p):
+    """동네·유형·거래·평수·금액·관리비·층·엘리베이터 중 읽어 낸 조건이 있나."""
+    return bool(p["dongs"] or p["types"] or p["trade"] or p["pyeong"]
+                or p["deposit"] is not None or p["rent"] is not None
+                or p["sale"] is not None or p["maint"] is not None
+                or p["floor"] or p["elevator"] is not None)
+
+
+def _smart_match_score(it, p):
+    """조건에 맞으면 (점수, 이유) 를, 아니면 None 을 돌려준다.
+
+    동네·거래·유형은 어긋나면 빼고, 평수·보증금·월세는 조금 넘는 것까지 남기되
+    가까울수록 높은 점수를 준다. 관리비는 밝혀진 것이 목표의 1.3배를 넘을 때만 뺀다.
+    """
+    score = 40.0
+    why = []
+    dong = str(it.get("dong") or "")
+    addr = str(it.get("addr") or "")
+    hay = " ".join(str(it.get(k) or "") for k in
+                   ("name", "addr", "memo", "realtor", "agent", "type"))
+
+    if p["dongs"]:
+        if not any((d in dong) or (d in addr) for d in p["dongs"]):
+            return None
+        score += 30
+        why.append(dong or p["dongs"][0])
+
+    # 같은 조건이면 우리 매물을 먼저 보여 준다.
+    if it.get("kind") == "listing":
+        score += 3
+
+    if p["trade"]:
+        got = _smart_trade_family(it.get("trade"))
+        if got and got != p["trade"]:
+            return None
+        score += 12 if got == p["trade"] else 2
+
+    if p["types"]:
+        fam = _smart_type_family(it.get("type"))
+        if fam:
+            if not any(_smart_type_same(fam, w) for w in p["types"]):
+                return None
+            score += 15
+            why.append(fam)
+        else:
+            score += 2
+
+    pj = p["pyeong"]
+    if pj:
+        py = it.get("pyeong")
+        if py is not None:
+            py = float(py)
+            lo = pj.get("min")
+            hi = pj.get("max")
+            if lo is not None and py < lo - 0.05:
+                return None
+            if hi is not None and py > hi + 0.05:
+                return None
+            center = pj.get("target") or ((lo + hi) / 2.0 if lo and hi else py)
+            span = 1.0
+            if lo is not None and hi is not None:
+                span = max(0.5, (hi - lo) / 2.0)
+            close = max(0.0, 1.0 - abs(py - center) / (span * 1.6))
+            score += 8 + 14 * close
+            why.append(f"{py:g}평")
+
+    if p["deposit"] is not None and it.get("deposit") is not None:
+        v, t = float(it["deposit"]), float(p["deposit"])
+        if v > t * 1.3:
+            return None
+        if v <= t:
+            score += 12
+            why.append("보증금 " + _man_label(v))
+        else:
+            score += 5
+
+    if p["sale"] is not None and it.get("sale") is not None:
+        v, t = float(it["sale"]), float(p["sale"])
+        if v > t * 1.15:
+            return None
+        score += 14 if v <= t else 6
+        if v <= t:
+            why.append("매매가 " + _man_label(v))
+
+    if p["rent"] is not None and it.get("rent") is not None:
+        v, t = float(it["rent"]), float(p["rent"])
+        if v > max(t * 1.2, t + 10):
+            return None
+        if v <= t:
+            score += 15
+            why.append("월세 " + _man_label(v))
+        else:
+            score += 6
+            why.append("월세 " + _man_label(v) + "(조금 넘음)")
+
+    if p["maint"] is not None:
+        mv = it.get("maint")
+        if mv is not None:
+            if mv > p["maint"] * 1.3:
+                return None
+            if mv <= p["maint"]:
+                score += 8
+                why.append("관리비 " + (_man_label(mv) if mv else "없음"))
+            else:
+                score += 2
+        else:
+            score += 1
+
+    fl = p["floor"]
+    if fl:
+        kind, n = _smart_floor_num(it.get("floor"))
+        want = fl["kind"]
+        if want == "basement":
+            if kind == "층":
+                return None
+            if kind == "지하":
+                score += 10
+                why.append("지하")
+        elif want == "exact":
+            if kind == "지하":
+                return None
+            if kind == "층":
+                if n != fl["n"]:
+                    return None
+                score += 10
+                why.append(f"{n}층")
+        elif want == "min":
+            if kind == "지하":
+                return None
+            if kind == "층":
+                if n < fl["n"]:
+                    return None
+                score += 8
+        elif want == "max":
+            if kind == "층":
+                if n > fl["n"]:
+                    return None
+                score += 8
+
+    if p["elevator"] is True:
+        ev = str(it.get("elevator") or "")
+        if "없" in ev:
+            return None
+        if "있" in ev:
+            score += 8
+            why.append("엘리베이터")
+    elif p["elevator"] is False:
+        ev = str(it.get("elevator") or "")
+        if "있" in ev:
+            return None
+        score += 4
+
+    hits = [k for k in p["keywords"] if k in hay]
+    if hits:
+        score += min(18, 6 * len(hits))
+        why.extend(hits[:2])
+    elif p["keywords"] and not _smart_has_filter(p):
+        # 조건 없이 낱말만 적었을 때는 그 낱말이 있는 매물만 보여 준다.
+        return None
+
+    return score, why
+
+
+@app.get("/api/smart-match")
+def smart_match():
+    """?q=말로 한 조건 또는 매물번호 → 조건에 맞는 매물(점수순) 또는 매물번호 조회 결과.
+
+    로그인은 `_guard`(before_request)가 다른 /api/* 와 똑같이 막는다.
+    매물번호·네이버 링크만 넣으면 /api/article-lookup 과 같은 결과에 mode:"article" 을 붙여 준다.
+    """
+    init_db()
+    raw = (request.args.get("q") or "").strip()
+    if not raw:
+        return jsonify(ok=False, error="검색할 매물번호나 조건을 입력해 주세요."), 400
+
+    if is_article_query(raw):
+        payload = _article_lookup_payload(raw)
+        if payload.get("ok") is False:
+            return jsonify(**payload), 400
+        return jsonify(dict(payload, mode="article"))
+
+    parsed = parse_smart_match_query(raw)
+    chips = _smart_chips(parsed)
+    matched = []
+    if _smart_has_filter(parsed) or parsed["keywords"]:
+        for it in _smart_candidates():
+            got = _smart_match_score(it, parsed)
+            if not got:
+                continue
+            score, why = got
+            it["score"] = round(score, 1)
+            it["why"] = why
+            matched.append(it)
+    matched.sort(key=lambda it: (-it["score"], str(it.get("date") or "")))
+
+    by_kind = {"listing": [], "competitor": [], "housing": []}
+    for it in matched:
+        by_kind[it["kind"]].append(it)
+    counts = {"listings": len(by_kind["listing"]),
+              "competitors": len(by_kind["competitor"]),
+              "housing": len(by_kind["housing"])}
+    items = matched[:SMART_TOP]
+    note = ""
+    if not _smart_has_filter(parsed) and not parsed["keywords"]:
+        note = "조건을 알아듣지 못했습니다. '석촌동 15평 2천에 150'처럼 동네·평수·금액을 함께 말해 주세요."
+    return jsonify(
+        ok=True, mode="match", q=raw, parsed=parsed, summary_chips=chips,
+        total=len(matched), shown=len(items), counts=counts, items=items,
+        listings=by_kind["listing"][:SMART_TOP],
+        competitors=by_kind["competitor"][:SMART_TOP],
+        housing=by_kind["housing"][:SMART_TOP],
+        note=note,
     )
 
 
