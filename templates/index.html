@@ -3352,9 +3352,18 @@
     return Array.isArray(rows) ? rows : [];
   }
   function auraDaysAgo(s){
-    var t = Date.parse(String(s || "").replace(/\./g, "-").replace(/\//g, "-"));
-    if (!isFinite(t)) return 0;
-    return (Date.now() - t) / 86400000;
+    /* 날짜만 적힌 글은 '며칠 전'을 달력 기준으로 센다(오늘 0, 어제 1 …).
+       최근 2일 필터가 2일 전 글(예: 12-14 에 본 12-12)까지 보이게 한다. */
+    var m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m){
+      var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      var t = new Date();
+      t.setHours(0, 0, 0, 0);
+      return Math.round((t - d) / 86400000);
+    }
+    var p = Date.parse(String(s || "").replace(/\./g, "-").replace(/\//g, "-"));
+    if (!isFinite(p)) return 0;
+    return (Date.now() - p) / 86400000;
   }
   function auraPyCat(v){
     var n = Number(v) || 0;
