@@ -404,6 +404,13 @@ def main():
     check(rows10[j10a["id"]]["cards"] == ["joo_commercial", "joo_housing", "hwang"],
           "공유 현황 목록에 명함 선택이 남는다")
 
+    home = admin.get("/").get_data(as_text=True)
+    check("포함할 명함 선택" in home, "링크 만들기 화면에 명함 선택 칸")
+    for key in ("joo_commercial", "joo_housing", "hwang"):
+        check(f'class="shareCard" value="{key}"' in home, f"명함 체크박스 {key}")
+    check("cards: selectedShareCards()" in home, "고른 명함을 서버로 보낸다")
+    check("resetShareCards()" in home, "창을 열 때 기본 명함으로 되돌린다")
+
     print("[11] 명함별 연락처(.vcf) — 주택용·황재현 이사·모르는 값")
 
     def vcard(query=""):
