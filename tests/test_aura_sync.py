@@ -61,7 +61,7 @@ def main():
     j = r.get_json()
     check(r.status_code == 200 and j.get("ok"), "핀과 함께 저장 → 200 ok")
     check(j["synced"] == 3, f"3건 저장 (실제 {j['synced']})")
-    check(j["counts"] == {"want": 1, "have": 2}, f"종류별 건수 {j['counts']}")
+    check(j["counts"] == {"want": 1, "have": 2, "my": 0}, f"종류별 건수 {j['counts']}")
 
     print("[3] 화면 응답")
     j = c.get("/api/aura/summary", headers=PIN).get_json()

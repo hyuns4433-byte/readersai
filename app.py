@@ -416,6 +416,10 @@ SCHEMA_SQLITE = [
         realtor TEXT NOT NULL DEFAULT '',
         phone TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
+        author TEXT NOT NULL DEFAULT '',
+        comments TEXT NOT NULL DEFAULT '',
+        detail TEXT NOT NULL DEFAULT '',
+        detail_at TEXT NOT NULL DEFAULT '',
         synced_at TEXT NOT NULL)""",
     """CREATE UNIQUE INDEX IF NOT EXISTS ux_aura ON aura(kind, post_no)""",
     """CREATE TABLE IF NOT EXISTS shares (
@@ -518,6 +522,10 @@ SCHEMA_PG = [
         realtor TEXT NOT NULL DEFAULT '',
         phone TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
+        author TEXT NOT NULL DEFAULT '',
+        comments TEXT NOT NULL DEFAULT '',
+        detail TEXT NOT NULL DEFAULT '',
+        detail_at TEXT NOT NULL DEFAULT '',
         synced_at TEXT NOT NULL)""",
     """CREATE UNIQUE INDEX IF NOT EXISTS ux_aura ON aura(kind, post_no)""",
     """CREATE TABLE IF NOT EXISTS shares (
@@ -579,6 +587,17 @@ def migrate_competitors():
         app.logger.warning("competitors.status/gone_date 마이그레이션 건너뜀: %s", e)
 
 
+def migrate_aura():
+    """이미 쌓인 송파아우라 글에 상세(작성자·댓글·매물정보) 칸을 붙인다.
+
+    수집을 시작하기 전(목록만 담던 때)에 만들어진 표에도 칸을 더해, 원본 보기에서
+    본문·댓글을 보여 줄 수 있게 한다. 새 칸의 기본값은 빈 문자열이라 예전 글이
+    깨지지 않고, 상세를 아직 안 읽은 글은 `/api/aura/pending`에 모인다.
+    """
+    for col in ("author", "comments", "detail", "detail_at"):
+        _add_column("aura", col)
+
+
 def init_db():
     if _schema_ready["done"]:
         return
@@ -589,6 +608,7 @@ def init_db():
             x(stmt)
         migrate_listings()
         migrate_competitors()
+        migrate_aura()
         _schema_ready["done"] = True
     seed_if_empty()
 
@@ -2612,12 +2632,14 @@ def _aura_realtor_name(row):
     return ""
 
 
-def aura_summary_payload(want_rows=None, have_rows=None, updated_at=None):
+def aura_summary_payload(want_rows=None, have_rows=None, updated_at=None, my_rows=None):
     """게시글 목록 → /api/aura/summary 응답(화면이 그대로 그리는 모양).
 
     게시글 수집이 붙기 전에는 목록이 비어 있어 ready=false(‘연동 전’)로 답한다.
-    - want.rows: 구합니다 글 [{date,type,trade,price,py,dong,title,author,realtor,url}]
-    - have.rows: 매물있어요 글 [{date,dong,type,trade,price,py,title,author,realtor,url}]
+    - want.rows: 구합니다 글 [{date,type,trade,price,py,dong,title,author,realtor,url,ncom,has_detail}]
+    - have.rows: 매물있어요 글 [{date,dong,type,trade,price,py,title,author,realtor,url,ncom}]
+    - my.rows: 리더스 구합니다(마이페이지 ‘댓글달린내글’ — 우리가 올린 구합니다 글)
+               [{..., author, comments:[{a,r,t,x}], ncom, detail}]
     - realtors: 이 기간 글을 올린 부동산 이름 목록(많이 올린 곳부터, 같으면 가나다순)
     - have.by_dong: {동: {유형: 건수, total: 건수}}
     각 행의 부동산은 `r`·`realtor` 두 이름으로 함께 넣어 화면·필터가 둘 다 읽는다.
@@ -2626,13 +2648,15 @@ def aura_summary_payload(want_rows=None, have_rows=None, updated_at=None):
     """
     want_rows = [dict(r) for r in (want_rows or []) if isinstance(r, dict)]
     have_rows = [dict(r) for r in (have_rows or []) if isinstance(r, dict)]
-    for r in want_rows + have_rows:
+    my_rows = [dict(r) for r in (my_rows or []) if isinstance(r, dict)]
+    for r in want_rows + have_rows + my_rows:
         name = _aura_realtor_name(r)
         r["r"] = name
         r["realtor"] = name
         # 화면이 `확인필요`로 표시할 빈 칸. 유형·거래·금액·지역·평수 순서.
         r["miss"] = [k for k in ("type", "trade", "price", "dong", "py")
                      if not str(r.get(k) or "").strip()]
+        r["ncom"] = int(r.get("ncom") or len(r.get("comments") or []))
 
     counts = {}
     for r in want_rows + have_rows:
@@ -2653,7 +2677,7 @@ def aura_summary_payload(want_rows=None, have_rows=None, updated_at=None):
 
     return dict(
         ok=True,
-        ready=bool(want_rows or have_rows),
+        ready=bool(want_rows or have_rows or my_rows),
         updated_at=updated_at,
         source="송파아우라(property2016.cafe24.com)",
         types=["원룸", "투룸", "쓰리룸", "포룸", "상가", "사무실", "건물·주택"],
@@ -2662,6 +2686,8 @@ def aura_summary_payload(want_rows=None, have_rows=None, updated_at=None):
         realtors=realtors,
         want={"rows": want_rows},
         have={"rows": have_rows, "by_dong": by_dong},
+        my={"rows": my_rows, "total": len(my_rows),
+            "comments": sum(r["ncom"] for r in my_rows)},
     )
 
 
@@ -2674,14 +2700,15 @@ def aura_summary():
     """
     init_db()
     want, have = _aura_rows("want"), _aura_rows("have")
+    my = _aura_rows("my", full=True)
     last = q("SELECT MAX(synced_at) AS s FROM aura")
     updated = (last[0]["s"] if last and last[0]["s"] else "")
-    return jsonify(aura_summary_payload(want, have, updated_at=updated))
+    return jsonify(aura_summary_payload(want, have, updated_at=updated, my_rows=my))
 
 
 AURA_TYPES = ["원룸", "투룸", "쓰리룸", "포룸", "상가", "사무실", "건물·주택"]
 AURA_TRADES = ["월세", "전세", "매매"]
-AURA_KINDS = ("want", "have")  # want=구합니다, have=매물있어요
+AURA_KINDS = ("want", "have", "my")  # want=구합니다, have=매물있어요, my=리더스 구합니다
 AURA_DONGS = ["잠실동", "신천동", "풍남동", "송파동", "석촌동", "삼전동", "가라동",
               "문정동", "장지동", "방이동", "오금동", "거여동", "마천동"]
 # 유형을 고르지 않고 올린 글도 제목·본문에 확실한 단서가 있을 때만 유형을 읽는다.
@@ -2769,23 +2796,139 @@ def _aura_py(v, text=""):
     return None
 
 
-AURA_INSERT = """INSERT INTO aura
-   (kind,post_no,posted_at,title,content,type,trade,price,py,dong,realtor,phone,source_url,synced_at)
-   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""
+AURA_COLS = ("kind", "post_no", "posted_at", "title", "content", "type", "trade",
+             "price", "py", "dong", "realtor", "phone", "source_url",
+             "author", "comments", "detail", "detail_at", "synced_at")
+AURA_INSERT = "INSERT INTO aura (%s) VALUES (%s)" % (
+    ",".join(AURA_COLS), ",".join(["?"] * len(AURA_COLS)))
+
+# 게시판 이름 → 종류. my = 마이페이지 `댓글달린내글`(우리가 올린 구합니다 글 +
+# 달린 댓글)로, `리더스 구합니다` 화면이 이 글들을 보여 준다.
+AURA_KIND_ALIASES = {
+    "want": "want", "구합니다": "want", "buy": "want", "need": "want",
+    "have": "have", "매물있어요": "have", "매물있습니다": "have", "sale": "have",
+    "sale_all": "have",
+    "my": "my", "mine": "my", "리더스": "my", "리더스구합니다": "my",
+    "댓글달린내글": "my", "sale_my": "my",
+}
+# 화면 종류 → 송파아우라 게시판(bo_table)
+AURA_BOARD_OF = {"want": "buy", "have": "sale_all", "my": "buy"}
+# 송파아우라 게시판(bo_table) → 화면 종류 (원본 보기 주소에 쓰는 이름)
+AURA_BOARD_OF_INV = {"buy": "want", "sale_all": "have", "sale_my": "my"}
+
+
+def _aura_kind(v):
+    return AURA_KIND_ALIASES.get(re.sub(r"\s+", "", str(v or "")).lower(), "")
+
+
+def aura_open_url(u):
+    """송파아우라 글 주소 → 로그인 뒤 그 글로 바로 들어가는 주소.
+
+    로그인하지 않은 브라우저에서 글 주소를 그대로 열면 권한 경고 뒤 로그인 화면으로
+    가는데, `login.php?url=글주소` 는 로그인 전이면 로그인 화면을 거쳐 그 글로,
+    로그인 상태면 곧바로 그 글로 온다. (리더스 홈 화면 쪽 auraSourceUrl 과 같은 규칙)
+    """
+    s = str(u or "").strip()
+    if not s:
+        return ""
+    p = urllib.parse.urlsplit(s)
+    if p.hostname and p.hostname.lower().endswith("property2016.cafe24.com"):
+        inner = p.path or "/"
+        if p.query:
+            inner += "?" + p.query
+        return "%s://%s/bbs/login.php?url=%s" % (
+            p.scheme or "https", p.netloc, urllib.parse.quote(inner, safe=""))
+    return s
+
+
+def _aura_comments(v):
+    """댓글 목록 → [{a:작성자, r:부동산/전화, t:시각, x:내용}]
+
+    수집기는 댓글을 객체 목록으로 보내거나 `작성자|부동산|시각|내용` 한 줄씩 보낼 수 있다.
+    저장·표시에 필요한 네 칸으로 맞춘다(내용이 빈 댓글은 버린다).
+    """
+    if isinstance(v, str):
+        try:
+            v = json.loads(v)
+        except Exception:
+            v = [line for line in v.splitlines() if line.strip()]
+    if not isinstance(v, list):
+        return []
+    out = []
+    for c in v[:80]:
+        if isinstance(c, str):
+            parts = [p.strip() for p in c.split("|")]
+            while len(parts) < 4:
+                parts.append("")
+            c = dict(a=parts[0], r=parts[1], t=parts[2], x="|".join(parts[3:]))
+        if not isinstance(c, dict):
+            continue
+        text = clean(pick(c, "text", "content", "x", "내용", "body"), 1500)
+        if not text:
+            continue
+        out.append(dict(
+            a=clean(pick(c, "a", "name", "author", "작성자", "글쓴이"), 40),
+            r=clean(pick(c, "r", "realtor", "부동산", "업체", "office"), 80),
+            t=clean(pick(c, "t", "date", "time", "시각", "작성일"), 30),
+            x=text,
+        ))
+    return out
+
+
+def _aura_detail(v):
+    """상세 페이지에서 읽은 덧붙임 정보(주소·층·면적·입주·특징·조회수·휴대폰 등)."""
+    if isinstance(v, str):
+        try:
+            v = json.loads(v)
+        except Exception:
+            return {}
+    if not isinstance(v, dict):
+        return {}
+    out = {}
+    for k, val in list(v.items())[:30]:
+        key = clean(k, 30)
+        if not key:
+            continue
+        if isinstance(val, list):
+            items = [clean(i, 200) for i in val[:20]]
+            items = [i for i in items if i]
+            if items:
+                out[key] = items
+        else:
+            s = clean(val, 300)
+            if s:
+                out[key] = s
+    return out
+
+
+def _aura_dump(v):
+    """dict/list → DB에 넣을 JSON 글자(비면 빈 문자열)."""
+    if not v:
+        return ""
+    try:
+        return json.dumps(v, ensure_ascii=False)
+    except Exception:
+        return ""
+
+
+def _aura_load(v, kind):
+    """저장해 둔 JSON 글자 → list/dict. 깨졌으면 빈 값."""
+    empty = {} if kind is dict else []
+    if not v:
+        return empty
+    try:
+        d = json.loads(v)
+    except Exception:
+        return empty
+    return d if isinstance(d, kind) else empty
 
 
 def _norm_aura(it, now):
-    """게시글 한 건 → aura 레코드. kind 는 want(구합니다)·have(매물있어요)."""
-    kind = str(pick(it, "kind", "k") or "").strip().lower()
-    if kind in ("구합니다", "want", "buy", "need"):
-        kind = "want"
-    elif kind in ("매물있어요", "매물있습니다", "have", "sale", "sale_all"):
-        kind = "have"
-    else:
-        kind = "want"
+    """게시글 한 건 → aura 레코드(dict). kind 는 want·have·my."""
+    kind = _aura_kind(pick(it, "kind", "k", "게시판")) or "want"
     no = clean(pick(it, "no", "post_no", "wr_id", "idx", "n", "번호"), 40)
     title = clean(pick(it, "title", "제목", "t"), 200)
-    body = clean(pick(it, "text", "content", "내용", "desc", "memo"), 1200)
+    body = clean(pick(it, "text", "content", "내용", "desc", "memo"), 2000)
     if not (no or title):
         return None
     posted = clean(pick(it, "date", "posted_at", "작성일", "d"), 10)
@@ -2796,20 +2939,29 @@ def _norm_aura(it, now):
         posted = datetime.now(KST).date().isoformat()
     realtor = clean(pick(it, "realtor", "r", "부동산", "중개업소"), 60)
     phone = clean(pick(it, "phone", "전화", "tel"), 30)
+    author = clean(pick(it, "author", "작성자", "글쓴이", "대표자"), 40)
     raw_type = pick(it, "type", "유형", "종류", "카테고리", "ht")
     raw_trade = pick(it, "trade", "거래", "거래유형", "tr")
     price = clean(pick(it, "price", "금액", "가격", "p"), 60)
     py = as_float(pick(it, "py", "평수", "area_py", "평"))
     if not py:
         py = _aura_py(pick(it, "area", "면적", "건물면적", "대지면적", "e"), title + " " + body)
-    return (
-        kind, no, posted, title, body,
-        _aura_type(raw_type, title + " " + body),
-        _aura_trade(raw_trade, title + " " + body),
-        price, py, _aura_dong(pick(it, "dong", "동", "지역", "소재지")),
-        realtor, phone,
-        clean(pick(it, "url", "source_url", "링크", "u"), 400),
-        now,
+    # 상세 페이지를 열었는가: detail·comments 키를 함께 보내면(비어 있어도) 읽은 것으로 본다.
+    opened = any(k in it for k in ("detail", "extra", "comments", "댓글", "detail_at"))
+    detail_at = clean(pick(it, "detail_at", "상세수집"), 40) or (now if opened else "")
+    return dict(
+        kind=kind, post_no=no, posted_at=posted, title=title, content=body,
+        type=_aura_type(raw_type, title + " " + body),
+        trade=_aura_trade(raw_trade, title + " " + body),
+        price=price, py=py,
+        dong=_aura_dong(pick(it, "dong", "동", "지역", "소재지")),
+        realtor=realtor, phone=phone,
+        source_url=clean(pick(it, "url", "source_url", "링크", "u"), 400),
+        author=author,
+        comments=_aura_dump(_aura_comments(pick(it, "comments", "댓글", "c"))),
+        detail=_aura_dump(_aura_detail(pick(it, "detail", "extra", "상세"))),
+        detail_at=detail_at,
+        synced_at=now,
     )
 
 
@@ -2834,8 +2986,12 @@ def _aura_fill(view):
     return view
 
 
-def _aura_rows(kind):
-    """aura 테이블에서 한 종류를 최신순으로 읽는다."""
+def _aura_rows(kind, full=False):
+    """aura 테이블에서 한 종류를 최신순으로 읽는다.
+
+    full=True 면 댓글·매물정보까지 함께 준다(리더스 구합니다·원본 보기). 목록용에서는
+    댓글 수(ncom)·상세 수집 여부(has_detail)만 준다.
+    """
     rows = q(
         "SELECT * FROM aura WHERE kind=? "
         "ORDER BY posted_at DESC, LENGTH(post_no) DESC, post_no DESC",
@@ -2843,13 +2999,31 @@ def _aura_rows(kind):
     )
     out = []
     for r in rows:
-        out.append(_aura_fill(dict(
+        comments = _aura_load(r.get("comments"), list)
+        view = _aura_fill(dict(
             no=r["post_no"], date=r["posted_at"], type=r["type"], trade=r["trade"],
             price=r["price"], py=r["py"], dong=r["dong"], title=r["title"],
             text=r["content"], realtor=r["realtor"], r=r["realtor"],
             phone=r["phone"], url=r["source_url"],
-        )))
+            author=r.get("author") or "", ncom=len(comments),
+            has_detail=bool(r.get("detail_at")), detail_at=r.get("detail_at") or "",
+        ))
+        if full:
+            view["comments"] = comments
+            view["detail"] = _aura_load(r.get("detail"), dict)
+        out.append(view)
     return out
+
+
+def _aura_merge(rec, old):
+    """목록만 다시 보낸 글이 상세(본문·댓글·연락처)를 지우지 않게, 비어 온 칸은 예전 값으로."""
+    for k in ("title", "content", "type", "trade", "price", "dong", "realtor",
+              "phone", "author", "comments", "detail", "detail_at", "source_url"):
+        if not rec.get(k) and old.get(k):
+            rec[k] = old[k]
+    if not rec.get("py") and old.get("py"):
+        rec["py"] = old["py"]
+    return rec
 
 
 def _save_aura(items, mode="append"):
@@ -2865,26 +3039,32 @@ def _save_aura(items, mode="append"):
         rec = _norm_aura(it, now)
         if rec is None:
             continue
-        sig = (rec[0], rec[1])
+        sig = (rec["kind"], rec["post_no"])
         if sig in seen:
             continue
         seen.add(sig)
         recs.append(rec)
     with tx():
         if mode == "replace":
-            kinds = sorted({r[0] for r in recs})
+            kinds = sorted({r["kind"] for r in recs})
             for k in kinds:
                 x("DELETE FROM aura WHERE kind=?", (k,))
-        for kind, no, *_rest in recs:
-            x("DELETE FROM aura WHERE kind=? AND post_no=?", (kind, no))
+        for i, rec in enumerate(recs):
+            old = q("SELECT * FROM aura WHERE kind=? AND post_no=?",
+                    (rec["kind"], rec["post_no"]))
+            if old:
+                recs[i] = rec = _aura_merge(rec, old[0])
+            x("DELETE FROM aura WHERE kind=? AND post_no=?", (rec["kind"], rec["post_no"]))
         if recs:
-            x(AURA_INSERT, many=recs)
-        # 보관 기간: 구합니다 30일, 매물있어요 7일.
+            x(AURA_INSERT, many=[tuple(r[c] for c in AURA_COLS) for r in recs])
+        # 보관 기간: 구합니다 30일, 매물있어요 7일. 리더스 구합니다(내 글)는 1년 둔다.
         today = datetime.now(KST).date()
         x("DELETE FROM aura WHERE kind='want' AND posted_at < ?",
           ((today - timedelta(days=29)).isoformat(),))
         x("DELETE FROM aura WHERE kind='have' AND posted_at < ?",
           ((today - timedelta(days=6)).isoformat(),))
+        x("DELETE FROM aura WHERE kind='my' AND posted_at < ?",
+          ((today - timedelta(days=364)).isoformat(),))
     counts = {k: q("SELECT COUNT(*) AS n FROM aura WHERE kind=?", (k,))[0]["n"]
               for k in AURA_KINDS}
     return len(recs), counts
@@ -2892,12 +3072,104 @@ def _save_aura(items, mode="append"):
 
 @app.get("/api/aura")
 def aura_list():
-    """송파아우라 글 목록(구합니다·매물있어요) — 확인용 JSON."""
+    """송파아우라 글 목록(구합니다·매물있어요·리더스 구합니다) — 확인용 JSON."""
     init_db()
     want, have = _aura_rows("want"), _aura_rows("have")
-    return jsonify(ok=True, total=len(want) + len(have),
+    my = _aura_rows("my", full=True)
+    return jsonify(ok=True, total=len(want) + len(have) + len(my),
                    want=dict(total=len(want), rows=want),
-                   have=dict(total=len(have), rows=have))
+                   have=dict(total=len(have), rows=have),
+                   my=dict(total=len(my), rows=my))
+
+
+@app.get("/api/aura/post/<kind>/<no>")
+def aura_post(kind, no):
+    """원본 보기 — 모아 둔 그 글의 본문·작성자·댓글·매물정보(리더스 홈 안 팝업용).
+
+    서버가 property2016.cafe24.com에 직접 접속할 수 없어(Cafe24 안티봇 JS 챌린지),
+    30분 수집이 저장한 내용을 그대로 준다. 수집 전이면 404. 화면은 `open_url`로
+    송파아우라 원문에도 갈 수 있다.
+    """
+    init_db()
+    k = _aura_kind(kind) or "want"
+    no = clean(no, 40)
+    row = q("SELECT * FROM aura WHERE kind=? AND post_no=?", (k, no))
+    if not row:
+        return jsonify(ok=False, error="아직 모으지 않은 글입니다.", kind=k, no=no,
+                       url="", open_url=""), 404
+    r = row[0]
+    comments = _aura_load(r.get("comments"), list)
+    return jsonify(
+        ok=True, kind=k, no=r["post_no"], date=r["posted_at"], title=r["title"],
+        text=r["content"], author=r.get("author") or "", realtor=r["realtor"],
+        phone=r["phone"], type=r["type"], trade=r["trade"], price=r["price"],
+        py=r["py"], dong=r["dong"], comments=comments, ncom=len(comments),
+        detail=_aura_load(r.get("detail"), dict), detail_at=r.get("detail_at") or "",
+        url=r["source_url"], open_url=aura_open_url(r["source_url"]),
+        board=AURA_BOARD_OF.get(k, "buy"), synced_at=r.get("synced_at") or "",
+    )
+
+
+@app.get("/api/aura/pending")
+def aura_pending():
+    """상세(본문·댓글·매물정보)를 아직 안 읽은 글 — 수집기가 하나씩 열어 채운다.
+
+    detail_at 이 빈 글이 대상이다. 최근 글부터 채우도록 최신순으로 준다.
+    """
+    init_db()
+    try:
+        limit = max(1, min(200, int(request.args.get("limit") or 40)))
+    except (TypeError, ValueError):
+        limit = 40
+    kinds = []
+    for k in str(request.args.get("kind") or "want,have").split(","):
+        kk = _aura_kind(k)
+        if kk and kk not in kinds:
+            kinds.append(kk)
+    if not kinds:
+        kinds = ["want", "have"]
+    ph = ",".join(["?"] * len(kinds))
+    rows = q(
+        "SELECT kind, post_no AS no, source_url AS url, posted_at AS date, title "
+        "FROM aura WHERE detail_at='' AND kind IN (%s) "
+        "ORDER BY posted_at DESC, LENGTH(post_no) DESC, post_no DESC LIMIT %d" % (ph, limit),
+        tuple(kinds),
+    )
+    items = [dict(kind=r["kind"], no=r["no"], url=r["url"], date=r["date"],
+                  title=r["title"],
+                  open_url=aura_open_url(r["url"])) for r in rows]
+    return jsonify(ok=True, pending=len(items), items=items)
+
+
+@app.get("/aura/original/<bo_table>/<wr_id>")
+def aura_original(bo_table, wr_id):
+    """송파아우라 원문을 리더스 홈 안 페이지로 연다(로그인한 팀원만).
+
+    `/aura/original/buy/5907802` 모양으로 열린다. 서버가 원문에 직접 못 들어가므로
+    30분 수집이 저장해 둔 본문·댓글·상세를 보여 주고, 원문으로 가는 링크를 함께 준다.
+    """
+    init_db()
+    kind = AURA_BOARD_OF_INV.get(clean(bo_table, 30)) or _aura_kind(bo_table) or "want"
+    no = clean(wr_id, 40)
+    row = q("SELECT * FROM aura WHERE kind=? AND post_no=?", (kind, no))
+    post = None
+    if row:
+        r = row[0]
+        post = dict(
+            kind=kind, no=r["post_no"], date=r["posted_at"], title=r["title"],
+            text=r["content"], author=r.get("author") or "", realtor=r["realtor"],
+            phone=r["phone"], type=r["type"], trade=r["trade"], price=r["price"],
+            py=r["py"], dong=r["dong"],
+            comments=_aura_load(r.get("comments"), list),
+            detail=_aura_load(r.get("detail"), dict),
+            detail_at=r.get("detail_at") or "",
+            url=r["source_url"], open_url=aura_open_url(r["source_url"]),
+        )
+    return render_template("aura_post.html", post=post, kind=kind, no=no,
+                           board=clean(bo_table, 30),
+                           open_url=aura_open_url(
+                               "https://property2016.cafe24.com/bbs/board.php?bo_table=%s&wr_id=%s"
+                               % (AURA_BOARD_OF.get(kind, "buy"), no)))
 
 
 @app.post("/api/aura/sync")

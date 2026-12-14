@@ -392,13 +392,20 @@
      '구합니다'·'매물있어요' 글을 한 화면에서 보는 자리다. 지금은 화면 틀만 있고,
      서버(/api/aura/summary)가 ready=true 와 목록을 주면 그대로 그려진다. */
   .asubtabs{
-    display:grid; grid-template-columns:1fr 1fr; margin-top:10px;
+    display:grid; grid-template-columns:repeat(3, 1fr); margin-top:10px;
     border:1.25px solid var(--line); border-radius:10px; overflow:hidden; background:var(--card);
   }
   .asub{
     border:0; background:transparent; color:var(--muted); font-family:inherit;
-    font-size:13.5px; font-weight:700; padding:10px 6px; cursor:pointer;
+    font-size:13px; font-weight:700; padding:10px 4px; cursor:pointer; white-space:nowrap;
   }
+  .asub em{
+    font-style:normal; font-size:10.5px; font-weight:800; margin-left:3px;
+    background:var(--chip); color:var(--ink); border-radius:999px; padding:1px 5px;
+    font-variant-numeric:tabular-nums;
+  }
+  .asub em[hidden]{display:none}
+  .asub[aria-selected="true"] em{background:rgba(255,255,255,.22); color:#fff}
   .asub + .asub{border-left:1.25px solid var(--line)}
   .asub[aria-selected="true"]{background:var(--green2); color:#fff}
   .asub:active{opacity:.88}
@@ -477,9 +484,47 @@
   .adetail .aorig{
     margin-left:auto; font-size:12px; font-weight:700; color:var(--green2);
     border:1.25px solid var(--line); border-radius:8px; padding:5px 11px;
-    text-decoration:none; background:var(--card);
+    text-decoration:none; background:var(--card); cursor:pointer; font-family:inherit;
   }
   .adetail .aorig:active{opacity:.75}
+
+  /* 리더스 구합니다: 우리가 올린 글에 달린 댓글 */
+  .adetail .acms{display:flex; flex-direction:column; gap:7px}
+  .adetail .acm{
+    background:var(--card); border:1px solid var(--line); border-radius:9px; padding:8px 10px;
+  }
+  .adetail .acm-h{display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 7px; font-size:11.5px}
+  .adetail .acm-h b{font-size:12.3px; color:var(--ink)}
+  .adetail .acm-h i{font-style:normal; color:var(--muted)}
+  .adetail .acm-x{font-size:12.6px; line-height:1.6; white-space:pre-wrap; word-break:break-word; margin-top:3px}
+  .adetail .acm-none{font-size:11.8px; color:var(--muted)}
+  .acmt{
+    display:inline-block; font-size:10.5px; font-weight:800; color:#fff; background:var(--green2);
+    border-radius:999px; padding:1px 6px; margin-left:4px; vertical-align:1px;
+    font-variant-numeric:tabular-nums;
+  }
+
+  /* 원본 보기 팝업(리더스 홈 안에서 바로) */
+  .aop-body{display:flex; flex-direction:column; gap:9px}
+  .aop-meta{font-size:11.5px; color:var(--muted); display:flex; flex-wrap:wrap; gap:3px 9px}
+  .aop-meta b{color:var(--ink); font-weight:700}
+  .aop-body .acond{display:flex; flex-wrap:wrap; gap:5px}
+  .aop-body .abody{
+    font-size:13px; line-height:1.65; white-space:pre-wrap; word-break:break-word;
+    border-top:1px solid var(--line); padding-top:9px;
+  }
+  .aop-body dl{display:grid; grid-template-columns:auto 1fr; gap:5px 11px; margin:0; font-size:12.5px}
+  .aop-body dt{color:var(--muted); white-space:nowrap}
+  .aop-body dd{margin:0; word-break:break-word}
+  .aop-comments .acm{background:var(--paper)}
+  .aop-loading{font-size:12.5px; color:var(--muted); padding:14px 2px}
+  .aop-foot{display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:4px}
+  .aop-foot a, .aop-foot button{
+    display:block; text-align:center; text-decoration:none; font-family:inherit; font-weight:700;
+    font-size:13.5px; padding:12px 8px; border-radius:11px; border:1px solid var(--line);
+    background:var(--card); color:var(--ink); cursor:pointer;
+  }
+  .aop-foot a.main{background:var(--green2); border-color:var(--green2); color:#fff}
 
   /* ── 주택 ── */
   .dirb{
@@ -836,10 +881,11 @@
   <section class="view" id="viewAura" hidden>
     <div class="lede">
       <h2>송파아우라 요약</h2>
-      <p class="hint">송파아우라 게시판의 <b>구합니다</b>·<b>매물있어요</b> 글을 자동으로 모아 한눈에 봅니다. <b>제목을 누르면</b> 그 글의 본문·연락처가 바로 아래에 펼쳐집니다.</p>
+      <p class="hint">송파아우라 게시판의 <b>구합니다</b>·<b>매물있어요</b> 글과, 우리가 올린 <b>리더스 구합니다</b> 글에 달린 댓글을 자동으로 모아 한눈에 봅니다. <b>제목을 누르면</b> 그 글의 본문·연락처가 바로 아래에 펼쳐집니다.</p>
       <div class="asubtabs" role="tablist" aria-label="송파아우라 게시판">
         <button class="asub" type="button" role="tab" data-aura="want" aria-selected="true">구합니다</button>
         <button class="asub" type="button" role="tab" data-aura="have" aria-selected="false">매물있어요</button>
+        <button class="asub" type="button" role="tab" data-aura="my" aria-selected="false">리더스 구합니다<em id="amyTabN" hidden></em></button>
       </div>
     </div>
 
@@ -935,7 +981,49 @@
         </div>
       </div>
     </div>
+
+    <div class="apane" id="auraMy" hidden>
+      <div class="afilters">
+        <input id="amyQ" type="search" placeholder="제목·지역·댓글 내용 검색 (예: 반전세, 석촌, 1억)" autocomplete="off">
+      </div>
+      <p class="aura-note" style="margin-top:9px">우리 부동산(리더스)이 송파아우라 <b>구합니다</b>에 올린 글 중 <b>댓글이 달린 글</b>입니다. 마이페이지 ‘댓글달린내글’과 같은 목록이며, 댓글 내용은 30분 간격 수집이 채웁니다.</p>
+
+      <div class="crow" style="margin-top:9px">
+        <p class="count2" id="amyCount">아직 모인 글 없음 · 0건</p>
+        <button class="mini ghost" id="amyReset" type="button" hidden>전체 보기</button>
+      </div>
+
+      <div class="card aura-tbl">
+        <div class="etbl-wrap">
+          <table class="etbl a6">
+            <colgroup>
+              <col style="width:12%"><col style="width:10%"><col style="width:20%"><col style="width:12%"><col style="width:10%"><col style="width:36%">
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="l">게시일</th><th class="l">유형</th><th class="l">거래·금액</th><th class="l">지역</th><th class="l">댓글</th><th class="l">우리 글·댓글</th>
+              </tr>
+            </thead>
+            <tbody id="amyRows"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="amyEmpty">
+          <b>아직 모인 글이 없습니다.</b>
+          <span>송파아우라 마이페이지 ‘댓글달린내글’ 목록을 모으면 여기에 표시됩니다. 탭을 다시 누르면 새로 확인합니다.</span>
+        </div>
+      </div>
+    </div>
   </section>
+</div>
+
+<div class="sheet-back" id="auraPostBack" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="auraPostTitle">
+    <div class="grip"></div>
+    <h2 id="auraPostTitle">송파아우라 원문</h2>
+    <div id="auraPostBody" class="aop-body">
+      <p class="aop-loading">불러오는 중…</p>
+    </div>
+  </div>
 </div>
 
 <div class="sheet-back" id="sheetBack" hidden>
@@ -3398,7 +3486,8 @@
     open: {},
     f: {
       want: { q: "", realtor: "", type: "", trade: "", py: "", date: "2", miss: "" },
-      have: { q: "", realtor: "", dong: "", type: "", trade: "", py: "", miss: "" }
+      have: { q: "", realtor: "", dong: "", type: "", trade: "", py: "", miss: "" },
+      my: { q: "" }
     }
   };
   var AURA_SEL = {
@@ -3411,9 +3500,13 @@
   }
   function auraRows(kind){
     if (!auraReady()) return [];
-    var side = kind === "want" ? AURA.data.want : AURA.data.have;
+    var side = kind === "my" ? AURA.data.my : (kind === "want" ? AURA.data.want : AURA.data.have);
     var rows = (side && side.rows) || [];
     return Array.isArray(rows) ? rows : [];
+  }
+  /* 리더스 구합니다 행의 댓글(수집 전이면 빈 배열) */
+  function auraComments(r){
+    return (r && Array.isArray(r.comments)) ? r.comments : [];
   }
   function auraDaysAgo(s){
     /* 날짜만 적힌 글은 '며칠 전'을 달력 기준으로 센다(오늘 0, 어제 1 …).
@@ -3476,6 +3569,13 @@
     var f = AURA.f[kind];
     var q = String(f.q || "").trim().toLowerCase();
     return auraRows(kind).filter(function(r){
+      if (kind === "my"){
+        if (!q) return true;
+        var ctext = auraComments(r).map(function(c){ return [c.a, c.r, c.x].join(" "); }).join(" ");
+        var hay = [r.title, r.text, r.dong, r.type, r.trade, r.price, r.author,
+                   auraRealtor(r), ctext].join(" ").toLowerCase();
+        return hay.indexOf(q) >= 0;
+      }
       if (f.realtor && auraRealtor(r) !== f.realtor) return false;
       if (f.miss && !auraHasMiss(r)) return false;
       if (auraSkip(f.type, r.type)) return false;
@@ -3495,6 +3595,11 @@
   /* 지금 걸린 조건을 사람이 읽는 말로: ['포룸','전세','최근 2일'] */
   function auraFilterText(kind){
     var f = AURA.f[kind], parts = [];
+    if (kind === "my"){
+      var q0 = String(f.q || "").trim();
+      if (q0) parts.push("‘" + q0 + "’");
+      return parts;
+    }
     function label(v){
       return v === "__miss" ? "확인필요" : v;
     }
@@ -3511,6 +3616,7 @@
   }
   function auraHasFilter(kind){
     var f = AURA.f[kind];
+    if (kind === "my") return !!String(f.q || "").trim();
     return !!(f.type || f.trade || f.dong || f.py || f.realtor || f.miss || f.q
               || (kind === "want" && f.date && f.date !== "2"));
   }
@@ -3519,11 +3625,12 @@
     f.q = ""; f.realtor = ""; f.type = ""; f.trade = ""; f.py = ""; f.miss = "";
     f.dong = "";
     f.date = "2";
-    var qid = kind === "want" ? "awQ" : "ahQ";
+    var qid = kind === "want" ? "awQ" : (kind === "my" ? "amyQ" : "ahQ");
     if ($(qid)) $(qid).value = "";
     fillAuraFilters();
     renderAuraWant();
     renderAuraHave();
+    renderAuraMy();
   }
   function auraTd(cls, text){
     return el("td", cls, (text === undefined || text === null || text === "") ? "–" : String(text));
@@ -3736,7 +3843,9 @@
   }
   function auraToggle(kind, key){
     AURA.open[key] = !AURA.open[key];
-    if (kind === "want") renderAuraWant(); else renderAuraHave();
+    if (kind === "want") renderAuraWant();
+    else if (kind === "my") renderAuraMy();
+    else renderAuraHave();
   }
   function auraDetailTr(r, kind, cols){
     var tr = el("tr", "adet");
@@ -3763,6 +3872,20 @@
     auraCond(cond, "부동산", auraRealtor(r), "realtor");
     box.appendChild(cond);
 
+    /* 리더스 구합니다: 우리 글에 달린 댓글을 그대로 보여 준다. */
+    if (kind === "my"){
+      var cms = auraComments(r);
+      var host = el("div", "acms");
+      if (!cms.length){
+        host.appendChild(el("span", "acm-none", r.has_detail
+          ? "아직 모아 둔 댓글이 없습니다."
+          : "댓글은 다음 수집(30분 간격)에 들어옵니다."));
+      } else {
+        cms.forEach(function(c){ host.appendChild(auraCommentEl(c, "acm")); });
+      }
+      box.appendChild(host);
+    }
+
     var foot = el("div", "afoot");
     var phone = String(r.phone || "").trim();
     if (phone){
@@ -3776,17 +3899,151 @@
       foot.appendChild(np);
     }
     var src = auraSourceUrl(r.url);
+    if (r.no){
+      /* 리더스 홈 안에서 바로 연다(아이디·비밀번호를 다시 넣지 않는다). */
+      var ob = el("button", "aorig", "원본 보기");
+      ob.type = "button";
+      ob.title = "이 글의 본문·댓글을 리더스 홈에서 바로 봅니다";
+      ob.addEventListener("click", function(e){ e.stopPropagation(); openAuraPost(kind, r.no); });
+      foot.appendChild(ob);
+    }
     if (src){
-      var a = el("a", "aorig", "원본 보기");
+      var a = el("a", "aorig", "송파아우라");
       a.href = src;
       a.target = "_blank";
       a.rel = "noreferrer";
+      a.title = "송파아우라 원문으로 이동";
       foot.appendChild(a);
     }
     box.appendChild(foot);
     td.appendChild(box);
     tr.appendChild(td);
     return tr;
+  }
+  /* 댓글 한 건: 작성자 · 부동산/전화 · 시각 · 내용 */
+  function auraCommentEl(c, cls){
+    var box = el("div", cls || "acm");
+    var h = el("div", "acm-h");
+    if (c.a) h.appendChild(el("b", null, c.a));
+    if (c.r) h.appendChild(el("i", null, c.r));
+    if (c.t) h.appendChild(el("i", null, c.t));
+    if (h.childNodes.length) box.appendChild(h);
+    box.appendChild(el("div", "acm-x", c.x || ""));
+    return box;
+  }
+  /* ── 원본 보기 팝업 ──
+     서버가 송파아우라에 직접 들어갈 수 없어(Cafe24 안티봇 JS 챌린지), 30분 수집이
+     저장한 본문·댓글·상세를 보여 준다. 원문이 필요하면 안에서 `송파아우라에서 열기`. */
+  var AOP = { kind: "", no: "", seq: 0 };
+  function openAuraPost(kind, no){
+    var back = $("auraPostBack"), host = $("auraPostBody");
+    if (!back || !host) return;
+    AOP.kind = kind; AOP.no = String(no || "");
+    var seq = ++AOP.seq;
+    if ($("auraPostTitle")) $("auraPostTitle").textContent = "송파아우라 원문";
+    host.textContent = "";
+    host.appendChild(el("p", "aop-loading", "불러오는 중…"));
+    back.hidden = false;
+    fetch("api/aura/post/" + encodeURIComponent(kind) + "/" + encodeURIComponent(AOP.no),
+          { credentials: "same-origin" })
+      .then(function(r){ return r.json().then(function(j){ j.__status = r.status; return j; }); })
+      .then(function(j){
+        if (seq !== AOP.seq) return;
+        host.textContent = "";
+        if (!j || !j.ok) auraPostMissing(host, kind, j && j.error);
+        else auraPostFill(host, j);
+      })
+      .catch(function(){
+        if (seq !== AOP.seq) return;
+        host.textContent = "";
+        auraPostMissing(host, kind, "불러오지 못했습니다.");
+      });
+  }
+  function closeAuraPost(){
+    var back = $("auraPostBack");
+    if (back) back.hidden = true;
+    AOP.seq++;  /* 늦게 온 응답이 닫힌 팝업을 건드리지 않게 */
+  }
+  function auraPostFill(host, j){
+    if ($("auraPostTitle")) $("auraPostTitle").textContent = j.title || "송파아우라 원문";
+    var head = el("div");
+    var meta = el("div", "aop-meta");
+    if (j.realtor) meta.appendChild(el("span", null, j.realtor));
+    if (j.author) meta.appendChild(el("span", null, "대표 " + j.author));
+    if (j.date) meta.appendChild(el("span", null, j.date));
+    if (j.phone) meta.appendChild(el("span", null, j.phone));
+    if (j.detail_at) meta.appendChild(el("span", null, "본문 수집 " + j.detail_at));
+    head.appendChild(meta);
+    host.appendChild(head);
+
+    var cond = el("div", "acond");
+    [ ["유형", j.type], ["거래", j.trade], ["금액", j.price],
+      ["평수", auraPyText(j.py)], ["지역", j.dong] ].forEach(function(p){
+      if (!p[1]) return;
+      var it = el("span", "acond-i");
+      it.appendChild(el("b", null, p[0]));
+      it.appendChild(el("span", "v", String(p[1])));
+      cond.appendChild(it);
+    });
+    if (cond.childNodes.length) host.appendChild(cond);
+
+    if (j.text && String(j.text).trim()){
+      host.appendChild(el("div", "abody", String(j.text).trim()));
+    } else {
+      host.appendChild(el("div", "abody", "본문은 아직 모으지 않았습니다. 아래 ‘송파아우라에서 열기’로 원문을 확인해 주세요."));
+    }
+
+    var d = j.detail || {}, keys = Object.keys(d);
+    if (keys.length){
+      var dl = el("dl");
+      keys.forEach(function(k){
+        dl.appendChild(el("dt", null, k));
+        var v = d[k];
+        dl.appendChild(el("dd", null, Array.isArray(v) ? v.join(" · ") : String(v)));
+      });
+      host.appendChild(dl);
+    }
+
+    var cms = Array.isArray(j.comments) ? j.comments : [];
+    var box = el("div", "aop-comments");
+    var h = el("h3", null, "댓글 " + cms.length + "건");
+    h.style.margin = "2px 0 0";
+    h.style.fontSize = "13.5px";
+    box.appendChild(h);
+    if (cms.length) cms.forEach(function(c){ box.appendChild(auraCommentEl(c, "acm")); });
+    else box.appendChild(el("span", "acm-none", "모아 둔 댓글이 없습니다. 새 댓글이 달리면 다음 수집(30분 간격)에 들어옵니다."));
+    host.appendChild(box);
+
+    var foot = el("div", "aop-foot");
+    var open = j.open_url || "";
+    if (open){
+      var a = el("a", "main", "송파아우라에서 열기");
+      a.href = open; a.target = "_blank"; a.rel = "noreferrer";
+      foot.appendChild(a);
+    }
+    var b = el("button", null, "닫기");
+    b.type = "button";
+    b.addEventListener("click", closeAuraPost);
+    foot.appendChild(b);
+    host.appendChild(foot);
+  }
+  function auraPostMissing(host, kind, msg){
+    if ($("auraPostTitle")) $("auraPostTitle").textContent = "송파아우라 원문";
+    host.appendChild(el("p", "aop-loading", msg || "아직 모으지 않은 글입니다."));
+    var hint = el("p", "aop-loading", "이 글은 다음 수집(30분 간격)에 본문·댓글이 들어옵니다. 지금 보시려면 원문을 열어 주세요.");
+    host.appendChild(hint);
+    var foot = el("div", "aop-foot");
+    var b = el("button", null, "닫기");
+    b.type = "button";
+    b.addEventListener("click", closeAuraPost);
+    foot.appendChild(b);
+    var a = el("a", "main", "송파아우라에서 열기");
+    a.href = "https://property2016.cafe24.com/bbs/login.php?url=" + encodeURIComponent(
+      "/bbs/board.php?bo_table=" + (kind === "have" ? "sale_all" : "buy"));
+    a.target = "_blank";
+    a.rel = "noreferrer";
+    foot.appendChild(a);
+    host.appendChild(foot);
   }
   /* 제목 칸: 링크 대신 펼치기 표시(▸/▾)를 단다. 행 아무 곳이나 누르면 펼쳐진다.
      키보드로는 제목 칸에 초점을 두고 Enter·스페이스로 여닫는다. */
@@ -3809,10 +4066,16 @@
   }
   function auraCountText(kind){
     var n = auraFiltered(kind).length;
-    var label = kind === "want" ? "구합니다" : "매물있어요";
+    var label = kind === "want" ? "구합니다" : (kind === "my" ? "리더스 구합니다" : "매물있어요");
     if (!auraReady()) return AURA.err ? "서버에서 못 가져옴 · 탭을 다시 눌러 주세요" : "아직 모인 글 없음 · 0건";
     var parts = auraFilterText(kind);
-    return label + " " + n + "건" + (parts.length ? " · " + parts.join(" · ") : "");
+    var tail = "";
+    if (kind === "my"){
+      var c = 0;
+      auraFiltered(kind).forEach(function(r){ c += auraComments(r).length; });
+      tail = " · 댓글 " + c + "건";
+    }
+    return label + " " + n + "건" + tail + (parts.length ? " · " + parts.join(" · ") : "");
   }
   /* 결과가 0건일 때 이유를 보여 준다: 조건 때문인지, 글이 아직 없는지. */
   function auraEmpty(host, kind, rows){
@@ -3824,7 +4087,9 @@
       host.appendChild(el("b", null, AURA.err ? "서버에서 글을 못 가져왔습니다." : "아직 모인 글이 없습니다."));
       host.appendChild(el("span", null, kind === "want"
         ? "송파아우라 ‘구합니다’ 게시판에서 글을 모으면 자동으로 표시됩니다. 탭을 다시 누르면 새로 확인합니다."
-        : "송파아우라 ‘매물있어요’ 게시판에서 글을 모으면 동별 현황과 함께 표시됩니다. 탭을 다시 누르면 새로 확인합니다."));
+        : (kind === "my"
+          ? "송파아우라 마이페이지 ‘댓글달린내글’ 목록을 모으면 여기에 표시됩니다. 탭을 다시 누르면 새로 확인합니다."
+          : "송파아우라 ‘매물있어요’ 게시판에서 글을 모으면 동별 현황과 함께 표시됩니다. 탭을 다시 누르면 새로 확인합니다.")));
       return;
     }
     if (auraHasFilter(kind)){
@@ -3920,10 +4185,43 @@
     if ($("ahReset")) $("ahReset").hidden = !auraHasFilter("have");
     renderAuraMissChip($("ahMiss"), "have");
   }
+  /* 리더스 구합니다 — 우리 부동산이 올린 구합니다 글 중 댓글이 달린 글(마이페이지 ‘댓글달린내글’).
+     행을 누르면 본문과 달린 댓글이 그 자리에서 펼쳐지고, `원본 보기`는 리더스 홈 안 팝업으로 연다. */
+  function renderAuraMy(){
+    var rows = auraFiltered("my");
+    var tb = $("amyRows");
+    if (!tb) return;
+    tb.textContent = "";
+    rows.forEach(function(r){
+      var key = auraKey("my", r);
+      var tr = auraRow(el("tr"), "my", r);
+      tr.appendChild(auraTd("f", r.date));
+      auraValCell(tr, "f", r.type, "type");
+      auraValCell(tr, "f", [r.trade, r.price].filter(Boolean).join(" · "), "trade");
+      auraValCell(tr, "f", r.dong, "dong");
+      var ncom = auraComments(r).length;
+      var tdc = el("td", "l n");
+      tdc.appendChild(el("span", "acmt", String(ncom)));
+      tr.appendChild(tdc);
+      auraCell(tr, "l", r, "my");
+      tb.appendChild(tr);
+      if (AURA.open[key]) tb.appendChild(auraDetailTr(r, "my", 6));
+    });
+    auraEmpty($("amyEmpty"), "my", rows);
+    if ($("amyCount")) $("amyCount").textContent = auraCountText("my");
+    if ($("amyReset")) $("amyReset").hidden = !auraHasFilter("my");
+    var total = auraRows("my").length;
+    var badge = $("amyTabN");
+    if (badge){
+      badge.hidden = !total;
+      badge.textContent = total ? String(total) : "";
+    }
+  }
   function renderAura(){
     fillAuraRealtors();
     renderAuraWant();
     renderAuraHave();
+    renderAuraMy();
   }
   function setAuraTab(name){
     Array.prototype.forEach.call(document.querySelectorAll(".asub"), function(b){
@@ -3931,6 +4229,7 @@
     });
     $("auraWant").hidden = name !== "want";
     $("auraHave").hidden = name !== "have";
+    $("auraMy").hidden = name !== "my";
   }
   function loadAura(force){
     if (AURA.busy) return;
@@ -4493,7 +4792,16 @@
     $("ahRealtor").addEventListener("change", function(e){ AURA.f.have.realtor = e.target.value; renderAuraHave(); });
     $("ahType").addEventListener("change", function(e){ AURA.f.have.type = e.target.value; renderAuraHave(); });
     $("ahTrade").addEventListener("change", function(e){ AURA.f.have.trade = e.target.value; renderAuraHave(); });
-    $("ahPy").addEventListener("change", function(e){ AURA.f.have.py = e.target.value; renderAuraHave(); });    $("q").addEventListener("input", function(e){ state.q = e.target.value; savePrefs(); renderBoard(); });
+    $("ahPy").addEventListener("change", function(e){ AURA.f.have.py = e.target.value; renderAuraHave(); });
+    if ($("amyQ")) $("amyQ").addEventListener("input", function(e){ AURA.f.my.q = e.target.value; renderAuraMy(); });
+    if ($("amyReset")) $("amyReset").addEventListener("click", function(){ auraReset("my"); });
+    if ($("auraPostBack")) $("auraPostBack").addEventListener("click", function(e){
+      if (e.target === $("auraPostBack")) closeAuraPost();
+    });
+    document.addEventListener("keydown", function(e){
+      if (e.key === "Escape" && $("auraPostBack") && !$("auraPostBack").hidden) closeAuraPost();
+    });
+    $("q").addEventListener("input", function(e){ state.q = e.target.value; savePrefs(); renderBoard(); });
     $("fDong").addEventListener("change", function(e){ state.dong = e.target.value; savePrefs(); renderBoard(); });
     $("fType").addEventListener("change", function(e){ state.type = e.target.value; savePrefs(); renderBoard(); });
     $("fTrade").addEventListener("change", function(e){ state.trade = e.target.value; savePrefs(); renderBoard(); });
@@ -4816,6 +5124,14 @@
   renderCompBadge();
   renderLookup(null);
   $("cq").value = CV.f.q || "";
+  /* /?tab=aura 처럼 들어오면 그 탭을 바로 연다(원문 페이지의 ‘목록으로’ 등). */
+  (function(){
+    var m = String(location.search || "").match(/[?&]tab=([a-z]+)/);
+    var TABS = ["board", "rivals", "housing", "ledger", "aura"];
+    if (m && TABS.indexOf(m[1]) >= 0) setTab(m[1]);
+    var a = String(location.search || "").match(/[?&]aura=([a-z]+)/);
+    if (a && ["want", "have", "my"].indexOf(a[1]) >= 0) setAuraTab(a[1]);
+  })();
   if (!window.initialData){
     $("countText").textContent = "불러오는 중…";
     reload(false);
