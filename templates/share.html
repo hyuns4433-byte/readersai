@@ -45,6 +45,7 @@
     background:var(--ivory); color:var(--ink);
     font-family:Pretendard,"Noto Sans KR",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Nanum Gothic",sans-serif;
     font-size:16px; line-height:1.62; letter-spacing:-.2px;
+    word-break:keep-all; overflow-wrap:break-word;
     padding-bottom:calc(108px + env(safe-area-inset-bottom));
   }
   .wrap{max-width:760px; margin:0 auto}
@@ -215,8 +216,8 @@
   .biz-card{background:#fff}
   .biz-card + .biz-card{border-top:10px solid var(--ivory)}
   .biz-main{padding:20px 17px 17px; display:grid; gap:15px}
-  .biz-head{display:flex; align-items:center; gap:12px}
-  .biz-head svg{flex:0 0 auto; color:var(--navy)}
+  .biz-head{display:flex; align-items:flex-start; gap:12px}
+  .biz-head svg{flex:0 0 auto; color:var(--navy); margin-top:2px}
   .biz-who{min-width:0}
   .biz-org{font-size:14px; font-weight:800; color:#5B6273; letter-spacing:.6px; margin-bottom:2px}
   .biz-name{font-size:28px; font-weight:800; color:var(--navy); letter-spacing:-.7px; line-height:1.2}
@@ -322,6 +323,8 @@
     .main{padding:18px 13px 0}
     .summary h1{font-size:24px}
     .card{padding:16px}
+    .head{flex-wrap:wrap}
+    .tag{margin-left:auto}
     .biz-name{font-size:26px}
     .biz-main{padding:18px 15px 15px}
   }
@@ -337,7 +340,7 @@
     </svg>
     <div class="brand">
       <b>리더스부동산 · 리더스행정사</b>
-      <span class="sub">LEADERS REAL ESTATE · 상업용 부동산 전문 중개</span>
+      <span class="sub">LEADERS REAL ESTATE</span>
     </div>
     <span class="badge">{% if not_found %}안내{% elif expired %}기간 만료{% elif locked %}비밀번호{% else %}추천 매물{% endif %}</span>
   </header>
