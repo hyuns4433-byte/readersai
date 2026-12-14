@@ -308,7 +308,7 @@
       <b>리더스부동산 · 리더스행정사</b>
       <span class="sub">LEADERS REAL ESTATE · 상업용 부동산 전문 중개</span>
     </div>
-    <span class="badge">{% if expired %}기간 만료{% elif locked %}비밀번호{% else %}추천 매물{% endif %}</span>
+    <span class="badge">{% if not_found %}안내{% elif expired %}기간 만료{% elif locked %}비밀번호{% else %}추천 매물{% endif %}</span>
   </header>
 
   <p class="trust">
@@ -476,7 +476,7 @@
         </a>
         <a class="brow" href="tel:024237797">
           <span class="k">T</span>
-          <span class="v">02-423-7797<i>사무실</i></span>
+          <span class="v">02-423-7797</span>
         </a>
         <a class="brow" href="mailto:bujaju@naver.com">
           <span class="k">E</span>
@@ -596,7 +596,7 @@
   }
 
   /* ── 지도 (Leaflet). 스크립트·타일이 안 오면 목록으로 안내만 한다 ── */
-  (function initMap(){
+  function initMap(){
     var el = document.getElementById("briefMap");
     if (!el) return;
     var fallback = document.getElementById("mapFallback");
@@ -632,7 +632,16 @@
     var bounds = L.latLngBounds([]);
     var markers = {};
     var circles = {};
+    var radii = {};
     var anyCircle = false;
+    /* 반경 원의 범위는 원 객체에 묻지 않고 직접 계산한다.
+       지도에 아직 중심·줌이 없을 때 원의 범위를 물으면 예외가 나서
+       그 뒤의 스크립트(반응 버튼·명함)까지 멈춰 버린다. */
+    function circleBounds(lat, lng, radius){
+      var dLat = (radius / 6371000.0) * (180 / Math.PI);
+      var dLng = dLat / Math.max(0.2, Math.cos(lat * Math.PI / 180));
+      return L.latLngBounds([lat - dLat, lng - dLng], [lat + dLat, lng + dLng]);
+    }
     MAP.forEach(function(p){
       var hidden = !!p.hide;
       var radius = Number(p.radius) || 0;
@@ -667,8 +676,9 @@
         c.bindTooltip("대략 위치 (반경 " + Math.round(radius) + "m 이내)",
                      { direction: "center", className: "aptip" });
         circles[p.idx] = c;
+        radii[p.idx] = radius;
         anyCircle = true;
-        bounds.extend(c.getBounds());
+        bounds.extend(circleBounds(p.lat, p.lng, radius));
       }
     });
     map.fitBounds(bounds, { padding: [34, 34], maxZoom: anyCircle ? 17 : 16 });
@@ -681,12 +691,14 @@
       /* 반경 원이 있으면 원이 통째로 보이게 맞춘다. 원 한가운데로만 옮기면 50m 원이
          화면 밖으로 잘리거나 너무 멀리서 보여 어느 블록인지가 안 보인다. */
       if (c) {
-        map.fitBounds(c.getBounds(), { padding: [28, 28], maxZoom: 17 });
+        var at = m.getLatLng();
+        map.fitBounds(circleBounds(at.lat, at.lng, radii[idx] || 50),
+                      { padding: [28, 28], maxZoom: 17 });
         return;
       }
       map.panTo(m.getLatLng());
     };
-  })();
+  }
 
   /* 카드의 '지도에서 보기' — 지도가 없어도 카드로는 이동한다 */
   document.querySelectorAll("[data-look]").forEach(function(b){
@@ -775,6 +787,13 @@
         if (e.key === "Enter") { e.preventDefault(); inp.blur(); }
       });
     });
+  }
+
+  /* 지도는 마지막에 그린다. 지도가 실패해도 위의 버튼·메모·명함은 그대로 살아 있게. */
+  try { initMap(); } catch (e) {
+    if (window.console && console.warn) console.warn("지도를 그리지 못했습니다", e);
+    var fb = document.getElementById("mapFallback");
+    if (fb) { fb.hidden = false; fb.textContent = "지도를 표시하지 못했습니다. 아래 목록에서 매물 위치를 확인해 주세요."; }
   }
 })();
 </script>

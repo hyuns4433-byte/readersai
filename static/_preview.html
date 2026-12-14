@@ -15,7 +15,7 @@
 <meta property="og:locale" content="ko_KR">
 <meta property="og:title" content="석촌동·방이동 추천 상가 · 리더스부동산 · 리더스행정사">
 <meta property="og:description" content="주현지 대표(공인중개사·행정사)가 권리·건축물대장을 직접 확인한 매물 브리핑 · 김 사장님">
-<meta property="og:url" content="http://localhost/s/RvrhR5fl">
+<meta property="og:url" content="http://localhost/s/ML0EW1bd">
 <meta property="og:image" content="http://localhost/static/leaders_og.png">
 <meta property="og:image:secure_url" content="http://localhost/static/leaders_og.png">
 <meta property="og:image:type" content="image/png">
@@ -327,7 +327,7 @@
         <span class="meta">총 3건 · 2026-12-14 · 2026-12-28까지 열람</span>
       </div>
       
-      <a class="pdfbtn" href="/s/RvrhR5fl.pdf" download>PDF 저장</a>
+      <a class="pdfbtn" href="/s/ML0EW1bd.pdf" download>PDF 저장</a>
       
     </div>
 
@@ -549,7 +549,7 @@
         </a>
         <a class="brow" href="tel:024237797">
           <span class="k">T</span>
-          <span class="v">02-423-7797<i>사무실</i></span>
+          <span class="v">02-423-7797</span>
         </a>
         <a class="brow" href="mailto:bujaju@naver.com">
           <span class="k">E</span>
@@ -644,8 +644,8 @@
 <script>
 (function(){
   "use strict";
-  var SID = "RvrhR5fl";
-  var MAP = [{"hide": true, "idx": 1, "lat": 37.501304, "lng": 127.095969, "name": "석촌동 일대 1층 상가", "radius": 50.0}, {"hide": true, "idx": 2, "lat": 37.511074, "lng": 127.116769, "name": "방이동 일대 3룸", "radius": 50.0}, {"hide": true, "idx": 3, "lat": 37.496052, "lng": 127.12124, "name": "가락동 일대 사무실", "radius": 50.0}];
+  var SID = "ML0EW1bd";
+  var MAP = [{"hide": true, "idx": 1, "lat": 37.501594, "lng": 127.095781, "name": "석촌동 일대 1층 상가", "radius": 50.0}, {"hide": true, "idx": 2, "lat": 37.510992, "lng": 127.117249, "name": "방이동 일대 3룸", "radius": 50.0}, {"hide": true, "idx": 3, "lat": 37.495962, "lng": 127.121245, "name": "가락동 일대 사무실", "radius": 50.0}];
   var toastEl = document.getElementById("toast");
   var toastTimer = null;
   function toast(msg){
@@ -669,7 +669,7 @@
   }
 
   /* ── 지도 (Leaflet). 스크립트·타일이 안 오면 목록으로 안내만 한다 ── */
-  (function initMap(){
+  function initMap(){
     var el = document.getElementById("briefMap");
     if (!el) return;
     var fallback = document.getElementById("mapFallback");
@@ -705,7 +705,16 @@
     var bounds = L.latLngBounds([]);
     var markers = {};
     var circles = {};
+    var radii = {};
     var anyCircle = false;
+    /* 반경 원의 범위는 원 객체에 묻지 않고 직접 계산한다.
+       지도에 아직 중심·줌이 없을 때 원의 범위를 물으면 예외가 나서
+       그 뒤의 스크립트(반응 버튼·명함)까지 멈춰 버린다. */
+    function circleBounds(lat, lng, radius){
+      var dLat = (radius / 6371000.0) * (180 / Math.PI);
+      var dLng = dLat / Math.max(0.2, Math.cos(lat * Math.PI / 180));
+      return L.latLngBounds([lat - dLat, lng - dLng], [lat + dLat, lng + dLng]);
+    }
     MAP.forEach(function(p){
       var hidden = !!p.hide;
       var radius = Number(p.radius) || 0;
@@ -740,8 +749,9 @@
         c.bindTooltip("대략 위치 (반경 " + Math.round(radius) + "m 이내)",
                      { direction: "center", className: "aptip" });
         circles[p.idx] = c;
+        radii[p.idx] = radius;
         anyCircle = true;
-        bounds.extend(c.getBounds());
+        bounds.extend(circleBounds(p.lat, p.lng, radius));
       }
     });
     map.fitBounds(bounds, { padding: [34, 34], maxZoom: anyCircle ? 17 : 16 });
@@ -754,12 +764,14 @@
       /* 반경 원이 있으면 원이 통째로 보이게 맞춘다. 원 한가운데로만 옮기면 50m 원이
          화면 밖으로 잘리거나 너무 멀리서 보여 어느 블록인지가 안 보인다. */
       if (c) {
-        map.fitBounds(c.getBounds(), { padding: [28, 28], maxZoom: 17 });
+        var at = m.getLatLng();
+        map.fitBounds(circleBounds(at.lat, at.lng, radii[idx] || 50),
+                      { padding: [28, 28], maxZoom: 17 });
         return;
       }
       map.panTo(m.getLatLng());
     };
-  })();
+  }
 
   /* 카드의 '지도에서 보기' — 지도가 없어도 카드로는 이동한다 */
   document.querySelectorAll("[data-look]").forEach(function(b){
@@ -848,6 +860,13 @@
         if (e.key === "Enter") { e.preventDefault(); inp.blur(); }
       });
     });
+  }
+
+  /* 지도는 마지막에 그린다. 지도가 실패해도 위의 버튼·메모·명함은 그대로 살아 있게. */
+  try { initMap(); } catch (e) {
+    if (window.console && console.warn) console.warn("지도를 그리지 못했습니다", e);
+    var fb = document.getElementById("mapFallback");
+    if (fb) { fb.hidden = false; fb.textContent = "지도를 표시하지 못했습니다. 아래 목록에서 매물 위치를 확인해 주세요."; }
   }
 })();
 </script>

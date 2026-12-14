@@ -306,6 +306,10 @@ def main():
     check("/leaders.vcf" in body9 and "연락처 저장" in body9, "연락처 저장 버튼")
     check("leaders_directions.jpg" in body9 and "오시는 길" in body9, "오시는 길(약도) 버튼·이미지")
     check('id="dirToggle"' in body9 and 'aria-expanded="false"' in body9, "약도는 접힌 채로 두고 눌러 연다")
+    check("try { initMap(); } catch" in body9,
+          "지도가 실패해도 반응 버튼·명함 스크립트는 살아 있게 감쌌다")
+    check("circleBounds(" in body9 and "getBounds()" not in body9.split("var MAP")[1],
+          "반경 원 범위를 원 객체에 묻지 않고 직접 계산(지도 준비 전 예외 방지)")
 
     # .vcf — 로그인 없이, UTF-8, 줄바꿈 CRLF
     vc = leaders.app.test_client().get("/leaders.vcf")
