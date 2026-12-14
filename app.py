@@ -812,6 +812,24 @@ def as_float(v):
         return None
 
 
+def article_no_text(url):
+    """매물 원본 주소에서 네이버 매물번호(숫자)만 꺼낸다. 없으면 "".
+
+    주소 모양이 여러 가지라 셋을 차례로 본다.
+      https://fin.land.naver.com/articles/2667892878
+      https://new.land.naver.com/offices?ms=2AJsXk,3znoDq,16&articleNo=2667402500
+      https://new.land.naver.com/houses?articleNo=2667402500&foo=1
+    """
+    s = str(url or "").strip()
+    if not s:
+        return ""
+    for pat in (r"[?&]articleNo=(\d{6,})", r"/articles/(\d{6,})", r"(\d{6,})\s*$"):
+        m = re.search(pat, s, re.I)
+        if m:
+            return m.group(1)
+    return ""
+
+
 def row_dict(r):
     return {
         "id": r["id"], "name": r["name"], "addr": r["addr"], "dong": r["dong"],
@@ -825,6 +843,7 @@ def row_dict(r):
         "key_money": r["key_money"],
         "note": r["note"],
         "source_url": r["source_url"],
+        "article_no": article_no_text(r["source_url"]),
         "gone_date": (r.get("gone_date") or ""),
         "created_at": r["created_at"],
         "updated_at": r["updated_at"],
@@ -832,13 +851,13 @@ def row_dict(r):
 
 
 def article_no_of(url):
-    """매물 원본 주소 끝의 매물번호(숫자). 없으면 0.
+    """매물 원본 주소의 매물번호(숫자). 없으면 0.
 
     네이버 매물번호는 등록될 때마다 커지므로, 같은 날 등록된 매물끼리
     `최신 등록 순`을 가릴 때 쓴다(fin.land.naver.com/articles/2667892878).
     """
-    m = re.search(r"(\d{6,})\s*$", str(url or ""))
-    return int(m.group(1)) if m else 0
+    no = article_no_text(url)
+    return int(no) if no else 0
 
 
 def listing_sort_key(r):
@@ -866,7 +885,8 @@ def all_listings():
 
 def comp_item(r):
     return {
-        "n": r["article_no"], "r": r["realtor"], "d": r["dong"], "a": r["addr"],
+        "n": (r["article_no"] or article_no_text(r["source_url"])),
+        "r": r["realtor"], "d": r["dong"], "a": r["addr"],
         "la": r["lat"], "ln": r["lng"], "t": r["type"], "b": r["btype"],
         "tr": r["trade"], "p": r["price"], "e": r["area_excl"], "py": r["pyeong"],
         "f": r["floor"], "dr": r["dir"], "cd": r["confirm_date"],
@@ -3435,7 +3455,7 @@ def listings_xlsx():
         ("엘리베이터", 11),
         ("임대인", 12), ("임대인 전화번호", 17), ("임차인", 12), ("임차인 전화번호", 17),
         ("매물 설명", 40), ("간략 메모(내부용)", 32), ("담당", 10),
-        ("원본 링크", 34), ("등록일", 12), ("수정일", 12),
+        ("원본 링크", 34), ("네이버매물번호", 14), ("등록일", 12), ("수정일", 12),
     ]
     rows = listing_rows(0)
 
@@ -3462,6 +3482,7 @@ def listings_xlsx():
             r["floor"], r.get("elevator") or "",
             r["landlord"], r["landlord_phone"], r["tenant"], r["tenant_phone"],
             r["memo"], r["note"], r["agent"], r["source_url"],
+            (article_no_text(r["source_url"]) or ""),
             (r["created_at"] or "")[:10], (r["updated_at"] or "")[:10],
         ])
         row_i = ws.max_row
@@ -4416,7 +4437,8 @@ def naver_article_url(no, url):
 
 def housing_item(r):
     return {
-        "no": r["article_no"], "date": r["collect_date"], "dong": r["dong"], "addr": r["addr"],
+        "no": (r["article_no"] or article_no_text(r["source_url"])),
+        "date": r["collect_date"], "dong": r["dong"], "addr": r["addr"],
         "lat": r["lat"], "lng": r["lng"], "htype": r["house_type"], "deal": r["deal"],
         "price": r["price_txt"], "deposit": r["deposit"], "rent": r["rent"],
         "m2": r["area_m2"], "py": r["area_py"], "floor": r["floor"], "dir": r["direction"],

@@ -144,6 +144,14 @@
   .price .unit{font-size:11px; color:var(--muted); letter-spacing:.3px}
   .spec{font-size:12.5px; color:var(--ink); opacity:.85; font-variant-numeric:tabular-nums}
   .spec .sep{color:var(--line); padding:0 5px}
+  /* 네이버 매물번호 배지 — 이 번호로 검색창에서 바로 찾는다 */
+  .ano{
+    display:inline-flex; align-items:center; gap:4px; margin:5px 0 0;
+    font-size:11.5px; font-weight:600; color:var(--muted); background:transparent;
+    border:1px solid var(--line); border-radius:6px; padding:2px 7px;
+    font-variant-numeric:tabular-nums; white-space:nowrap; user-select:all;
+  }
+  .ano b{font-weight:700; color:var(--ink); letter-spacing:.2px}
   /* 엘리베이터 있음/없음 배지 */
   .elev{
     display:inline-flex; align-items:center; gap:4px; margin:6px 0 0;
@@ -768,7 +776,7 @@
     </div>
     <div class="statusbar" id="statusbar"></div>
     <div class="filters">
-      <input id="q" type="search" placeholder="물건명·주소·메모 검색" autocomplete="off">
+      <input id="q" type="search" placeholder="물건명·주소·메모·매물번호 검색" autocomplete="off">
       <select id="fDong" aria-label="동"></select>
       <select id="fType" aria-label="유형"></select>
       <select id="fTrade" aria-label="거래"></select>
@@ -791,7 +799,7 @@
     <div class="rtchips" id="rtChips"></div>
 
     <div class="cfilters">
-      <input id="cq" type="search" placeholder="부동산명·주소 검색 (예: 모아, 장미)" autocomplete="off">
+      <input id="cq" type="search" placeholder="부동산명·주소·매물번호 검색 (예: 모아, 2667177520)" autocomplete="off">
       <select id="cRealtor" aria-label="부동산"></select>
       <div class="tri">
         <select id="cDate" aria-label="날짜 선택"></select>
@@ -842,7 +850,7 @@
     <div class="rtchips" id="hDealChips"></div>
 
     <div class="cfilters">
-      <input id="hq" type="search" placeholder="주소·매물명·부동산명·특징 검색 (예: 방이동 다세대, 남향)" autocomplete="off">
+      <input id="hq" type="search" placeholder="주소·매물명·부동산명·매물번호 검색 (예: 방이동 다세대)" autocomplete="off">
       <div class="tri">
         <select id="hType" aria-label="건물 유형"></select>
         <select id="hDong" aria-label="동"></select>
@@ -1467,6 +1475,17 @@
     return { a: p, b: "", kind: l.trade === "매매" ? "매매가" : "보증금 / 월세" };
   }
 
+  /* 네이버 매물번호 배지. 번호가 없으면(직접 등록 매물) 아무것도 그리지 않는다. */
+  function anoBadge(no){
+    var s = String(no == null ? "" : no).replace(/\s+/g, "").trim();
+    if (!s) return null;
+    var sp = el("span", "ano");
+    sp.appendChild(document.createTextNode("매물번호 "));
+    sp.appendChild(el("b", null, s));
+    sp.title = "네이버 매물번호 " + s + " — 검색창에 이 번호로 찾을 수 있습니다";
+    return sp;
+  }
+
   function buildCard(l){
     var pkey = "l:" + l.id;
     var gone = l.status === "노출종료";
@@ -1534,6 +1553,9 @@
     if (l.key_money) bits.push(keyMoneyText(l.key_money));
     spec.textContent = bits.join("  ·  ");
     if (bits.length) body.appendChild(spec);
+
+    var anoL = anoBadge(l.article_no);
+    if (anoL) body.appendChild(anoL);
 
     if (l.elevator === "있음" || l.elevator === "없음"){
       body.appendChild(el("span", "elev " + (l.elevator === "있음" ? "yes" : "no"),
@@ -1617,7 +1639,8 @@
       if (!q) return true;
       var hay = [l.name, l.addr, l.memo, l.note, l.dong, l.type, l.trade, l.price,
                  l.agent, l.key_money, l.landlord, l.landlord_phone,
-                 l.tenant, l.tenant_phone].join(" ").toLowerCase();
+                 l.tenant, l.tenant_phone, l.article_no, l.source_url]
+                 .join(" ").toLowerCase();
       return hay.indexOf(q) >= 0;
     });
     arr.sort(function(x, y){
@@ -1950,7 +1973,7 @@
         if (CV.f.status === "노출종료" ? st !== "노출종료" : st === "노출종료") return false;
       }
       if (!q) return true;
-      var hay = [x.r, x.a, x.s, x.d, x.t, x.b, x.n, x.tr, x.p].join(" ").toLowerCase();
+      var hay = [x.r, x.a, x.s, x.d, x.t, x.b, x.n, x.tr, x.p, x.u].join(" ").toLowerCase();
       return hay.indexOf(q) >= 0;
     });
     /* 계약·종료(노출종료) 매물은 목록 맨 아래로 — 그 안에서는 서버가 준 최신순 그대로 */
@@ -2029,6 +2052,9 @@
     if (x.sd) bits.push("등록 " + compDate(x.sd).slice(5));
     if (x.cd) bits.push("확인 " + compDate(x.cd).slice(5));
     body.appendChild(el("div", "spec", bits.join("  ·  ")));
+
+    var anoC = anoBadge(x.n);
+    if (anoC) body.appendChild(anoC);
 
     if (x.el === "있음" || x.el === "없음"){
       body.appendChild(el("span", "elev " + (x.el === "있음" ? "yes" : "no"),
@@ -4370,7 +4396,7 @@
       if (HV.f.dir && hDirKey(x.dir) !== HV.f.dir) return false;
       if (!q) return true;
       var hay = [x.title, x.addr, x.dong, x.htype, x.deal, x.price, x.realtor,
-                 x.desc, x.floor, x.dir, x.no].join(" ").toLowerCase();
+                 x.desc, x.floor, x.dir, x.no, x.url].join(" ").toLowerCase();
       return hay.indexOf(q) >= 0;
     });
     /* 광고가 내려간 주택 매물은 목록 맨 아래로 — 그 안에서는 서버가 준 최신순 그대로 */
@@ -4530,6 +4556,9 @@
     if (x.floor) bits.push("층 " + x.floor);
     if (x.date) bits.push("확인 " + compDate(x.date).slice(5));
     if (bits.length) body.appendChild(el("div", "spec", bits.join("  ·  ")));
+
+    var anoH = anoBadge(x.no);
+    if (anoH) body.appendChild(anoH);
 
     if (x.realtor) body.appendChild(el("p", "rel", x.realtor));
 
