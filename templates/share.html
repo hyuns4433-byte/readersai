@@ -248,7 +248,7 @@
     flex:1 1 130px; display:inline-flex; align-items:center; justify-content:center; gap:7px;
     text-decoration:none; font-family:inherit; font-size:15.5px; font-weight:800; letter-spacing:-.1px;
     padding:13px 10px; border-radius:12px; border:1.25px solid var(--line);
-    color:var(--navy); background:#fff; cursor:pointer;
+    color:var(--navy); background:#fff; cursor:pointer; white-space:nowrap;
   }
   .abtn svg{flex:0 0 auto}
   .abtn.primary{background:linear-gradient(135deg,#D9BA77,#B8934A); border-color:#B8934A; color:#1E2433}
@@ -549,7 +549,7 @@
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 21V6.5A1.5 1.5 0 0 1 5.5 5h8A1.5 1.5 0 0 1 15 6.5V21"/><path d="M15 10h3.5A1.5 1.5 0 0 1 20 11.5V21"/><path d="M2.5 21h19"/><path d="M8 9h2M8 13h2"/>
           </svg>
-          사무실 {{ c.office }}
+          사무실 전화
         </a>
         <a class="abtn" href="/leaders.vcf?card={{ c.key }}" download="{{ c.vcf_file }}"
            title="연락처 저장 (.vcf)" aria-label="{{ c.name }} {{ c.suffix }} 연락처를 휴대폰에 저장 (.vcf)">
