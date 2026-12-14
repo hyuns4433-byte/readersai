@@ -266,12 +266,34 @@
   @media (prefers-color-scheme: dark){ .lk{color:#e6d7ae} .lk.pdfbtn{color:#fff} .lk.sharebtn{color:#111827} }
   .skeleton{color:var(--muted); font-size:13px; padding:20px 4px; text-align:center}
 
-  /* ── 네이버 매물번호 조회 ── */
+  /* ── 네이버 매물번호 조회 · 말로 한 번에 조건 매칭 ── */
   .artbar{padding:9px 14px 0}
   .artbar[hidden]{display:none}
-  .artbar .arow{display:flex; gap:7px; align-items:stretch}
-  .artbar .arow input{flex:1; min-width:0}
+  .artbar .arow{display:flex; gap:7px; align-items:stretch; flex-wrap:wrap}
+  .artbar .arow input{flex:1 1 190px; min-width:0}
   .artbar .arow .go{padding:0 15px}
+  .artbar .arow .mic{
+    flex:0 0 auto; border:1px solid var(--green2); background:var(--card); color:var(--green2);
+    font-family:inherit; font-weight:700; font-size:13px; border-radius:10px; padding:0 12px;
+    cursor:pointer; white-space:nowrap;
+  }
+  .artbar .arow .mic.on{
+    background:var(--green2); color:#fff; border-color:var(--green2);
+    animation:micpulse 1.2s ease-out infinite;
+  }
+  @keyframes micpulse{
+    0%{box-shadow:0 0 0 0 rgba(15,118,110,.45)}
+    70%{box-shadow:0 0 0 9px rgba(15,118,110,0)}
+    100%{box-shadow:0 0 0 0 rgba(15,118,110,0)}
+  }
+  #artQ.listening{border-color:var(--green2); box-shadow:0 0 0 3px rgba(15,118,110,.14)}
+  .mchips{display:flex; gap:5px; flex-wrap:wrap; margin:7px 0 0}
+  .mchip{
+    font-size:11.5px; font-weight:700; color:var(--green2); background:var(--chip);
+    border:1px solid var(--line); border-radius:999px; padding:2px 8px;
+  }
+  .artitem .mwhy{font-size:11.5px; color:var(--muted); margin:5px 0 0}
+  .artitem .mwhy b{color:var(--green2); font-weight:700}
   .artcard{
     margin-top:9px; background:var(--card); border:1px solid var(--line); border-radius:12px;
     padding:11px 12px; box-shadow:var(--shadow);
@@ -822,8 +844,9 @@
 
   <div class="artbar" id="artBar"{% if not admin %} hidden{% endif %}>
     <div class="arow">
-      <input id="artQ" type="search" placeholder="네이버 매물번호 또는 링크 입력 (예: 2664323309)" autocomplete="off" enterkeyhint="search" aria-label="네이버 매물번호 또는 링크">
-      <button class="go" id="btnArt" type="button" title="매물번호로 내 매물·경쟁 매물·주택에서 한 번에 찾기">조회</button>
+      <input id="artQ" type="search" placeholder="매물번호 또는 말로 조건 입력 (예: 석촌동 15평 2천에 150)" autocomplete="off" enterkeyhint="search" aria-label="매물번호 또는 말로 조건">
+      <button class="go" id="btnArt" type="button" title="매물번호 또는 말로 조건으로 내 매물·경쟁 매물·주택에서 한 번에 찾기">조회</button>
+      <button class="mic" id="btnVoice" type="button" title="말로 조건 찾기 (마이크)" aria-pressed="false">🎤 말로 찾기</button>
     </div>
     <div id="artOut" hidden></div>
   </div>
@@ -4774,9 +4797,10 @@
     window.scrollTo(0, 0);
   }
 
-  /* ── 네이버 매물번호 조회 ──
+  /* ── 네이버 매물번호 조회 · 말로 한 번에 조건 매칭 ──
      매물번호(또는 네이버부동산 링크) 하나로 `내 매물`·`경쟁 매물`·`주택`을 한 번에 찾는다.
-     서버 GET /api/article-lookup 이 결과를 주고, 화면은 탭 위 조회줄 밑에 카드로 보여 준다. */
+     서버 GET /api/article-lookup 이 결과를 주고, 화면은 탭 위 조회줄 밑에 카드로 보여 준다.
+     매물번호가 아니라 조건을 적으면 GET /api/smart-match 가 조건에 맞는 매물을 점수순으로 준다. */
   var ART = { busy: false, q: "" };
 
   function artAddr(it){
@@ -4920,40 +4944,249 @@
     out.textContent = "";
   }
 
-  function lookupArticle(){
-    if (!$("artQ")) return;
-    var q = String($("artQ").value || "").trim();
-    if (!q){ toast("매물번호나 링크를 넣어 주세요"); return; }
-    if (ART.busy) return;
-    ART.busy = true;
-    var btn = $("btnArt");
+  /* ── 말로 한 번에 조건 매칭 ──
+     매물번호·네이버 링크만 넣으면 예전처럼 번호로(api/article-lookup),
+     "석촌동 15평 2천에 150"처럼 조건을 적으면 api/smart-match 로 찾는다.
+     그 조건을 말로도 넣을 수 있게 🎤 말로 찾기(Web Speech API)를 붙였다. */
+  var MATCH_COND = ["평", "보증금", "월세", "관리비", "관리", "전세", "매매", "동", "층", "지하",
+    "상가", "사무", "원룸", "투룸", "쓰리룸", "빌라", "오피스텔", "다세대", "다가구", "단독",
+    "주택", "건물", "엘베", "엘리베이터", "억", "천", "만", "이상", "이하"];
+
+  function isArticleQ(q){
+    var s = String(q || "").trim();
+    if (!s) return false;
+    if (/^https?:\/\//i.test(s)) return /\d{6,}/.test(s);
+    if (/^\d{6,}$/.test(s)) return true;
+    if (/\d{6,}/.test(s)){
+      for (var i = 0; i < MATCH_COND.length; i++){
+        if (s.indexOf(MATCH_COND[i]) >= 0) return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function artError(msg){
     var out = $("artOut");
-    btn.disabled = true;
-    btn.textContent = "조회 중";
+    if (!out) return;
     out.hidden = false;
     out.textContent = "";
-    out.appendChild(el("div", "skeleton", "매물번호로 내 매물·경쟁 매물·주택을 찾고 있습니다…"));
-    api("api/article-lookup?q=" + encodeURIComponent(q))
-      .then(function(j){ ART.q = q; renderArticle(j); })
-      .catch(function(e){
-        out.textContent = "";
-        var card = el("div", "artcard");
-        var head = el("div", "ah");
-        head.appendChild(el("b", null, "조회하지 못했습니다"));
-        var x = el("button", "x", "✕");
-        x.type = "button";
-        x.title = "닫기";
-        x.addEventListener("click", closeArticle);
-        head.appendChild(x);
-        card.appendChild(head);
-        card.appendChild(el("p", "ln", (e && e.message) || "잠시 뒤 다시 시도해 주세요."));
-        out.appendChild(card);
+    var card = el("div", "artcard");
+    var head = el("div", "ah");
+    head.appendChild(el("b", null, "조회하지 못했습니다"));
+    var x = el("button", "x", "✕");
+    x.type = "button";
+    x.title = "닫기";
+    x.addEventListener("click", closeArticle);
+    head.appendChild(x);
+    card.appendChild(head);
+    card.appendChild(el("p", "ln", msg || "잠시 뒤 다시 시도해 주세요."));
+    out.appendChild(card);
+  }
+
+  function lookupAny(){
+    if (!$("artQ")) return;
+    var q = String($("artQ").value || "").trim();
+    if (!q){ toast("매물번호나 조건을 넣어 주세요"); return; }
+    if (ART.busy) return;
+    ART.busy = true;
+    ART.q = q;
+    var btn = $("btnArt");
+    var out = $("artOut");
+    var article = isArticleQ(q);
+    if (btn){ btn.disabled = true; btn.textContent = "조회 중"; }
+    out.hidden = false;
+    out.textContent = "";
+    out.appendChild(el("div", "skeleton", article
+      ? "매물번호로 내 매물·경쟁 매물·주택을 찾고 있습니다…"
+      : "말한 조건으로 내 매물·경쟁 매물·주택을 찾고 있습니다…"));
+    api((article ? "api/article-lookup" : "api/smart-match") + "?q=" + encodeURIComponent(q))
+      .then(function(j){
+        if (article || j.mode === "article") renderArticle(j);
+        else renderMatch(j);
       })
+      .catch(function(e){ artError((e && e.message) || ""); })
       .then(function(){
         ART.busy = false;
-        btn.disabled = false;
-        btn.textContent = "조회";
+        if (btn){ btn.disabled = false; btn.textContent = "조회"; }
       });
+  }
+
+  function matchItem(it){
+    var box = artItem(it);
+    if (it.score === undefined || it.score === null) return box;
+    var line = el("p", "mwhy");
+    line.appendChild(el("b", "mscore", "점수 " + Math.round(Number(it.score) || 0)));
+    var why = it.why || [];
+    if (why.length) line.appendChild(document.createTextNode(" · " + why.join(" · ")));
+    var last = box.lastElementChild;
+    if (last && last.className === "acts") box.insertBefore(line, last);
+    else box.appendChild(line);
+    return box;
+  }
+
+  function renderMatch(j){
+    var out = $("artOut");
+    if (!out) return;
+    out.textContent = "";
+    out.hidden = false;
+    var card = el("div", "artcard");
+    var head = el("div", "ah");
+    head.appendChild(el("b", null, "🎤 말로 찾은 매물"));
+    var x = el("button", "x", "✕");
+    x.type = "button";
+    x.title = "닫기";
+    x.addEventListener("click", closeArticle);
+    head.appendChild(x);
+    card.appendChild(head);
+
+    var chips = j.summary_chips || [];
+    if (chips.length){
+      var row = el("div", "mchips");
+      chips.forEach(function(c){ row.appendChild(el("span", "mchip", c)); });
+      card.appendChild(row);
+    }
+
+    var c = j.counts || {};
+    var sum = el("div", "artsum");
+    [["내 매물", c.listings], ["경쟁 매물", c.competitors], ["주택", c.housing]].forEach(function(p, i){
+      if (i) sum.appendChild(document.createTextNode(" · "));
+      sum.appendChild(document.createTextNode(p[0] + " "));
+      sum.appendChild(el("b", null, String(Number(p[1]) || 0)));
+    });
+    card.appendChild(sum);
+
+    var items = j.items || [];
+    if (!items.length){
+      var none = el("div", "artnone");
+      none.appendChild(el("b", null, j.note || "조건에 맞는 매물이 없습니다."));
+      none.appendChild(el("p", null, "조건을 조금 넓혀 다시 말해 보세요 (예: '잠실동 20평 이하 2천에 200')."));
+      card.appendChild(none);
+    } else {
+      var list = el("div", "artlist");
+      items.forEach(function(it){ list.appendChild(matchItem(it)); });
+      card.appendChild(list);
+      if (Number(j.total) > items.length){
+        card.appendChild(el("p", "hint", "조건에 맞는 매물 " + Number(j.total) +
+          "건 중 점수가 높은 " + items.length + "건만 보여 줍니다."));
+      }
+    }
+    out.appendChild(card);
+    try { out.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+    catch (e) { out.scrollIntoView(); }
+  }
+
+  /* ── 🎤 말로 찾기 (Web Speech API) ── */
+  var VOICE = { rec: null, on: false, heard: "", failed: false };
+
+  function voiceNote(msg){
+    var out = $("artOut");
+    if (!out) return;
+    out.hidden = false;
+    out.textContent = "";
+    var card = el("div", "artcard");
+    var head = el("div", "ah");
+    head.appendChild(el("b", null, "🎤 말로 찾기"));
+    var x = el("button", "x", "✕");
+    x.type = "button";
+    x.title = "닫기";
+    x.addEventListener("click", closeArticle);
+    head.appendChild(x);
+    card.appendChild(head);
+    card.appendChild(el("p", "ln", msg));
+    out.appendChild(card);
+  }
+
+  function setMic(on){
+    var b = $("btnVoice");
+    var q = $("artQ");
+    if (b){
+      b.classList.toggle("on", !!on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.textContent = on ? "● 듣는 중" : "🎤 말로 찾기";
+    }
+    if (q) q.classList.toggle("listening", !!on);
+  }
+
+  function stopVoice(){
+    if (VOICE.rec){
+      try { VOICE.rec.stop(); } catch (e) {}
+    }
+    VOICE.on = false;
+    setMic(false);
+  }
+
+  function startVoice(){
+    if (VOICE.on){ stopVoice(); return; }
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR){
+      voiceNote("이 브라우저는 음성 인식을 지원하지 않습니다. 크롬·엣지·삼성 인터넷에서 쓰거나, 위 칸에 조건을 직접 적어 주세요.");
+      return;
+    }
+    var rec;
+    try { rec = new SR(); }
+    catch (e){ voiceNote("음성 인식을 시작하지 못했습니다. 위 칸에 조건을 직접 적어 주세요."); return; }
+    VOICE.rec = rec;
+    VOICE.on = true;
+    VOICE.heard = "";
+    VOICE.failed = false;
+    rec.lang = "ko-KR";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    setMic(true);
+    voiceNote("듣고 있어요… 조건을 말씀해 주세요. (예: 석촌동 15평 2천에 150)");
+
+    rec.onresult = function(e){
+      var interim = "", fin = "";
+      for (var i = e.resultIndex || 0; i < e.results.length; i++){
+        var alt = e.results[i][0];
+        var t = alt ? alt.transcript : "";
+        if (e.results[i].isFinal) fin += t;
+        else interim += t;
+      }
+      var text = (fin || interim).trim();
+      if (text){
+        VOICE.heard = text;
+        if ($("artQ")) $("artQ").value = text;
+      }
+    };
+
+    rec.onerror = function(e){
+      VOICE.failed = true;
+      VOICE.on = false;
+      setMic(false);
+      var code = (e && e.error) || "";
+      var msg = "";
+      if (code === "not-allowed" || code === "service-not-allowed"){
+        msg = "마이크를 쓸 수 없습니다. 주소창 옆 자물쇠(사이트 설정)에서 마이크를 '허용'으로 바꾼 뒤 다시 눌러 주세요.";
+      } else if (code === "audio-capture"){
+        msg = "마이크를 찾지 못했습니다. 통화 중이거나 다른 앱이 마이크를 쓰고 있으면 끝난 뒤 다시 눌러 주세요.";
+      } else if (code === "no-speech"){
+        msg = "말씀이 들리지 않았습니다. 한 번 더 눌러 말씀해 주세요.";
+      } else if (code === "network"){
+        msg = "음성 인식 서버에 연결하지 못했습니다. 위 칸에 조건을 직접 적어 주세요.";
+      } else if (code !== "aborted"){
+        msg = "음성 인식이 멈췄습니다(" + code + "). 위 칸에 조건을 직접 적어 주세요.";
+      }
+      if (msg) voiceNote(msg);
+    };
+
+    rec.onend = function(){
+      VOICE.on = false;
+      setMic(false);
+      var text = String(VOICE.heard || ($("artQ") ? $("artQ").value : "") || "").trim();
+      if (VOICE.failed) return;
+      if (!text){ voiceNote("말씀이 들리지 않았습니다. 다시 눌러 말씀해 주시거나 위 칸에 조건을 적어 주세요."); return; }
+      lookupAny();          // 들린 말로 바로 찾는다
+    };
+
+    try { rec.start(); }
+    catch (e){
+      VOICE.on = false;
+      setMic(false);
+      voiceNote("음성 인식을 시작하지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
+    }
   }
 
   /* ── 등록/수정 시트 ── */
@@ -5170,11 +5403,12 @@
     });
     $("q").addEventListener("input", function(e){ state.q = e.target.value; savePrefs(); renderBoard(); });
     if ($("btnArt")){
-      $("btnArt").addEventListener("click", lookupArticle);
+      $("btnArt").addEventListener("click", lookupAny);
       $("artQ").addEventListener("keydown", function(e){
-        if (e.key === "Enter"){ e.preventDefault(); lookupArticle(); }
+        if (e.key === "Enter"){ e.preventDefault(); lookupAny(); }
       });
     }
+    if ($("btnVoice")) $("btnVoice").addEventListener("click", startVoice);
     $("fDong").addEventListener("change", function(e){ state.dong = e.target.value; savePrefs(); renderBoard(); });
     $("fType").addEventListener("change", function(e){ state.type = e.target.value; savePrefs(); renderBoard(); });
     $("fTrade").addEventListener("change", function(e){ state.trade = e.target.value; savePrefs(); renderBoard(); });
