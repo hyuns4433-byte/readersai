@@ -2564,6 +2564,9 @@ def aura_summary_payload(want_rows=None, have_rows=None, updated_at=None):
         name = _aura_realtor_name(r)
         r["r"] = name
         r["realtor"] = name
+        # 화면이 `확인필요`로 표시할 빈 칸. 유형·거래·금액·지역·평수 순서.
+        r["miss"] = [k for k in ("type", "trade", "price", "dong", "py")
+                     if not str(r.get(k) or "").strip()]
 
     counts = {}
     for r in want_rows + have_rows:
@@ -2615,6 +2618,12 @@ AURA_TRADES = ["월세", "전세", "매매"]
 AURA_KINDS = ("want", "have")  # want=구합니다, have=매물있어요
 AURA_DONGS = ["잠실동", "신천동", "풍남동", "송파동", "석촌동", "삼전동", "가라동",
               "문정동", "장지동", "방이동", "오금동", "거여동", "마천동"]
+# 유형을 고르지 않고 올린 글에서도 상가(점포)임을 알아볼 수 있게 하는 업종 단어.
+# 예: `[|] 1층 또는 2층 전면 실평80평이상 동물병원구합니다` → 상가
+AURA_SHOP_WORDS = ("동물병원", "병원", "의원", "한의원", "치과", "약국", "학원", "독서실",
+                   "식당", "음식점", "카페", "커피", "베이커리", "제과", "편의점", "마트",
+                   "슈퍼", "미용실", "헤어", "네일", "피부과", "매장", "점포", "상가점포",
+                   "영업장", "프랜차이즈")
 
 
 def _aura_type(v, text=""):
@@ -2639,6 +2648,8 @@ def _aura_type(v, text=""):
             return "상가"
         if "사무실" in s:
             return "사무실"
+        if any(k in s for k in AURA_SHOP_WORDS):
+            return "상가"
         if any(k in s for k in ("아파트", "단독", "다가구", "다세대", "벌라", "연립", "빌딩",
                                 "오피스텔", "재건축", "재개발", "분양권", "토지", "임야",
                                 "공장", "창고", "전원", "놀가", "펜션")):
@@ -2743,17 +2754,35 @@ def _norm_aura(it, now):
 AURA_BASE_YEAR = "2026"
 
 
+def _aura_fill(view):
+    """비어 있는 유형·거래·평수를 제목·본문 단서로 한 번 더 읽어 채운다.
+
+    게시판에서 유형·거래를 고르지 않고 올린 글(예: `[|] 1층 또는 2층 전면 실평80평이상
+    동물병원구합니다`)은 저장할 때 그 칸이 비어 있다. 이미 담긴 글도 화면에서 바로
+    보이도록 읽을 때 한 번 더 추정하고, 그래도 파악되지 않으면 화면이 `확인필요`로
+    표시한다. 저장된 값은 건드리지 않는다.
+    """
+    blob = " ".join(str(view.get(k) or "") for k in ("title", "text", "price"))
+    if not view.get("type"):
+        view["type"] = _aura_type("", blob)
+    if not view.get("trade"):
+        view["trade"] = _aura_trade("", blob)
+    if not view.get("py"):
+        view["py"] = _aura_py("", blob)
+    return view
+
+
 def _aura_rows(kind):
     """aura 테이블에서 한 종류를 최신순으로 읽는다."""
     rows = q("SELECT * FROM aura WHERE kind=? ORDER BY posted_at DESC, post_no DESC", (kind,))
     out = []
     for r in rows:
-        out.append(dict(
+        out.append(_aura_fill(dict(
             no=r["post_no"], date=r["posted_at"], type=r["type"], trade=r["trade"],
             price=r["price"], py=r["py"], dong=r["dong"], title=r["title"],
             text=r["content"], realtor=r["realtor"], r=r["realtor"],
             phone=r["phone"], url=r["source_url"],
-        ))
+        )))
     return out
 
 

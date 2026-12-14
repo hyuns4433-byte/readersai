@@ -80,9 +80,11 @@ def main():
         'id="awTypeChips"', 'id="awTradeChips"', 'id="awCount"',
         'id="ahMatrix"', 'id="ahDong"', 'id="ahType"', 'id="ahTrade"', 'id="ahPy"',
         "포룸", "희망 평수", "전용 평수", "전체 평수", "10~20평", "30평 이상",
-        "송파아우라 연동 전입니다.",
-        "내일 로그인 후 ‘구합니다’ 글이 룸·금액별로 정리되어 표시됩니다.",
-        "내일 로그인 후 동별 ‘매물있어요’ 현황이 정리되어 표시됩니다.",
+        "아직 모인 글이 없습니다.",
+        "송파아우라 ‘구합니다’ 게시판에서 글을 모으면 자동으로 표시됩니다. 탭을 다시 누르면 새로 확인합니다.",
+        "송파아우라 ‘매물있어요’ 게시판에서 글을 모으면 동별 현황과 함께 표시됩니다. 탭을 다시 누르면 새로 확인합니다.",
+        'id="awReset"', 'id="ahReset"', '전체 보기',
+        'id="awMiss"', 'id="ahMiss"',
     ]:
         check(needle in html, f"화면에 {needle} 있음")
 
@@ -103,6 +105,20 @@ def main():
     check(html.count("auraRealtor(r)") >= 3, "필터 검색·두 표 그리기에서 auraRealtor 사용")
     check('$("awRealtor")' in html and '$("ahRealtor")' in html
           and '$("ahQ")' in html, "부동산 드롭다운·매물 검색창 이벤트 연결")
+
+    print("[3-1] 행을 누르면 본문 펼치기·원본 보기·확인필요")
+    for needle in ['function auraDetailTr(', '"adetail"', '"abody"', '"acond"', '"afoot"',
+                   "원본 보기", "확인필요", "function auraHasMiss(", "function auraMissBadge(",
+                   "function auraMissOption(", "__miss", "function auraSourceUrl(",
+                   "/bbs/login.php?url=", "function auraReset(", "function auraCountWith(",
+                   "function auraEmpty("]:
+        check(needle in html, f"스크립트에 {needle} 있음")
+    check("if (AURA.data && AURA.data.ready && !force) return;" in html,
+          "글이 없을 때(ready=false) 탭을 다시 누르면 새로 고침하는 조건")
+    check("게시글 연동은 준비 중입니다." not in html, "오래된 안내 문구('게시글 연동은 준비 중입니다.') 삭제")
+    check("탭을 다시 누르면 새로 확인합니다" in html, "새로 확인 안내")
+    check("?bo_table=" not in html or "login.php?url=" in html, "원본은 login.php?url= 로 감싼다")
+    check("r.url" in html and "auraSourceUrl(r.url)" in html, "행 주소를 auraSourceUrl 로 변환")
 
     print("[4] 기존 탭·화면은 그대로")
     for needle in ['data-tab="board"', 'data-tab="rivals"', 'data-tab="ledger"',
@@ -156,6 +172,32 @@ def main():
     check(r.status_code == 200, f"GET /api/load → 200 (실제 {r.status_code})")
     j = r.get_json() or {}
     check("listings" in j and "comp" in j, "/api/load 응답 모양 유지")
+
+    print("[8] 빈 칸 보정과 확인필요 목록")
+    # 게시판에서 유형·거래를 안 고르고 올린 글: 제목 단서(동물병원)로 상가를 알아본다.
+    filled = leaders._aura_fill({
+        "title": "1층 또는 2층 전면 실평80평이상 동물병원구합니다",
+        "text": "", "type": "", "trade": "", "price": "", "py": None,
+    })
+    check(filled["type"] == "상가", f"동물병원 글 → 상가 (실제 {filled['type']!r})")
+    check(filled["py"] == 80, f"'실평80평이상' → 80평 (실제 {filled['py']!r})")
+    check(filled["trade"] == "", "거래는 단서가 없어 비워 둔다(화면이 확인필요로 표시)")
+    filled = leaders._aura_fill({"title": "투룸 전세 구합니다", "text": "",
+                                 "type": "", "trade": "", "price": "", "py": None})
+    check(filled["type"] == "투룸" and filled["trade"] == "전세", "제목만으로 유형·거래 보정")
+    # 이미 채워진 값은 건드리지 않는다.
+    filled = leaders._aura_fill({"title": "상가", "text": "",
+                                 "type": "사무실", "trade": "월세", "price": "2,000/180", "py": 20})
+    check(filled["type"] == "사무실" and filled["trade"] == "월세" and filled["py"] == 20,
+          "이미 있는 값은 그대로")
+    # 행마다 화면이 확인필요로 표시할 빈 칸 목록을 함께 준다.
+    j = leaders.aura_summary_payload(
+        [{"no": "1", "title": "빈 칸 글", "type": "", "trade": "", "price": "", "dong": "", "py": None}],
+        [{"no": "2", "title": "찬 글", "type": "상가", "trade": "매매", "price": "5억", "dong": "잠실동", "py": 20}],
+        None)
+    check(j["want"]["rows"][0]["miss"] == ["type", "trade", "price", "dong", "py"],
+          f"빈 칸 목록: {j['want']['rows'][0]['miss']}")
+    check(j["have"]["rows"][0]["miss"] == [], "다 찬 글은 빈 칸 없음")
 
     print("\n모두 통과")
 
