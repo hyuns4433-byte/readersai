@@ -93,7 +93,11 @@ app.config.update(
 )
 
 KST = timezone(timedelta(hours=9))
-STATUSES = ["계약가능", "협의중", "보류", "완료"]
+STATUSES = ["계약가능", "협의중", "보류", "완료", "노출종료"]
+# 네이버 광고가 내려간 매물은 바로 지우지 않고 '노출종료'로 표시해 목록 맨 아래에 둔다.
+# 표시한 날(gone_date)로부터 30일이 지난 것만 업데이트 때 정리(삭제)한다 — 수기 등록 매물은 제외.
+LISTING_STATUS_GONE = "노출종료"
+GONE_PURGE_DAYS = 30
 # 경쟁 매물 노출 상태: 모니터링에 잡혀 있으면 '노출중', 계약·내림으로 표시하면 '노출종료'.
 COMP_STATUSES = ["노출중", "노출종료"]
 COMP_STATUS_ON = "노출중"
@@ -104,6 +108,7 @@ TRADES = ["월세", "매매"]
 HOUSE_TYPES = ["다세대", "다가구", "연립", "단독"]
 HOUSE_DEALS = ["전세", "월세", "매매"]
 HOUSE_STATUS_ON = "노출중"
+HOUSE_STATUS_GONE = "노출종료"
 SH_KIND = "단독·다가구 매매"
 PYEONG = 3.305785
 
@@ -349,6 +354,7 @@ SCHEMA_SQLITE = [
         key_money TEXT NOT NULL DEFAULT '',
         note TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
+        gone_date TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)""",
@@ -397,6 +403,7 @@ SCHEMA_SQLITE = [
         realtor TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT '노출중',
+        gone_date TEXT NOT NULL DEFAULT '',
         synced_at TEXT NOT NULL)""",
     """CREATE INDEX IF NOT EXISTS idx_housing_date ON housing(collect_date)""",
     """CREATE INDEX IF NOT EXISTS idx_housing_no ON housing(article_no)""",
@@ -455,6 +462,7 @@ SCHEMA_PG = [
         key_money TEXT NOT NULL DEFAULT '',
         note TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
+        gone_date TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)""",
@@ -503,6 +511,7 @@ SCHEMA_PG = [
         realtor TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT '노출중',
+        gone_date TEXT NOT NULL DEFAULT '',
         synced_at TEXT NOT NULL)""",
     """CREATE INDEX IF NOT EXISTS idx_housing_date ON housing(collect_date)""",
     """CREATE INDEX IF NOT EXISTS idx_housing_no ON housing(article_no)""",
@@ -561,6 +570,7 @@ def migrate_listings():
     for col in ("landlord", "landlord_phone", "tenant", "tenant_phone", "key_money", "note"):
         _add_column("listings", col)
     _add_column("listings", "elevator")
+    _add_column("listings", "gone_date")   # '노출종료'로 표시한 날 (30일 뒤 정리 기준)
     _add_column("competitors", "elevator")
 
 
@@ -587,6 +597,28 @@ def migrate_competitors():
         app.logger.warning("competitors.status/gone_date 마이그레이션 건너뜀: %s", e)
 
 
+def migrate_housing():
+    """주택에 노출 상태(status)·노출종료일(gone_date) 칸을 붙인다.
+
+    광고가 내려간 주택 매물도 지우지 않고 '노출종료'로 표시해 목록 맨 아래에 두고,
+    30일이 지난 것만 업데이트 때 정리한다. 기본값 '노출중'이라 이미 쌓인 자료는 그대로 보인다.
+    """
+    try:
+        if USE_PG:
+            x("ALTER TABLE housing ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT '노출중'")
+            x("ALTER TABLE housing ADD COLUMN IF NOT EXISTS gone_date TEXT NOT NULL DEFAULT ''")
+        else:
+            have = {r["name"] for r in q("PRAGMA table_info(housing)")}
+            if "status" not in have:
+                x("ALTER TABLE housing ADD COLUMN status TEXT NOT NULL DEFAULT '노출중'")
+            if "gone_date" not in have:
+                x("ALTER TABLE housing ADD COLUMN gone_date TEXT NOT NULL DEFAULT ''")
+        x("UPDATE housing SET status='노출중' WHERE status IS NULL OR status=''")
+        x("UPDATE housing SET gone_date='' WHERE gone_date IS NULL")
+    except Exception as e:  # 권한이 없어도 서비스는 뜨게 둔다
+        app.logger.warning("housing.status/gone_date 마이그레이션 건너뜀: %s", e)
+
+
 def migrate_aura():
     """이미 쌓인 송파아우라 글에 상세(작성자·댓글·매물정보) 칸을 붙인다.
 
@@ -608,6 +640,7 @@ def init_db():
             x(stmt)
         migrate_listings()
         migrate_competitors()
+        migrate_housing()
         migrate_aura()
         _schema_ready["done"] = True
     seed_if_empty()
@@ -792,6 +825,7 @@ def row_dict(r):
         "key_money": r["key_money"],
         "note": r["note"],
         "source_url": r["source_url"],
+        "gone_date": (r.get("gone_date") or ""),
         "created_at": r["created_at"],
         "updated_at": r["updated_at"],
     }
@@ -808,14 +842,16 @@ def article_no_of(url):
 
 
 def listing_sort_key(r):
-    """`내 매물` 최신 등록 순 키 — 등록일 → 매물번호 → id. 큰 값이 최신.
+    """`내 매물` 정렬 키 — 활성 매물은 최신 등록 순, `노출종료`는 목록 맨 아래.
 
     등록일(created_at)이 같으면 매물번호가 큰 것(나중에 등록된 것)이 위로 온다.
     매물번호가 없는 매물(직접 등록)은 그 날 가장 최근에 넣은 것으로 보고 맨 위에 둔다.
+    맨 앞 값이 1인 활성 매물이 0인 `노출종료`보다 위로 온다(reverse 정렬).
     """
     day = str(r["created_at"] or "")[:10]
     no = article_no_of(r["source_url"])
-    return (day, no if no else 10 ** 13, int(r["id"] or 0))
+    live = 0 if str(r.get("status") or "") == LISTING_STATUS_GONE else 1
+    return (live, day, no if no else 10 ** 13, int(r["id"] or 0))
 
 
 def listing_rows(limit=400):
@@ -996,7 +1032,7 @@ def logout():
 
 
 LISTING_NEW_COLS = ("landlord", "landlord_phone", "tenant", "tenant_phone", "key_money", "note",
-                    "elevator")
+                    "elevator", "gone_date")
 
 
 def listing_columns():
@@ -1028,12 +1064,29 @@ def competitor_columns():
 COMP_NEW_COLS = ("status", "gone_date")
 
 
+def housing_columns():
+    """housing 테이블에 실제로 있는 칸 이름(노출 상태·종료일 칸 점검용)."""
+    try:
+        if USE_PG:
+            rows = q("SELECT column_name AS name FROM information_schema.columns "
+                     "WHERE table_name='housing'")
+        else:
+            rows = q("PRAGMA table_info(housing)")
+        return {r["name"] for r in rows}
+    except Exception:
+        return set()
+
+
+HOUSING_NEW_COLS = ("status", "gone_date")
+
+
 @app.get("/healthz")
 def healthz():
     try:
         q("SELECT 1 AS ok")
         cols = listing_columns()
         ccols = competitor_columns()
+        hcols = housing_columns()
         try:
             import openpyxl  # noqa: F401 — 엑셀 저장이 실제로 동작할 수 있는지
             excel_ok = True
@@ -1041,6 +1094,7 @@ def healthz():
             excel_ok = False
         missing = [c for c in LISTING_NEW_COLS if c not in cols]
         missing += [c for c in COMP_NEW_COLS if c not in ccols]
+        missing += [f"housing.{c}" for c in HOUSING_NEW_COLS if c not in hcols]
         return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"), seed=_seed_status,
                        commit=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],
                        excel=excel_ok,
@@ -3236,8 +3290,9 @@ def create_listing():
     new_id = insert_id(
         """INSERT INTO listings
            (name,addr,dong,type,trade,price,pyeong,floor,elevator,memo,status,agent,
-            landlord,landlord_phone,tenant,tenant_phone,key_money,note,source_url,created_at,updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            landlord,landlord_phone,tenant,tenant_phone,key_money,note,source_url,
+            gone_date,created_at,updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (name, clean(d.get("addr"), 120), clean(d.get("dong"), 20), typ, trade,
          clean(d.get("price"), 40), pyeong, clean(d.get("floor"), 20),
          norm_elevator(d.get("elevator")),
@@ -3246,7 +3301,8 @@ def create_listing():
          clean(d.get("tenant"), 100), clean(d.get("tenant_phone"), 40),
          clean(d.get("key_money"), 40),
          clean(d.get("note"), 500),
-         clean(d.get("source_url"), 400), now, now),
+         clean(d.get("source_url"), 400),
+         (now[:10] if status == LISTING_STATUS_GONE else ""), now, now),
     )
     row = q("SELECT * FROM listings WHERE id=?", (new_id,))[0]
     return jsonify(ok=True, item=row_dict(row))
@@ -3274,6 +3330,12 @@ def update_listing(lid):
         fields.append("trade=?"); params.append(d["trade"])
     if "status" in d and d["status"] in STATUSES:
         fields.append("status=?"); params.append(d["status"])
+        # '노출종료'로 바꾸면 종료일을 오늘로 적고, 다시 활성 상태로 돌리면 종료일을 비운다.
+        if d["status"] == LISTING_STATUS_GONE:
+            fields.append("gone_date=?")
+            params.append(clean(d.get("gone_date"), 10) or now_iso()[:10])
+        else:
+            fields.append("gone_date=?"); params.append("")
     if "elevator" in d:
         fields.append("elevator=?"); params.append(norm_elevator(d["elevator"]))
     if "pyeong" in d:
@@ -3295,6 +3357,68 @@ def delete_listing(lid):
     init_db()
     x("DELETE FROM listings WHERE id=?", (lid,))
     return jsonify(ok=True, deleted=lid)
+
+
+def _norm_article_nos(raw):
+    """본문의 article_nos 를 매물번호 목록으로 정리한다(공백 제거·중복 제거)."""
+    if isinstance(raw, (str, int)):
+        raw = [raw]
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for v in raw:
+        s = re.sub(r"\s+", "", str(v if v is not None else ""))[:40]
+        if s and s not in out:
+            out.append(s)
+    return out
+
+
+@app.post("/api/listings/mark-gone")
+def listings_mark_gone():
+    """네이버 광고가 내려간 내 매물을 '노출종료'로 표시한다(지우지 않는다).
+
+    본문: {"date": "2026-12-14", "article_nos": ["2667892878", ...]}
+      → source_url 에 그 매물번호가 들어 있는 내 매물만 status='노출종료', gone_date=date
+    undo: true 를 보내면 '계약가능'으로 되돌리고 gone_date 를 비운다.
+    직접 등록한 매물(source_url 없음)은 매물번호가 없어 여기서 바뀌지 않고 남는다.
+    """
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="관리자만 표시할 수 있습니다."), 403
+    d = request.get_json(silent=True) or {}
+    undo = bool(d.get("undo"))
+    day = clean(d.get("date"), 10)
+    if not undo and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day or ""):
+        return jsonify(ok=False, error="date는 2026-12-14 형식으로 보내 주세요."), 400
+    if undo:
+        day = ""
+    nos = _norm_article_nos(d.get("article_nos"))
+    if not nos:
+        return jsonify(ok=False, error="article_nos가 비어 있습니다."), 400
+    if len(nos) > 3000:
+        return jsonify(ok=False, error="한 번에 3000건까지 표시할 수 있습니다."), 400
+
+    status = "계약가능" if undo else LISTING_STATUS_GONE
+    # 네이버 매물번호(source_url 끝 숫자)로 연동된 내 매물만 찾는다.
+    by_no = {}
+    for r in q("SELECT id, source_url FROM listings"):
+        no = article_no_of(r["source_url"])
+        if no:
+            by_no.setdefault(str(no), []).append(r["id"])
+    ids = []
+    for no in nos:
+        ids.extend(by_no.get(no, []))
+    updated = 0
+    with tx():
+        for i in range(0, len(ids), 400):
+            chunk = ids[i:i + 400]
+            marks = ",".join(["?"] * len(chunk))
+            updated += x(
+                f"UPDATE listings SET status=?, gone_date=?, updated_at=? WHERE id IN ({marks})",
+                tuple([status, day, now_iso()] + chunk),
+            )
+    return jsonify(ok=True, date=day, status=status, updated=updated,
+                   requested=len(nos), ids=ids, synced_at=now_iso())
 
 
 @app.get("/api/listings.xlsx")
@@ -4058,14 +4182,14 @@ def comp_payload(day="", limit=2500, offset=0):
 
     if not day or day == "all":
         prefix, source, params = cte, "FROM dedup WHERE rn=1", cparams
-        # 최신순: 수집일 → 매물번호(등록이 늦을수록 큰 번호) → id
-        order = ("ORDER BY snap_date DESC, LENGTH(article_no) DESC, "
-                 "article_no DESC, id DESC")
+        # 활성 매물은 최신순(수집일 → 매물번호 → id), 계약·종료(노출종료) 매물은 목록 맨 아래로.
+        order = ("ORDER BY CASE WHEN status='노출종료' THEN 1 ELSE 0 END, "
+                 "snap_date DESC, LENGTH(article_no) DESC, article_no DESC, id DESC")
         day_out = "all"
     elif re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
         prefix, source, params = "", "FROM competitors WHERE snap_date=?", (day,)
-        order = ("ORDER BY snap_date DESC, LENGTH(article_no) DESC, "
-                 "article_no DESC, id DESC")
+        order = ("ORDER BY CASE WHEN status='노출종료' THEN 1 ELSE 0 END, "
+                 "snap_date DESC, LENGTH(article_no) DESC, article_no DESC, id DESC")
         day_out = day
     else:
         return dict(ok=True, date="", dates=dates_out, total=0, cols=COMP_COLS,
@@ -4298,6 +4422,7 @@ def housing_item(r):
         "m2": r["area_m2"], "py": r["area_py"], "floor": r["floor"], "dir": r["direction"],
         "title": r["title"], "desc": r["desc_txt"], "realtor": r["realtor"],
         "url": naver_article_url(r["article_no"], r["source_url"]), "status": r["status"],
+        "st": (r.get("status") or HOUSE_STATUS_ON), "gd": (r.get("gone_date") or ""),
     }
 
 
@@ -4312,10 +4437,11 @@ def housing_payload(days=30, include_all=False):
         return dict(ok=True, mode="30d", days=days, cutoff="", total=0, items=[],
                     by_dong={}, by_type={}, by_deal={}, updated_at="",
                     types=HOUSE_TYPES, deals=HOUSE_DEALS)
+    # 활성 매물은 최신순, 계약·종료(노출종료) 매물은 목록 맨 아래로
     # 최신순: 수집일 → 매물번호(등록이 늦을수록 큰 번호) → id
     rows = q(
-        f"SELECT * {source} ORDER BY collect_date DESC, LENGTH(article_no) DESC, "
-        "article_no DESC, id DESC",
+        f"SELECT * {source} ORDER BY CASE WHEN status='노출종료' THEN 1 ELSE 0 END, "
+        "collect_date DESC, LENGTH(article_no) DESC, article_no DESC, id DESC",
         params,
     )
     items = [housing_item(r) for r in rows]
@@ -4402,8 +4528,8 @@ def _house_deal(v, text=""):
 
 HOUSING_INSERT = """INSERT INTO housing
    (article_no,collect_date,dong,addr,lat,lng,house_type,deal,price_txt,deposit,rent,
-    area_m2,area_py,floor,direction,title,desc_txt,realtor,source_url,status,synced_at)
-   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""
+    area_m2,area_py,floor,direction,title,desc_txt,realtor,source_url,status,gone_date,synced_at)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""
 
 
 def _norm_housing(it, day, now):
@@ -4443,7 +4569,7 @@ def _norm_housing(it, day, now):
         clean(pick(it, "dr", "dir", "direction", "향", "방향"), 12),
         title, desc, realtor,
         naver_article_url(no, clean(pick(it, "u", "url", "source_url", "원본", "링크"), 400)),
-        HOUSE_STATUS_ON, now,
+        HOUSE_STATUS_ON, "", now,
     )
 
 
@@ -4500,6 +4626,92 @@ def housing_sync():
     mode = "append" if str(d.get("mode") or "").lower() == "append" else "replace"
     synced, total = _save_housing(day, items, mode)
     return jsonify(ok=True, date=day, mode=mode, synced=synced, total=total,
+                   synced_at=now_iso())
+
+
+@app.post("/api/housing/mark-gone")
+def housing_mark_gone():
+    """광고가 내려간 주택 매물을 '노출종료'로 표시한다(지우지 않는다).
+
+    본문: {"date": "2026-12-14", "article_nos": ["2667...", ...]}
+      → 주택에서 그 매물번호들의 status='노출종료', gone_date=date
+    undo: true 를 보내면 '노출중'으로 되돌리고 gone_date 를 비운다.
+    (같은 매물이 /api/housing/sync 로 다시 들어오면 자동으로 '노출중'이 된다)
+    """
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="관리자만 표시할 수 있습니다."), 403
+    d = request.get_json(silent=True) or {}
+    undo = bool(d.get("undo"))
+    day = clean(d.get("date"), 10)
+    if not undo and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day or ""):
+        return jsonify(ok=False, error="date는 2026-12-14 형식으로 보내 주세요."), 400
+    if undo:
+        day = ""
+    nos = _norm_article_nos(d.get("article_nos"))
+    if not nos:
+        return jsonify(ok=False, error="article_nos가 비어 있습니다."), 400
+    if len(nos) > 3000:
+        return jsonify(ok=False, error="한 번에 3000건까지 표시할 수 있습니다."), 400
+
+    status = HOUSE_STATUS_ON if undo else HOUSE_STATUS_GONE
+    updated = 0
+    with tx():
+        for i in range(0, len(nos), 400):
+            chunk = nos[i:i + 400]
+            marks = ",".join(["?"] * len(chunk))
+            updated += x(
+                f"UPDATE housing SET status=?, gone_date=? WHERE article_no IN ({marks})",
+                tuple([status, day] + chunk),
+            )
+    return jsonify(ok=True, date=day, status=status, updated=updated,
+                   requested=len(nos), article_nos=nos, synced_at=now_iso())
+
+
+@app.post("/api/purge-gone")
+def purge_gone():
+    """`노출종료`로 표시한 지 30일이 지난 매물을 정리(삭제)한다.
+
+    본문(둘 다 생략 가능): {"date": "2026-12-14", "days": 30}
+      → 경쟁 매물·주택·내 매물에서 status='노출종료' 이고 gone_date 가
+        `date - days` 이전인 행을 지운다.
+    내 매물은 네이버 매물번호(source_url)로 연동된 것만 대상이다 — 직접 등록한
+    매물은 매물번호가 없어 남는다. 매일 12시 업데이트 끝에 한 번 부르면 된다.
+    """
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="관리자만 정리할 수 있습니다."), 403
+    d = request.get_json(silent=True) or {}
+    base = clean(d.get("date"), 10) or datetime.now(KST).strftime("%Y-%m-%d")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", base):
+        return jsonify(ok=False, error="date는 2026-12-14 형식으로 보내 주세요."), 400
+    try:
+        days = max(1, int(d.get("days") or GONE_PURGE_DAYS))
+    except (TypeError, ValueError):
+        days = GONE_PURGE_DAYS
+    cutoff = (datetime.strptime(base, "%Y-%m-%d").date() - timedelta(days=days)).isoformat()
+
+    deleted = {"competitors": 0, "housing": 0, "listings": 0}
+    with tx():
+        deleted["competitors"] = x(
+            "DELETE FROM competitors WHERE status=? AND gone_date<>'' AND gone_date<=?",
+            (COMP_STATUS_GONE, cutoff),
+        )
+        deleted["housing"] = x(
+            "DELETE FROM housing WHERE status=? AND gone_date<>'' AND gone_date<=?",
+            (HOUSE_STATUS_GONE, cutoff),
+        )
+        rows = q(
+            "SELECT id, source_url FROM listings "
+            "WHERE status=? AND gone_date<>'' AND gone_date<=?",
+            (LISTING_STATUS_GONE, cutoff),
+        )
+        ids = [r["id"] for r in rows if article_no_of(r["source_url"])]
+        for i in range(0, len(ids), 400):
+            chunk = ids[i:i + 400]
+            marks = ",".join(["?"] * len(chunk))
+            deleted["listings"] += x(f"DELETE FROM listings WHERE id IN ({marks})", tuple(chunk))
+    return jsonify(ok=True, date=base, days=days, cutoff=cutoff, deleted=deleted,
                    synced_at=now_iso())
 
 

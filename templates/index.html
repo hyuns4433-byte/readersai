@@ -123,6 +123,7 @@
   .spine{flex:0 0 4px; background:var(--hold)}
   .s-ok .spine{background:var(--ok)} .s-neg .spine{background:var(--neg)}
   .s-hold .spine{background:var(--hold)} .s-done .spine{background:var(--done)}
+  .s-gone .spine{background:#a89b96}
   .body{flex:1; min-width:0; padding:11px 12px 10px}
   .head{display:flex; align-items:flex-start; gap:8px}
   .name{
@@ -184,6 +185,7 @@
   .stamp[data-on="1"].on-neg{background:var(--neg)}
   .stamp[data-on="1"].on-hold{background:var(--hold)}
   .stamp[data-on="1"].on-done{background:var(--done)}
+  .stamp[data-on="1"].on-gone{background:#a89b96}
   .tools{display:flex; gap:6px; flex:0 0 auto}
   .mini{
     font-family:inherit; font-size:12px; color:var(--ink); background:var(--chip);
@@ -353,6 +355,13 @@
   }
   .gone-badge::before{content:"●"; font-size:8px; color:#b3543f}
   .cs.gone .mini.gone-act{color:#8a3a29; border-color:#d9bcb3}
+  /* 내 매물의 노출종료 카드도 같은 톤으로 죽인다 */
+  .slip.gone{background:#f7f3f2; border-color:#ddc9c3; box-shadow:none}
+  .slip.gone .price{opacity:.72}
+  .slip.gone .price .num{text-decoration:line-through; text-decoration-thickness:1px; text-decoration-color:#b98b80}
+  @media (prefers-color-scheme: dark){
+    .slip.gone{background:#251f1e; border-color:#4b3c37}
+  }
   @media (prefers-color-scheme: dark){
     .cs.gone{background:#251f1e; border-color:#4b3c37}
     .cs.gone .rt{color:#e7bdb0}
@@ -1209,11 +1218,11 @@
 (function(){
   "use strict";
   var D = window.initialData || {};
-  var STATUS = ["계약가능","협의중","보류","완료"];
+  var STATUS = ["계약가능","협의중","보류","완료","노출종료"];
   var TYPES = ["상가","사무실","건물","빌라"];
   var TRADES = ["월세","매매"];
-  var CLS = {"계약가능":"ok","협의중":"neg","보류":"hold","완료":"done"};
-  var SKEY = {"계약가능":"s-ok","협의중":"s-neg","보류":"s-hold","완료":"s-done"};
+  var CLS = {"계약가능":"ok","협의중":"neg","보류":"hold","완료":"done","노출종료":"gone"};
+  var SKEY = {"계약가능":"s-ok","협의중":"s-neg","보류":"s-hold","완료":"s-done","노출종료":"s-gone"};
 
   var $ = function(id){ return document.getElementById(id); };
   function el(tag, cls, text){
@@ -1460,10 +1469,20 @@
 
   function buildCard(l){
     var pkey = "l:" + l.id;
-    var card = el("article", "slip " + (SKEY[l.status] || "s-hold") + (PICKED.has(pkey) ? " picked" : ""));
+    var gone = l.status === "노출종료";
+    var card = el("article", "slip " + (SKEY[l.status] || "s-hold") + (gone ? " gone" : "") +
+                         (PICKED.has(pkey) ? " picked" : ""));
     card.setAttribute("data-id", l.id);
     var spine = el("div", "spine");
     var body = el("div", "body");
+
+    /* 네이버 광고가 내려간 내 매물: 지우지 않고 표시만 하고 목록 맨 아래에 둔다 */
+    if (gone){
+      var gb = el("span", "gone-badge", "광고 종료" +
+        (l.gone_date ? " (" + compDate(l.gone_date) + ")" : ""));
+      gb.title = "네이버 부동산 광고가 내려간 매물입니다. 표시한 날로부터 30일이 지나면 정리합니다.";
+      body.appendChild(gb);
+    }
 
     var head = el("div", "head");
     var cb = el("input", "pick-cb");
@@ -1602,6 +1621,9 @@
       return hay.indexOf(q) >= 0;
     });
     arr.sort(function(x, y){
+      /* 활성 매물이 먼저, '노출종료'는 목록 맨 아래로 — 그 안에서는 최신 등록 순 */
+      var gx = x.status === "노출종료" ? 1 : 0, gy = y.status === "노출종료" ? 1 : 0;
+      if (gx !== gy) return gx - gy;
       /* 최신 등록 순 — 등록일 → 매물번호 → id (서버 정렬과 같은 기준) */
       var ox = listingSortKey(x), oy = listingSortKey(y);
       if (ox[0] !== oy[0]) return ox[0] < oy[0] ? 1 : -1;
@@ -1912,7 +1934,7 @@
 
   function filteredComps(){
     var q = CV.f.q.trim().toLowerCase();
-    return ((CV.data && CV.data.items) || []).filter(function(x){
+    var out = ((CV.data && CV.data.items) || []).filter(function(x){
       if (CV.f.realtor && x.r !== CV.f.realtor) return false;
       if (CV.f.dong && x.d !== CV.f.dong) return false;
       if (CV.f.type && x.t !== CV.f.type) return false;
@@ -1931,6 +1953,12 @@
       var hay = [x.r, x.a, x.s, x.d, x.t, x.b, x.n, x.tr, x.p].join(" ").toLowerCase();
       return hay.indexOf(q) >= 0;
     });
+    /* 계약·종료(노출종료) 매물은 목록 맨 아래로 — 그 안에서는 서버가 준 최신순 그대로 */
+    out.sort(function(a, b){
+      var ga = a.st === "노출종료" ? 1 : 0, gb = b.st === "노출종료" ? 1 : 0;
+      return ga - gb;
+    });
+    return out;
   }
 
   function buildCompCard(x, idx){
@@ -4333,7 +4361,7 @@
   }
   function filteredHousing(){
     var q = HV.f.q.trim().toLowerCase();
-    return ((HV.data && HV.data.items) || []).filter(function(x){
+    var out = ((HV.data && HV.data.items) || []).filter(function(x){
       if (HV.f.deal && x.deal !== HV.f.deal) return false;
       if (HV.f.htype && x.htype !== HV.f.htype) return false;
       if (HV.f.dong && x.dong !== HV.f.dong) return false;
@@ -4345,6 +4373,12 @@
                  x.desc, x.floor, x.dir, x.no].join(" ").toLowerCase();
       return hay.indexOf(q) >= 0;
     });
+    /* 광고가 내려간 주택 매물은 목록 맨 아래로 — 그 안에서는 서버가 준 최신순 그대로 */
+    out.sort(function(a, b){
+      var ga = a.st === "노출종료" ? 1 : 0, gb = b.st === "노출종료" ? 1 : 0;
+      return ga - gb;
+    });
+    return out;
   }
   function hParkPlace(){
     var w = $("hPlaceWrap"), e = $("hEmpty");
@@ -4441,10 +4475,18 @@
 
   function buildHousingCard(x, idx){
     var pkey = "h:" + (x.no || idx);
+    var gone = x.st === "노출종료";
     var card = el("article", "slip cs hs" + (x.deal === "매매" ? " tr-mae" : "") +
-                  (PICKED.has(pkey) ? " picked" : ""));
+                  (gone ? " gone" : "") + (PICKED.has(pkey) ? " picked" : ""));
     card.setAttribute("data-idx", idx);
     var body = el("div", "body");
+
+    if (gone){
+      var gb = el("span", "gone-badge", "광고 종료" +
+        (x.gd ? " (" + compDate(x.gd) + ")" : ""));
+      gb.title = "네이버 부동산 광고가 내려간 매물입니다. 표시한 날로부터 30일이 지나면 정리합니다.";
+      body.appendChild(gb);
+    }
 
     var head = el("div", "head");
     var cb = el("input", "pick-cb");
@@ -4889,7 +4931,8 @@
         api("api/listings/" + id, { method: "POST", body: { status: st } }).then(function(j){
           item.status = j.item.status;
           item.updated_at = j.item.updated_at;
-          var counts = { "계약가능":0, "협의중":0, "보류":0, "완료":0 };
+          item.gone_date = j.item.gone_date || "";
+          var counts = { "계약가능":0, "협의중":0, "보류":0, "완료":0, "노출종료":0 };
           (D.listings || []).forEach(function(l){ counts[l.status] = (counts[l.status] || 0) + 1; });
           D.counts = counts;
           renderBoard();
