@@ -13,6 +13,7 @@
 
 import io
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -851,13 +852,49 @@ def _note_fail(ip):
             rec[0] += 1
 
 
+def _pin_matches(value):
+    """비밀번호는 상수 시간으로 비교한다.
+
+    `==`는 몇 번째 글자에서 다른지에 따라 걸리는 시간이 달라져, 응답 시간만 재도
+    한 글자씩 맞춰 볼 수 있다. 길이·내용이 같아도 걸리는 시간이 같도록 compare_digest를 쓴다.
+    """
+    if not ADMIN_PIN:
+        return False
+    v = (value or "").strip()
+    if not v:
+        return False
+    return hmac.compare_digest(v.encode("utf-8"), ADMIN_PIN.encode("utf-8"))
+
+
 def is_admin():
     """관리자 세션인가. (자동 동기화용 X-Admin-Pin 헤더도 같은 비밀번호를 쓴다)"""
     if not ADMIN_PIN:
         return False
     if session.get("admin"):
         return True
-    return (request.headers.get("X-Admin-Pin") or "").strip() == ADMIN_PIN
+    return _pin_matches(request.headers.get("X-Admin-Pin"))
+
+
+def _client_ip():
+    """로그인 잠금에 쓸 접속 IP.
+
+    ProxyFix(x_for=1)가 프록시 한 단계만 믿고 채워 둔 remote_addr을 쓴다.
+    X-Forwarded-For 맨 앞 값은 요청하는 쪽이 직접 적어 넣을 수 있어서, 그 값을 쓰면
+    헤더만 바꿔 가며 잠금을 피해 계속 비밀번호를 넣어 볼 수 있다.
+    """
+    return (request.remote_addr or "").strip()
+
+
+def _safe_next(nxt):
+    """로그인 뒤 돌아갈 주소 — 이 사이트 안 경로만.
+
+    `//evil.com`은 브라우저가 `https://evil.com`으로 알아듣기 때문에 `startswith('/')`만
+    확인하면 로그인 화면이 바깥 사이트로 넘겨 주는 통로가 된다. 그래서 `//`, 역슬래시를 막는다.
+    """
+    nxt = (nxt or "").strip()
+    if not nxt.startswith("/") or nxt.startswith("//") or "\\" in nxt:
+        return "/"
+    return nxt
 
 
 # 로그인 없이 열어 두는 곳: 상태확인, 로그인/로그아웃, 손님 추천 링크, 정적 파일.
@@ -907,7 +944,7 @@ def login():
         "login.html",
         admin_pin_set=bool(ADMIN_PIN),
         error=request.args.get("e") or "",
-        next=request.args.get("next") or "/",
+        next=_safe_next(request.args.get("next")),
     )
 
 
@@ -915,21 +952,20 @@ def login():
 def do_login():
     if not ADMIN_PIN:
         return redirect(url_for("login", e="관리자 비밀번호(ADMIN_PIN)가 아직 설정되지 않았습니다. Render 환경변수에서 먼저 정해 주세요."))
-    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    ip = _client_ip()
     if _too_many(ip):
         return redirect(url_for("login", e="시도가 너무 많습니다. 10분 뒤에 다시 해 주세요."))
     pin = (request.form.get("pin") or "").strip()
-    if pin and pin == ADMIN_PIN:
+    if _pin_matches(pin):
+        session.clear()          # 로그인 전에 들고 있던 세션 ID를 버린다(세션 고정 방지)
         session.permanent = True
         session["admin"] = True
         with _fail_lock:
             _fail.pop(ip, None)
-        nxt = request.form.get("next") or "/"
-        if not nxt.startswith("/"):
-            nxt = "/"
-        return redirect(nxt)
+        return redirect(_safe_next(request.form.get("next")))
     _note_fail(ip)
-    return redirect(url_for("login", e="비밀번호가 맞지 않습니다.", next=request.form.get("next") or "/"))
+    return redirect(url_for("login", e="비밀번호가 맞지 않습니다.",
+                            next=_safe_next(request.form.get("next"))))
 
 
 @app.get("/logout")
@@ -989,8 +1025,11 @@ def healthz():
                        commit=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],
                        excel=excel_ok,
                        columns={"ok": not missing, "missing": missing})
-    except Exception as e:
-        return jsonify(ok=False, error=str(e)), 500
+    except Exception:
+        # 이 주소는 로그인 없이 열린다. DB 오류 문구에는 접속 주소·계정 이름이 들어갈 수 있어
+        # 화면에는 알리지 않고 서버 로그에만 남긴다.
+        app.logger.exception("healthz 점검 실패")
+        return jsonify(ok=False, error="check_failed"), 500
 
 
 # ---------------------------------------------------------------- 손님 전용 공유
