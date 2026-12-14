@@ -15,7 +15,7 @@
 <meta property="og:locale" content="ko_KR">
 <meta property="og:title" content="{{ title }} · 리더스부동산 · 리더스행정사">
 <meta property="og:description" content="{{ _desc }}">
-<meta property="og:url" content="{{ _root }}/s/{{ sid }}">
+<meta property="og:url" content="{{ _root }}{{ request.path if not not_found else '' }}">
 <meta property="og:image" content="{{ _root }}/static/leaders_og.png">
 <meta property="og:image:secure_url" content="{{ _root }}/static/leaders_og.png">
 <meta property="og:image:type" content="image/png">
@@ -514,13 +514,15 @@
         </svg>
         사무실 (02-423-7797)
       </a>
-      <a class="abtn" href="/leaders.vcf" download="leaders_joo_hyeonji.vcf">
+      <a class="abtn" href="/leaders.vcf" download="leaders_joo_hyeonji.vcf"
+         title="연락처 저장 (.vcf)" aria-label="주현지 대표 연락처를 휴대폰에 저장 (.vcf)">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 3v11"/><path d="m7.5 9.5 4.5 4.5 4.5-4.5"/><path d="M4 18v1.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V18"/>
         </svg>
         연락처 저장
       </a>
-      <button type="button" class="abtn" id="dirToggle" aria-expanded="false" aria-controls="bizDir">
+      <button type="button" class="abtn" id="dirToggle" aria-expanded="false" aria-controls="bizDir"
+              title="사무실 오시는 길 보기">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>
         </svg>
