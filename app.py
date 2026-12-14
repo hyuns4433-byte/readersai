@@ -771,13 +771,40 @@ def row_dict(r):
         "key_money": r["key_money"],
         "note": r["note"],
         "source_url": r["source_url"],
+        "created_at": r["created_at"],
         "updated_at": r["updated_at"],
     }
 
 
+def article_no_of(url):
+    """매물 원본 주소 끝의 매물번호(숫자). 없으면 0.
+
+    네이버 매물번호는 등록될 때마다 커지므로, 같은 날 등록된 매물끼리
+    `최신 등록 순`을 가릴 때 쓴다(fin.land.naver.com/articles/2667892878).
+    """
+    m = re.search(r"(\d{6,})\s*$", str(url or ""))
+    return int(m.group(1)) if m else 0
+
+
+def listing_sort_key(r):
+    """`내 매물` 최신 등록 순 키 — 등록일 → 매물번호 → id. 큰 값이 최신.
+
+    등록일(created_at)이 같으면 매물번호가 큰 것(나중에 등록된 것)이 위로 온다.
+    매물번호가 없는 매물(직접 등록)은 그 날 가장 최근에 넣은 것으로 보고 맨 위에 둔다.
+    """
+    day = str(r["created_at"] or "")[:10]
+    no = article_no_of(r["source_url"])
+    return (day, no if no else 10 ** 13, int(r["id"] or 0))
+
+
+def listing_rows(limit=400):
+    """내 매물 전부를 최신 등록 순으로. limit 이 있으면 그만큼만."""
+    rows = sorted(q("SELECT * FROM listings"), key=listing_sort_key, reverse=True)
+    return rows[:limit] if limit else rows
+
+
 def all_listings():
-    rows = q("SELECT * FROM listings ORDER BY updated_at DESC, id DESC LIMIT 400")
-    return [row_dict(r) for r in rows]
+    return [row_dict(r) for r in listing_rows(400)]
 
 
 def comp_item(r):
@@ -2770,7 +2797,11 @@ def _aura_fill(view):
 
 def _aura_rows(kind):
     """aura 테이블에서 한 종류를 최신순으로 읽는다."""
-    rows = q("SELECT * FROM aura WHERE kind=? ORDER BY posted_at DESC, post_no DESC", (kind,))
+    rows = q(
+        "SELECT * FROM aura WHERE kind=? "
+        "ORDER BY posted_at DESC, LENGTH(post_no) DESC, post_no DESC",
+        (kind,),
+    )
     out = []
     for r in rows:
         out.append(_aura_fill(dict(
@@ -2949,7 +2980,7 @@ def listings_xlsx():
         ("매물 설명", 40), ("간략 메모(내부용)", 32), ("담당", 10),
         ("원본 링크", 34), ("등록일", 12), ("수정일", 12),
     ]
-    rows = q("SELECT * FROM listings ORDER BY updated_at DESC, id DESC")
+    rows = listing_rows(0)
 
     wb = Workbook()
     ws = wb.active
@@ -3694,11 +3725,14 @@ def comp_payload(day="", limit=2500, offset=0):
 
     if not day or day == "all":
         prefix, source, params = cte, "FROM dedup WHERE rn=1", cparams
-        order = "ORDER BY snap_date DESC, realtor, dong, article_no"
+        # 최신순: 수집일 → 매물번호(등록이 늦을수록 큰 번호) → id
+        order = ("ORDER BY snap_date DESC, LENGTH(article_no) DESC, "
+                 "article_no DESC, id DESC")
         day_out = "all"
     elif re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
         prefix, source, params = "", "FROM competitors WHERE snap_date=?", (day,)
-        order = "ORDER BY realtor, dong, article_no"
+        order = ("ORDER BY snap_date DESC, LENGTH(article_no) DESC, "
+                 "article_no DESC, id DESC")
         day_out = day
     else:
         return dict(ok=True, date="", dates=dates_out, total=0, cols=COMP_COLS,
@@ -3945,7 +3979,12 @@ def housing_payload(days=30, include_all=False):
         return dict(ok=True, mode="30d", days=days, cutoff="", total=0, items=[],
                     by_dong={}, by_type={}, by_deal={}, updated_at="",
                     types=HOUSE_TYPES, deals=HOUSE_DEALS)
-    rows = q(f"SELECT * {source} ORDER BY collect_date DESC, dong, article_no DESC", params)
+    # 최신순: 수집일 → 매물번호(등록이 늦을수록 큰 번호) → id
+    rows = q(
+        f"SELECT * {source} ORDER BY collect_date DESC, LENGTH(article_no) DESC, "
+        "article_no DESC, id DESC",
+        params,
+    )
     items = [housing_item(r) for r in rows]
     by_dong, by_type, by_deal = {}, {}, {}
     for it in items:
