@@ -222,6 +222,9 @@ def main():
     j = c.get("/api/aura/summary", headers=PIN).get_json()
     row = [r for r in j["have"]["rows"] if r["no"] == "777001"][0]
     check(row["ncom"] == 3, f"댓글 내용 없이 목록의 댓글 수도 센다: {row['ncom']}")
+    p = c.get("/api/aura/post/have/777001", headers=PIN).get_json()
+    check(p.get("ncom") == 3 and p.get("comments") == [],
+          f"원본 보기 응답도 댓글 수만 있는 글을 3건으로 보여 준다: {p.get('ncom')}")
 
     print("\n모두 통과")
 

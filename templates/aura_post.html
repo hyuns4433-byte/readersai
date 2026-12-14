@@ -90,7 +90,7 @@
   {% endif %}
 
   <div class="card">
-    <h2>댓글 {{ post.comments|length }}건</h2>
+    <h2>댓글 {{ post.ncom }}건</h2>
     {% if post.comments %}
       {% for c in post.comments %}
       <div class="cm">
@@ -103,7 +103,11 @@
       </div>
       {% endfor %}
     {% else %}
-      <div class="none">모아 둔 댓글이 없습니다. 원문에 새 댓글이 달렸다면 다음 수집(30분 간격)에 들어옵니다.</div>
+      {% if post.ncom %}
+      <div class="none">원문에 댓글 {{ post.ncom }}건이 있습니다. 댓글 내용은 ‘송파아우라에서 열기’로 확인해 주세요.</div>
+      {% else %}
+      <div class="none">달린 댓글이 없습니다.</div>
+      {% endif %}
     {% endif %}
   </div>
 

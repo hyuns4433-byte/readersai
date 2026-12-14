@@ -2988,6 +2988,18 @@ def _aura_fill(view):
     return view
 
 
+def _aura_ncom(comments, detail):
+    """댓글 수: 모은 댓글 글 수와, 목록에서 읽어 둔 `댓글수` 중 큰 값.
+
+    남의 글은 댓글 내용이 보이지 않아 목록의 숫자만 있는 경우가 있다.
+    """
+    try:
+        hint = int((detail or {}).get("댓글수") or 0)
+    except (TypeError, ValueError):
+        hint = 0
+    return max(len(comments or []), hint)
+
+
 def _aura_rows(kind, full=False):
     """aura 테이블에서 한 종류를 최신순으로 읽는다.
 
@@ -3005,16 +3017,12 @@ def _aura_rows(kind, full=False):
         detail = _aura_load(r.get("detail"), dict)
         # 목록에서 읽은 댓글 수('댓글 [3] 개')를 상세 칸에 담아 오면, 댓글 내용을 모으지 못한
         # 남의 글도 댓글이 있다는 것을 화면에 보여 줄 수 있다.
-        try:
-            hint = int(detail.get("댓글수") or 0)
-        except (TypeError, ValueError):
-            hint = 0
         view = _aura_fill(dict(
             no=r["post_no"], date=r["posted_at"], type=r["type"], trade=r["trade"],
             price=r["price"], py=r["py"], dong=r["dong"], title=r["title"],
             text=r["content"], realtor=r["realtor"], r=r["realtor"],
             phone=r["phone"], url=r["source_url"],
-            author=r.get("author") or "", ncom=max(len(comments), hint),
+            author=r.get("author") or "", ncom=_aura_ncom(comments, detail),
             has_detail=bool(r.get("detail_at")), detail_at=r.get("detail_at") or "",
         ))
         if full:
@@ -3108,12 +3116,14 @@ def aura_post(kind, no):
                        url="", open_url=""), 404
     r = row[0]
     comments = _aura_load(r.get("comments"), list)
+    detail = _aura_load(r.get("detail"), dict)
     return jsonify(
         ok=True, kind=k, no=r["post_no"], date=r["posted_at"], title=r["title"],
         text=r["content"], author=r.get("author") or "", realtor=r["realtor"],
         phone=r["phone"], type=r["type"], trade=r["trade"], price=r["price"],
-        py=r["py"], dong=r["dong"], comments=comments, ncom=len(comments),
-        detail=_aura_load(r.get("detail"), dict), detail_at=r.get("detail_at") or "",
+        py=r["py"], dong=r["dong"], comments=comments,
+        ncom=_aura_ncom(comments, detail),
+        detail=detail, detail_at=r.get("detail_at") or "",
         url=r["source_url"], open_url=aura_open_url(r["source_url"]),
         board=AURA_BOARD_OF.get(k, "buy"), synced_at=r.get("synced_at") or "",
     )
@@ -3164,13 +3174,16 @@ def aura_original(bo_table, wr_id):
     post = None
     if row:
         r = row[0]
+        _comments = _aura_load(r.get("comments"), list)
+        _detail = _aura_load(r.get("detail"), dict)
         post = dict(
             kind=kind, no=r["post_no"], date=r["posted_at"], title=r["title"],
             text=r["content"], author=r.get("author") or "", realtor=r["realtor"],
             phone=r["phone"], type=r["type"], trade=r["trade"], price=r["price"],
             py=r["py"], dong=r["dong"],
-            comments=_aura_load(r.get("comments"), list),
-            detail=_aura_load(r.get("detail"), dict),
+            comments=_comments,
+            ncom=_aura_ncom(_comments, _detail),
+            detail=_detail,
             detail_at=r.get("detail_at") or "",
             url=r["source_url"], open_url=aura_open_url(r["source_url"]),
         )
