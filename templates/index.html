@@ -865,7 +865,6 @@
         <p class="count2" id="awCount">아직 모인 글 없음 · 0건</p>
         <button class="mini ghost" id="awReset" type="button" hidden>전체 보기</button>
       </div>
-      <div class="achips missrow" id="awMiss" aria-label="확인필요 글만 보기"></div>
 
       <div class="card aura-tbl">
         <div class="etbl-wrap">
@@ -3585,7 +3584,7 @@
     o.value = "__miss";
     host.appendChild(o);
   }
-  function auraChips(host, kind, dim, values){
+  function auraChips(host, kind, dim, values, withMiss){
     if (!host) return;
     var keep = host.scrollLeft || 0;
     host.textContent = "";
@@ -3603,7 +3602,26 @@
       });
       host.appendChild(b);
     });
+    if (withMiss) host.appendChild(auraMissChipEl(kind, dim));
     host.scrollLeft = keep;
+  }
+  /* '확인필요' 칸 — 유형·거래가 비어 있는 글만 모아 본다.
+     상가인지 사무실인지 알 수 없는 글(예: 우성부동산 동물병원 글)이 표 앞칸에서 확인필요로 보이고,
+     이 칸을 누르면 그 글들만 모인다. 건물·주택·매매 바로 옆에 둔다. */
+  function auraMissChipEl(kind, dim){
+    var on = AURA.f[kind][dim] === "__miss";
+    var n = auraReady() ? auraCountWith(kind, dim, "__miss") : null;
+    var b = el("button", "achip amisschip");
+    b.type = "button";
+    b.setAttribute("data-on", on ? "1" : "0");
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.title = (dim === "trade" ? "거래" : "유형") + "이 비어 있는 글만 봅니다";
+    b.appendChild(el("span", null, "확인필요"));
+    b.appendChild(el("b", null, n === null ? "–" : String(n)));
+    b.addEventListener("click", function(){
+      setAuraFilter(kind, dim, on ? "" : "__miss");
+    });
+    return b;
   }
   /* 칩에 적는 숫자는 지금 걸린 다른 조건까지 반영해 센다.
      그래야 칩에 적힌 숫자와 눌렀을 때 실제로 나오는 건수가 같아진다. */
@@ -3614,12 +3632,21 @@
     AURA.f[kind][dim] = saved;
     return n;
   }
-  /* '확인필요 N' 칩 — 유형·거래·금액·지역·평수가 빈 칸인 글만 골라 본다. */
+  /* '확인필요'(어느 칸이든 빈 글) 숫자도 지금 걸린 다른 조건을 반영해 센다. */
+  function auraCountMiss(kind){
+    var saved = AURA.f[kind].miss;
+    AURA.f[kind].miss = "";
+    var n = auraFiltered(kind).filter(auraHasMiss).length;
+    AURA.f[kind].miss = saved;
+    return n;
+  }
+  /* '확인필요 N' 칩 — 유형·거래·금액·지역·평수가 빈 칸인 글만 골라 본다.
+     (매물있어요 화면은 칩 줄이 없어 이 칩을 쓴다. 구하기는 유형·거래 칩 옆의 확인필요 칸을 쓴다.) */
   function renderAuraMissChip(host, kind){
     if (!host) return;
     host.textContent = "";
     if (!auraReady()) return;
-    var n = auraRows(kind).filter(auraHasMiss).length;
+    var n = auraCountMiss(kind);
     if (!n) return;
     var on = !!AURA.f[kind].miss;
     var b = el("button", "achip amisschip");
@@ -3825,9 +3852,8 @@
     auraEmpty($("awEmpty"), "want", rows);
     $("awCount").textContent = auraCountText("want");
     if ($("awReset")) $("awReset").hidden = !auraHasFilter("want");
-    auraChips($("awTypeChips"), "want", "type", AURA_TYPES);
-    auraChips($("awTradeChips"), "want", "trade", AURA_TRADES);
-    renderAuraMissChip($("awMiss"), "want");
+    auraChips($("awTypeChips"), "want", "type", AURA_TYPES, true);
+    auraChips($("awTradeChips"), "want", "trade", AURA_TRADES, true);
   }
   function renderAuraHave(){
     var by = (auraReady() && AURA.data.have && AURA.data.have.by_dong) || {};

@@ -84,7 +84,7 @@ def main():
         "송파아우라 ‘구합니다’ 게시판에서 글을 모으면 자동으로 표시됩니다. 탭을 다시 누르면 새로 확인합니다.",
         "송파아우라 ‘매물있어요’ 게시판에서 글을 모으면 동별 현황과 함께 표시됩니다. 탭을 다시 누르면 새로 확인합니다.",
         'id="awReset"', 'id="ahReset"', '전체 보기',
-        'id="awMiss"', 'id="ahMiss"',
+        'id="ahMiss"',
     ]:
         check(needle in html, f"화면에 {needle} 있음")
 
@@ -174,12 +174,12 @@ def main():
     check("listings" in j and "comp" in j, "/api/load 응답 모양 유지")
 
     print("[8] 빈 칸 보정과 확인필요 목록")
-    # 게시판에서 유형·거래를 안 고르고 올린 글: 제목 단서(동물병원)로 상가를 알아본다.
+    # 업종만 보고 상가/사무실을 단정하지 않는다: 유형은 비워 확인필요 칸에 둔다.
     filled = leaders._aura_fill({
         "title": "1층 또는 2층 전면 실평80평이상 동물병원구합니다",
         "text": "", "type": "", "trade": "", "price": "", "py": None,
     })
-    check(filled["type"] == "상가", f"동물병원 글 → 상가 (실제 {filled['type']!r})")
+    check(filled["type"] == "", f"동물병원 글 유형은 비워 둠(확인필요) (실제 {filled['type']!r})")
     check(filled["py"] == 80, f"'실평80평이상' → 80평 (실제 {filled['py']!r})")
     check(filled["trade"] == "", "거래는 단서가 없어 비워 둔다(화면이 확인필요로 표시)")
     filled = leaders._aura_fill({"title": "투룸 전세 구합니다", "text": "",
