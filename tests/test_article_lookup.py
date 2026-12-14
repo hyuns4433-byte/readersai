@@ -239,6 +239,78 @@ def main():
     check(pv.get("url") == "https://fin.land.naver.com/articles/" + MISSING_NO, "주소 채움")
     check(pv.get("error"), f"이유: {pv.get('error')}")
 
+    print("[9-2] charset 없는 응답(ISO-8859-1로 잘못 짐작)도 한글이 안 깨진다")
+    # 지금 고치는 증상 그 자체: UTF-8 바이트를 ISO-8859-1로 읽으면 나오는 글자.
+    MOJI = "네이버부동산".encode("utf-8").decode("latin-1")
+
+    def naver_resp(raw_bytes, encoding="ISO-8859-1", content_type=None):
+        """실제 requests.Response — 네이버가 charset 없이 text/html만 줄 때와 같게."""
+        rr = leaders.requests.Response()
+        rr.status_code = 200
+        if content_type:
+            rr.headers["Content-Type"] = content_type
+        rr._content = raw_bytes
+        rr.encoding = encoding
+        return rr
+
+    # (가) <meta charset>도 없이 UTF-8 바이트만 — 기본값 UTF-8로 읽어야 한다.
+    body = ('<html><head><meta property="og:title" content="네이버부동산">'
+            '<meta property="og:description" content="방이동 상가 매물"></head></html>'
+            ).encode("utf-8")
+    resp = naver_resp(body, "ISO-8859-1", "text/html")
+    check(resp.text.find("네이버부동산") == -1, "(준비) requests는 원래 깨뜨린다")
+    leaders.requests.get = lambda *a, **k: resp
+    try:
+        pv = leaders.naver_article_preview(MISSING_NO)
+    finally:
+        leaders.requests.get = orig_get
+    check(pv.get("title") == "네이버부동산", f"제목: {pv.get('title')}")
+    check(MOJI not in pv.get("title"), f"깨진 글자({MOJI}) 없음")
+    check(pv.get("description") == "방이동 상가 매물", f"설명: {pv.get('description')}")
+    check(pv.get("ok") is True, "ok:true")
+
+    # (나) 같은 응답을 조회 API로 끝까지 — 화면이 받는 제목이 한글이어야 한다.
+    leaders.requests.get = lambda *a, **k: resp
+    try:
+        r = c.get("/api/article-lookup?q=" + MISSING_NO)
+        j = r.get_json() or {}
+    finally:
+        leaders.requests.get = orig_get
+    ext = j.get("external") or {}
+    check(r.status_code == 200 and j.get("found") is False, f"200 found:false ({r.status_code})")
+    check(ext.get("title") == "네이버부동산", f"API 제목: {ext.get('title')}")
+    check(ext.get("ok") is True, "외부 미리보기 ok:true")
+
+    # (다) <meta charset=euc-kr>인데 헤더는 charset 없음 — 그 charset으로 읽어야 한다.
+    body_euc = ('<html><head><meta http-equiv="Content-Type" content="text/html; '
+                'charset=euc-kr"><meta property="og:title" content="잠실 상가"></head></html>'
+                ).encode("euc-kr")
+    leaders.requests.get = lambda *a, **k: naver_resp(body_euc, "ISO-8859-1", "text/html")
+    try:
+        pv = leaders.naver_article_preview(MISSING_NO)
+    finally:
+        leaders.requests.get = orig_get
+    check(pv.get("title") == "잠실 상가", f"euc-kr 제목: {pv.get('title')}")
+
+    # (라) 헤더가 charset=utf-8이라고 적어 준 경우 — 그대로 UTF-8.
+    leaders.requests.get = lambda *a, **k: naver_resp(body, "utf-8", "text/html; charset=utf-8")
+    try:
+        pv = leaders.naver_article_preview(MISSING_NO)
+    finally:
+        leaders.requests.get = orig_get
+    check(pv.get("title") == "네이버부동산", f"charset=utf-8 제목: {pv.get('title')}")
+
+    # (마) content가 없는 시험용 모조 응답 — text 그대로 쓴다(깨지지도, 터지지도 않게).
+    class _NoContent:
+        status_code = 200
+        text = '<meta property="og:title" content="네이버부동산">'
+        encoding = "ISO-8859-1"
+
+    check(leaders._page_text(_NoContent()) == _NoContent.text, "content 없으면 text 사용")
+    check(len(leaders._page_text(naver_resp(b"a" * 1000), limit=10)) == 10, "앞 limit 바이트만")
+    check(leaders._page_text(naver_resp(b"<p>\xff\xfe broken</p>", "utf-8"))[:3] == "<p>",
+          "깨진 바이트가 있어도 터지지 않음")
+
     print("[10] 기존 API·화면 그대로")
     r = c.get("/api/load")
     check(r.status_code == 200 and "listings" in (r.get_json() or {}), "/api/load 유지")

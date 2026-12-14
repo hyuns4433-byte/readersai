@@ -4773,6 +4773,33 @@ NAVER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
             "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
 
 
+_META_CHARSET_RE = re.compile(
+    r"""<meta[^>]+charset\s*=\s*["']?\s*([A-Za-z0-9_\-]+)""", re.I)
+
+
+def _page_text(r, limit=400000):
+    """응답 본문을 글자로 꺼낸다(앞 limit 바이트만).
+
+    서버가 Content-Type에 charset을 안 적어 주면 requests는 ISO-8859-1로 읽어,
+    UTF-8 한글이 깨진다. 그때는 본문 앞 4KB의 <meta charset>을 보고,
+    그것도 없으면 UTF-8로 읽는다.
+    """
+    raw = getattr(r, "content", None) or b""
+    if not raw:
+        # 내용이 없는 시험용 응답 등 — 이미 글자로 받아 둔 것이 있으면 그대로 쓴다.
+        return (getattr(r, "text", "") or "")[:limit]
+    raw = raw[:limit]
+    enc = (getattr(r, "encoding", "") or "").strip()
+    if not enc or enc.lower() in ("iso-8859-1", "latin-1", "latin1"):
+        m = _META_CHARSET_RE.search(raw[:4096].decode("ascii", "ignore"))
+        enc = (m.group(1) if m else "") or "utf-8"
+    try:
+        return raw.decode(enc, errors="replace")
+    except (LookupError, UnicodeError):
+        # 모르는 charset 이름이거나 바이트가 그 charset과 맞지 않을 때 — UTF-8로 한 번 더
+        return raw.decode("utf-8", errors="replace")
+
+
 def _og_value(html_text, *names):
     """<meta property="og:title" content="..."> 같은 값을 꺼낸다(속성 순서 무관)."""
     for name in names:
@@ -4810,7 +4837,7 @@ def naver_article_preview(no):
     if r.status_code != 200:
         out["error"] = "네이버 응답 " + str(r.status_code)
         return out
-    text = (r.text or "")[:400000]
+    text = _page_text(r)
     out["title"] = _og_value(text, "og:title", "twitter:title")
     out["description"] = _og_value(text, "og:description", "description")
     out["ok"] = bool(out["title"] or out["description"])
