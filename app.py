@@ -3881,6 +3881,22 @@ def _housing_cutoff(days=30):
     return cutoff, latest
 
 
+FIN_ARTICLE_URL = "https://fin.land.naver.com/articles/"
+
+
+def housing_url(no, url):
+    """주택 매물의 원본 주소. 네이버 매물번호가 있으면 지금 바로 열리는 주소로 만든다.
+
+    2026-12 중순부터 `new.land.naver.com/houses?…&articleNo=…` 는 articleNo 를 버리고
+    그 동네 목록만 열어, `원본`을 눌러도 매물 상세가 뜨지 않았다. 네이버가 매물 상세를
+    옮긴 `fin.land.naver.com/articles/{매물번호}` 는 그대로 열린다.
+    """
+    no = re.sub(r"\s+", "", str(no or ""))
+    if re.fullmatch(r"\d{6,}", no):
+        return FIN_ARTICLE_URL + no
+    return str(url or "").strip()
+
+
 def housing_item(r):
     return {
         "no": r["article_no"], "date": r["collect_date"], "dong": r["dong"], "addr": r["addr"],
@@ -3888,7 +3904,7 @@ def housing_item(r):
         "price": r["price_txt"], "deposit": r["deposit"], "rent": r["rent"],
         "m2": r["area_m2"], "py": r["area_py"], "floor": r["floor"], "dir": r["direction"],
         "title": r["title"], "desc": r["desc_txt"], "realtor": r["realtor"],
-        "url": r["source_url"], "status": r["status"],
+        "url": housing_url(r["article_no"], r["source_url"]), "status": r["status"],
     }
 
 
@@ -4028,7 +4044,7 @@ def _norm_housing(it, day, now):
         clean(pick(it, "f", "floor", "층"), 20),
         clean(pick(it, "dr", "dir", "direction", "향", "방향"), 12),
         title, desc, realtor,
-        clean(pick(it, "u", "url", "source_url", "원본", "링크"), 400),
+        housing_url(no, clean(pick(it, "u", "url", "source_url", "원본", "링크"), 400)),
         HOUSE_STATUS_ON, now,
     )
 

@@ -137,6 +137,27 @@ def main():
                                      'data-tab="ledger"', 'data-tab="aura"')]
     check(order == sorted(order), "탭 순서: 내 매물 → 경쟁 매물 → 주택 → 공적장부 → 송파아우라")
 
+    print("[7-1] 원본 링크는 지금 열리는 형식으로")
+    old_url = "https://new.land.naver.com/houses?ms=2AJ3LI,3znyUw,16&articleNo=2667705286"
+    r = c.post("/api/housing/sync", json={
+        "date": "2026-12-15", "mode": "append",
+        "items": [{"n": "2667705286", "d": "가락동", "a": "가락동 186-12", "tr": "매매",
+                   "p": "4억 6,500", "u": old_url}],
+    }, headers=PIN)
+    check((r.get_json() or {}).get("synced") == 1, "숫자 매물번호 저장")
+    j = c.get("/api/housing").get_json() or {}
+    row = [it for it in j["items"] if it["no"] == "2667705286"][0]
+    check(row["url"] == "https://fin.land.naver.com/articles/2667705286",
+          f"원본 주소 보정 (실제 {row['url']})")
+    r = c.post("/api/housing/sync", json={
+        "date": "2026-12-15", "mode": "append",
+        "items": [{"n": "H-2002", "d": "방이동", "tr": "전세", "p": "1억",
+                   "u": "https://example.com/any"}],
+    }, headers=PIN)
+    j = c.get("/api/housing").get_json() or {}
+    row = [it for it in j["items"] if it["no"] == "H-2002"][0]
+    check(row["url"] == "https://example.com/any", f"번호가 숫자가 아니면 그대로 ({row['url']})")
+
     print("[8] 기존 API 그대로")
     r = c.get("/api/load")
     check(r.status_code == 200 and "listings" in (r.get_json() or {}), "/api/load 유지")
