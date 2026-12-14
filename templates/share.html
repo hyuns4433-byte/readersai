@@ -4,217 +4,315 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#ffffff">
-<title>{{ title }} · 리더스부동산 · 행정사</title>
+<meta name="theme-color" content="#2E3446">
+<title>{{ title }} · 리더스부동산 · 리더스행정사</title>
+{% set _root = request.url_root.rstrip('/') %}
+{% set _desc = '주현지 대표(공인중개사·행정사)가 권리·건축물대장을 직접 확인한 매물 브리핑' ~ ((' · ' ~ client_name ~ '님') if client_name else '') %}
+<meta name="description" content="{{ _desc }}">
+<!-- 카카오톡·문자·SNS 미리보기 카드(OG) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="리더스부동산 · 리더스행정사">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="{{ title }} · 리더스부동산 · 리더스행정사">
+<meta property="og:description" content="{{ _desc }}">
+<meta property="og:url" content="{{ _root }}/s/{{ sid }}">
+<meta property="og:image" content="{{ _root }}/static/leaders_og.png">
+<meta property="og:image:secure_url" content="{{ _root }}/static/leaders_og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="리더스부동산 · 리더스행정사 매물 브리핑">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ title }} · 리더스부동산 · 리더스행정사">
+<meta name="twitter:description" content="{{ _desc }}">
+<meta name="twitter:image" content="{{ _root }}/static/leaders_og.png">
+<meta name="twitter:image:alt" content="리더스부동산 · 리더스행정사 매물 브리핑">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   :root{
-    --paper:#ffffff; --card:#ffffff; --ink:#111827; --muted:#52525b; --line:#111827;
-    --accent:#0f766e; --chip:#f8fafc; --gold:#b45309;
-    --shadow:0 2px 0 rgba(17,24,39,.07);
+    --navy:#2E3446; --navy-deep:#1E2433; --ink:#1E2433;
+    --gold:#C8A45D; --gold-deep:#A8863E; --gold-soft:#E3CD9B;
+    --ivory:#F7F8FA; --card:#ffffff; --muted:#6B7280; --line:#E4E6EC; --chip:#F4F5F8;
+    --shadow:0 12px 28px rgba(30,36,51,.08);
+    --shadow-sm:0 3px 10px rgba(30,36,51,.06);
+    --r:16px;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   html,body{margin:0}
   body{
-    background:var(--paper); color:var(--ink);
-    font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
-    font-size:14px; line-height:1.5;
-    padding-bottom:calc(96px + env(safe-area-inset-bottom));
+    background:var(--ivory); color:var(--ink);
+    font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Nanum Gothic",sans-serif;
+    font-size:14px; line-height:1.55; letter-spacing:-.1px;
+    padding-bottom:calc(92px + env(safe-area-inset-bottom));
   }
   .wrap{max-width:760px; margin:0 auto}
+
+  /* ── 머리글 ── */
   .top{
-    background:var(--card); padding:16px; display:flex; align-items:center; gap:11px;
-    border-bottom:1.5px solid var(--line);
+    background:linear-gradient(135deg,#343B4C 0%,#1E2433 100%);
+    padding:16px 16px 15px; display:flex; align-items:center; gap:11px;
+    border-bottom:2px solid var(--gold);
   }
-  .top svg{flex:0 0 auto; color:var(--accent)}
+  .top .logo{flex:0 0 auto; color:#fff}
+  .top .logo .gold{color:var(--gold)}
   .brand{display:flex; flex-direction:column; min-width:0; flex:1}
-  .brand b{font-size:19px; font-weight:800; letter-spacing:-.4px; line-height:1.2}
-  .brand span.sub{font-size:10.5px; letter-spacing:.8px; color:var(--muted); margin-top:3px; font-weight:600}
+  .brand b{font-size:18px; font-weight:800; color:#fff; letter-spacing:-.5px; line-height:1.2}
+  .brand span.sub{
+    font-size:9px; letter-spacing:1.15px; color:var(--gold-soft);
+    margin-top:5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
   .badge{
-    font-size:12px; font-weight:700; color:var(--accent);
-    border:1px solid var(--line); border-radius:999px; padding:4px 10px; background:var(--chip);
+    flex:0 0 auto; font-size:11.5px; font-weight:800; color:var(--gold-soft);
+    border:1px solid rgba(200,164,93,.55); border-radius:999px; padding:4px 10px;
+    background:rgba(200,164,93,.12); white-space:nowrap;
   }
   .trust{
-    display:flex; align-items:center; gap:7px; margin:0; padding:9px 14px;
-    background:#ecfdf5; border-bottom:1px solid #a7f3d0; color:#065f46;
-    font-size:12px; font-weight:700; line-height:1.35;
+    display:flex; align-items:center; gap:8px; margin:0; padding:9px 16px;
+    background:#FBF7EE; border-bottom:1px solid #EFE4CC; color:#6E5A33;
+    font-size:11.5px; font-weight:800; line-height:1.4;
   }
-  .trust svg{flex:0 0 auto}
-  .main{padding:16px 14px 0}
-  .summary{margin:0 0 14px; display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap}
-  .summary h1{margin:0; font-size:19px; font-weight:800; letter-spacing:-.3px}
-  .summary .meta{font-size:12px; color:var(--muted)}
-  .summary .hello{display:block; margin:0 0 4px; font-size:12.5px; color:var(--accent); font-weight:700}
-  .list{display:grid; grid-template-columns:1fr; gap:12px}
+  .trust svg{flex:0 0 auto; color:var(--gold-deep)}
+
+  .main{padding:18px 14px 0}
+  .summary{margin:0 0 14px; display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap}
+  .summary h1{margin:2px 0 3px; font-size:21px; font-weight:800; letter-spacing:-.6px; color:var(--navy); line-height:1.3}
+  .summary .meta{font-size:11.5px; color:var(--muted); font-weight:600}
+  .summary .hello{
+    display:inline-block; margin:0 0 2px; font-size:11.5px; color:var(--gold-deep);
+    font-weight:800; letter-spacing:.1px;
+  }
+  .pdfbtn{
+    flex:0 0 auto; text-decoration:none; color:var(--gold-deep); background:#fff;
+    border:1px solid var(--gold); border-radius:999px; padding:6px 13px;
+    font-size:11.5px; font-weight:800; box-shadow:var(--shadow-sm);
+  }
+
+  /* ── 매물 카드 ── */
+  .list{display:grid; grid-template-columns:1fr; gap:13px}
   .card{
-    background:var(--card); border:1.25px solid var(--line); border-radius:12px;
-    box-shadow:var(--shadow); padding:14px; display:flex; flex-direction:column; gap:7px;
-    scroll-margin-top:14px; transition:box-shadow .18s, border-color .18s;
+    position:relative; background:var(--card); border:1px solid var(--line); border-radius:var(--r);
+    box-shadow:var(--shadow); padding:16px; display:flex; flex-direction:column; gap:8px;
+    scroll-margin-top:14px; transition:box-shadow .2s, border-color .2s;
   }
-  .card.flash{border-color:var(--accent); box-shadow:0 0 0 2.5px rgba(15,118,110,.35)}
-  .head{display:flex; align-items:flex-start; justify-content:space-between; gap:8px}
-  .title{margin:0; font-size:15.5px; font-weight:700; line-height:1.35; display:flex; gap:7px; align-items:flex-start}
+  .card.flash{border-color:var(--gold); box-shadow:0 0 0 3px rgba(200,164,93,.28), var(--shadow)}
+  .head{display:flex; align-items:flex-start; justify-content:space-between; gap:9px}
+  .title{margin:0; font-size:16px; font-weight:800; color:var(--navy); line-height:1.35; display:flex; gap:8px; align-items:flex-start; letter-spacing:-.4px}
   .idx{
-    flex:0 0 auto; width:21px; height:21px; border-radius:50%; background:var(--accent); color:#fff;
-    font-size:11.5px; font-weight:800; display:inline-flex; align-items:center; justify-content:center;
-    margin-top:1px;
+    flex:0 0 auto; width:26px; height:26px; border-radius:8px; background:var(--navy); color:var(--gold-soft);
+    font-size:12px; font-weight:800; display:inline-flex; align-items:center; justify-content:center;
+    margin-top:-1px; border:1px solid rgba(200,164,93,.45); letter-spacing:0;
   }
   .tag{
-    flex:0 0 auto; font-size:11.5px; font-weight:700; color:var(--ink);
-    background:var(--chip); border:1px solid var(--line); border-radius:999px; padding:2px 9px;
+    flex:0 0 auto; font-size:11px; font-weight:800; color:#5B6273;
+    background:var(--chip); border:1px solid var(--line); border-radius:999px; padding:3px 10px;
+    white-space:nowrap;
   }
-  .addr{margin:0; font-size:13px; color:var(--muted)}
-  .price{display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; margin-top:2px}
-  .price .num{font-size:18px; font-weight:800; color:var(--ink)}
-  .price .unit{font-size:12px; color:var(--muted); font-weight:600}
-  .spec{font-size:13px; color:var(--ink); font-weight:600}
+  .addr{margin:0; font-size:12.5px; color:var(--muted); font-weight:600}
+  .price{display:flex; align-items:baseline; gap:7px; flex-wrap:wrap; margin-top:1px}
+  .price .num{font-size:20px; font-weight:800; color:var(--navy); letter-spacing:-.6px}
+  .price .unit{font-size:11px; color:var(--muted); font-weight:700; letter-spacing:.2px}
+  .chips{display:flex; gap:5px; flex-wrap:wrap; margin-top:2px}
+  .chip{
+    font-size:11.5px; font-weight:700; color:#4B5162; background:var(--chip);
+    border:1px solid var(--line); border-radius:8px; padding:3px 8px;
+  }
   .memo{
-    margin:2px 0 0; font-size:13px; color:var(--muted);
-    background:var(--chip); border:1px solid #d4d4d8; border-radius:8px; padding:8px 10px;
+    margin:2px 0 0; font-size:12.5px; color:#4B5162; line-height:1.55;
+    background:#FBFBFD; border-left:2px solid var(--gold-soft); border-radius:0 8px 8px 0; padding:9px 11px;
   }
-  .actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:4px}
+  .actions{display:flex; gap:7px; flex-wrap:wrap; margin-top:2px}
   .btn{
     display:inline-flex; align-items:center; gap:5px; text-decoration:none;
-    font-family:inherit; font-size:12.5px; font-weight:700; cursor:pointer;
-    color:var(--ink); background:var(--card); border:1px solid var(--line);
-    border-radius:8px; padding:6px 11px;
+    font-family:inherit; font-size:11.5px; font-weight:800; cursor:pointer;
+    color:#3A4152; background:#fff; border:1px solid var(--line);
+    border-radius:9px; padding:6px 11px;
   }
-  .btn.on{background:var(--ink); color:#fff}
+  .btn:active{transform:translateY(1px)}
+
   /* ── 손님 반응(보고싶어요·패스·메모) ── */
-  .react{margin-top:8px; padding-top:9px; border-top:1px dashed #d4d4d8; display:grid; gap:7px}
+  .react{margin-top:9px; padding-top:10px; border-top:1px dashed var(--line); display:grid; gap:8px}
   .rrow{display:flex; gap:7px}
   .rbtn{
     flex:1; display:inline-flex; align-items:center; justify-content:center; gap:5px;
-    font-family:inherit; font-size:13px; font-weight:700; cursor:pointer;
-    color:var(--ink); background:var(--card); border:1.25px solid var(--line);
-    border-radius:9px; padding:9px 8px;
+    font-family:inherit; font-size:13px; font-weight:800; cursor:pointer; letter-spacing:-.2px;
+    color:var(--navy); background:#fff; border:1.25px solid var(--line);
+    border-radius:10px; padding:10px 8px; transition:background .15s, color .15s, border-color .15s;
   }
-  .rbtn.want.on{background:#0f766e; border-color:#0f766e; color:#fff}
-  .rbtn.pass.on{background:#4b5563; border-color:#4b5563; color:#fff}
+  .rbtn.want.on{
+    background:linear-gradient(135deg,#D9BA77,#B8934A); border-color:#B8934A; color:#1E2433;
+    box-shadow:0 4px 12px rgba(200,164,93,.35);
+  }
+  .rbtn.pass.on{background:var(--navy); border-color:var(--navy); color:#fff}
   .rbtn:disabled{opacity:.55; cursor:default}
   .rnote{
     width:100%; font-family:inherit; font-size:13px; color:var(--ink);
-    background:var(--card); border:1.25px solid var(--line); border-radius:9px; padding:9px 10px;
+    background:var(--ivory); border:1.25px solid var(--line); border-radius:10px; padding:10px 11px;
   }
-  .rnote::placeholder{color:#9ca3af; font-size:12.5px}
-  .rstat{font-size:11.5px; color:var(--accent); font-weight:700; min-height:0}
+  .rnote::placeholder{color:#9AA0AD; font-size:12px}
+  .rstat{font-size:11px; color:var(--gold-deep); font-weight:800; min-height:0}
+
   /* ── 지도 ── */
-  .mapsec{margin:0 0 14px; border:1.25px solid var(--line); border-radius:12px; overflow:hidden; background:var(--card)}
-  #briefMap{height:260px; width:100%; background:#eef2f1}
-  .maphead{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 12px; border-bottom:1px solid #e5e7eb}
-  .maphead b{font-size:12.5px}
-  .maphead span{font-size:11px; color:var(--muted)}
-  .mapnote{padding:9px 12px; font-size:11.5px; color:var(--muted); background:var(--chip); border-top:1px solid #e5e7eb}
+  .mapsec{margin:0 0 15px; border:1px solid var(--line); border-radius:var(--r); overflow:hidden; background:#fff; box-shadow:var(--shadow-sm)}
+  #briefMap{height:270px; width:100%; background:#EDEFF2}
+  .maphead{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:11px 14px; border-bottom:1px solid var(--line)}
+  .maphead b{font-size:12.5px; color:var(--navy); letter-spacing:-.2px}
+  .maphead span{font-size:10.5px; color:var(--muted); font-weight:600}
+  .mapnote{padding:9px 13px; font-size:11px; color:#6E5A33; background:#FBF7EE; border-top:1px solid #EFE4CC; font-weight:600}
   .mapnote[hidden]{display:none}
-  .mapfallback{padding:26px 14px; text-align:center; font-size:12.5px; color:var(--muted); background:var(--chip)}
+  .mapfallback{padding:26px 14px; text-align:center; font-size:12px; color:var(--muted); background:var(--chip)}
   .pinmark{
-    width:28px; height:28px; border-radius:50%; background:var(--accent); color:#fff;
+    width:28px; height:28px; border-radius:50%; background:var(--navy); color:var(--gold-soft);
     display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:800;
     border:2px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,.35);
   }
   /* 번지 가리기 링크: 정확한 점이 아니라 '대략 위치'라는 것을 모양으로도 알린다 */
   .pinmark.approx{
-    background:rgba(37,99,235,.9); border:2px dashed #fff; box-shadow:0 2px 10px rgba(37,99,235,.45);
+    background:rgba(37,99,235,.92); border:2px dashed #fff; color:#fff;
+    box-shadow:0 2px 10px rgba(37,99,235,.45);
   }
   .aptip{
-    font-size:11.5px; font-weight:700; color:#1e3a8a; background:#fff;
+    font-size:11px; font-weight:800; color:#1e3a8a; background:#fff;
     border:1px solid #93c5fd; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,.15);
   }
   .aptip::before{border-top-color:#93c5fd}
+
   .empty{
-    border:1.25px solid var(--line); border-radius:12px; padding:32px 16px; text-align:center;
-    color:var(--muted);
+    border:1px solid var(--line); border-radius:var(--r); padding:32px 18px; text-align:center;
+    color:var(--muted); background:#fff; box-shadow:var(--shadow-sm); font-size:13px;
   }
-  .empty b{display:block; font-size:15px; color:var(--ink); margin-bottom:6px}
+  .empty b{display:block; font-size:15px; color:var(--navy); margin-bottom:6px; font-weight:800}
+
   /* ── 손님 비밀번호 ── */
   .lockbox{
-    margin:10px 0 0; padding:20px 16px; border:1.25px solid var(--line); border-radius:12px;
-    background:var(--card); box-shadow:var(--shadow); text-align:center;
+    margin:10px 0 0; padding:22px 18px; border:1px solid var(--line); border-radius:var(--r);
+    background:#fff; box-shadow:var(--shadow); text-align:center;
   }
-  .lockbox b{display:block; font-size:16px; margin-bottom:6px}
+  .lockbox .lk{
+    width:44px; height:44px; margin:0 auto 10px; border-radius:14px; background:var(--navy);
+    color:var(--gold-soft); display:flex; align-items:center; justify-content:center;
+    border:1px solid rgba(200,164,93,.45);
+  }
+  .lockbox b{display:block; font-size:16px; color:var(--navy); margin-bottom:6px; letter-spacing:-.3px}
   .lockbox p{margin:0 0 14px; font-size:12.5px; color:var(--muted)}
   .lockbox input{
-    width:170px; text-align:center; letter-spacing:9px; font-size:22px; font-weight:800;
-    font-family:inherit; color:var(--ink); background:var(--chip);
-    border:1.5px solid var(--line); border-radius:10px; padding:11px 8px 11px 16px;
+    width:176px; text-align:center; letter-spacing:9px; font-size:22px; font-weight:800;
+    font-family:inherit; color:var(--navy); background:var(--ivory);
+    border:1.5px solid var(--line); border-radius:12px; padding:11px 8px 11px 16px;
   }
+  .lockbox input:focus{outline:none; border-color:var(--gold); box-shadow:0 0 0 3px rgba(200,164,93,.2)}
   .lockbox button{
     display:block; width:100%; max-width:260px; margin:12px auto 0;
-    font-family:inherit; font-size:15px; font-weight:800; color:#fff; background:var(--accent);
-    border:1.25px solid var(--line); border-radius:10px; padding:12px; cursor:pointer;
+    font-family:inherit; font-size:15px; font-weight:800; color:var(--gold-soft);
+    background:var(--navy); border:1px solid var(--navy);
+    border-radius:12px; padding:12px; cursor:pointer;
   }
-  .lockerr{color:#b3452f; font-size:12.5px; font-weight:700; margin:10px 0 0}
-  /* ── 연락처 · 바로 연결 ── */
-  .callcard{
-    margin:14px 14px 0; padding:12px; display:grid; gap:9px;
-    background:var(--card); border:1.25px solid var(--line); border-radius:12px; box-shadow:var(--shadow);
+  .lockerr{color:#B3452F; font-size:12px; font-weight:800; margin:10px 0 0}
+
+  /* ── 리더스 디지털 명함 ── */
+  .biz{margin:18px 0 0; border-radius:18px; overflow:hidden; border:1px solid var(--line); box-shadow:var(--shadow); background:#fff}
+  .biz-main{padding:18px 16px 15px; display:grid; gap:13px}
+  .biz-head{display:flex; align-items:center; gap:11px}
+  .biz-head svg{flex:0 0 auto; color:var(--navy)}
+  .biz-who{min-width:0}
+  .biz-name{font-size:21px; font-weight:800; color:var(--navy); letter-spacing:-.6px; line-height:1.2}
+  .biz-name small{font-size:11.5px; font-weight:800; color:var(--muted); margin-left:6px; letter-spacing:0}
+  .biz-role{font-size:11.5px; font-weight:800; color:var(--gold-deep); margin-top:3px; letter-spacing:.1px}
+  .biz-org{font-size:10px; font-weight:700; color:#9AA0AD; letter-spacing:.9px; margin-top:4px}
+  .biz-rows{display:grid; gap:7px; border-top:1px solid var(--line); padding-top:12px}
+  .brow{display:flex; align-items:flex-start; gap:9px; text-decoration:none; color:var(--navy)}
+  .brow .k{
+    flex:0 0 16px; font-size:10px; font-weight:800; color:var(--gold-deep);
+    letter-spacing:.4px; text-align:center; line-height:1.9;
   }
-  .callcard .hi{display:flex; align-items:center; gap:7px; font-size:12.5px; font-weight:700; color:var(--muted)}
-  .callcard .hi i{display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--accent)}
-  .callbtn{
-    display:flex; align-items:center; justify-content:center; gap:9px; text-decoration:none;
-    background:var(--accent); color:#fff; border:1.25px solid var(--line); border-radius:10px;
-    padding:11px 14px; font-size:15.5px; font-weight:800; letter-spacing:-.2px;
+  .brow .v{font-size:13px; font-weight:800; letter-spacing:.2px; line-height:1.45; min-width:0}
+  .brow .v i{display:block; font-style:normal; font-size:11.5px; font-weight:600; color:var(--muted); letter-spacing:0; margin-top:1px}
+  .brow.tel .v{letter-spacing:.6px}
+  .biz-foot{background:linear-gradient(135deg,#343B4C 0%,#1E2433 100%); padding:16px}
+  .biz-quote{margin:0 0 11px; font-size:13px; line-height:1.65; color:#EDEFF4; letter-spacing:-.1px}
+  .biz-quote b{color:var(--gold-soft); font-weight:800}
+  .biz-tags{display:flex; gap:6px; flex-wrap:wrap}
+  .biz-tags span{
+    font-size:10.5px; font-weight:800; color:var(--gold-soft);
+    border:1px solid rgba(200,164,93,.45); background:rgba(200,164,93,.10);
+    border-radius:999px; padding:4px 10px;
   }
-  .callbtn svg{flex:0 0 auto}
-  .callbtn .txt{display:inline-flex; flex-direction:column; align-items:flex-start; gap:2px; line-height:1.15}
-  .callbtn .num{font-size:13px; font-weight:700; opacity:.95; letter-spacing:.4px}
-  .callbtn:active{transform:translateY(1px)}
-  .nums{display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between; font-size:12.5px}
-  .nums a{
-    flex:1 1 auto; display:flex; align-items:baseline; justify-content:center; gap:6px;
-    text-decoration:none; color:var(--ink); font-weight:700; background:var(--chip);
-    border:1px solid var(--line); border-radius:8px; padding:7px 9px;
+  .biz-act{display:flex; gap:7px; flex-wrap:wrap; padding:12px; background:#fff; border-top:1px solid var(--line)}
+  .abtn{
+    flex:1 1 120px; display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    text-decoration:none; font-family:inherit; font-size:12px; font-weight:800; letter-spacing:-.1px;
+    padding:11px 9px; border-radius:11px; border:1px solid var(--line);
+    color:var(--navy); background:#fff; cursor:pointer;
   }
-  .nums a span{font-size:11px; font-weight:600; color:var(--muted)}
-  .nums a svg{width:13px; height:13px; color:var(--accent); flex:0 0 auto; align-self:center}
+  .abtn svg{flex:0 0 auto}
+  .abtn.primary{background:linear-gradient(135deg,#D9BA77,#B8934A); border-color:#B8934A; color:#1E2433}
+  .abtn[aria-expanded="true"]{border-color:var(--gold); background:#FBF7EE; color:var(--gold-deep)}
+  .abtn:active{transform:translateY(1px)}
+  .biz-dir{padding:0 12px 14px}
+  .biz-dir[hidden]{display:none}
+  .biz-dir img{width:100%; height:auto; display:block; border-radius:12px; border:1px solid var(--line)}
+  .biz-dir p{margin:8px 2px 0; font-size:11.5px; color:var(--muted); font-weight:600; line-height:1.55}
+
+  .etiquette{
+    margin:16px 0 0; padding:13px 14px; font-size:11.5px; line-height:1.7; color:#5B6273;
+    background:#fff; border:1px solid var(--line); border-radius:12px;
+  }
+  .etiquette b{display:block; color:var(--navy); font-size:11.5px; margin-bottom:5px; letter-spacing:.2px}
+  footer{margin:18px 0 0; text-align:center; font-size:11px; color:var(--muted); line-height:1.8}
+  footer .tel{margin-top:5px; display:flex; gap:10px; justify-content:center; flex-wrap:wrap}
+  footer .tel a{color:var(--navy); font-weight:800; text-decoration:none; border-bottom:1px solid var(--gold-soft)}
+
+  /* ── 화면 아래 고정 연결 바 ── */
   .callbar{
     position:fixed; left:0; right:0; bottom:0; z-index:50;
-    background:rgba(255,255,255,.97); border-top:1.5px solid var(--line);
+    background:rgba(30,36,51,.98); border-top:1px solid rgba(200,164,93,.4);
     padding:8px 12px calc(8px + env(safe-area-inset-bottom));
+    box-shadow:0 -6px 20px rgba(30,36,51,.18);
   }
   .callbar .in{max-width:760px; margin:0 auto; display:flex; gap:8px}
-  .callbar .callbtn{flex:1; padding:11px 12px; font-size:15px}
+  .callbtn{
+    flex:1; display:inline-flex; align-items:center; justify-content:center; gap:9px; text-decoration:none;
+    background:linear-gradient(135deg,#D9BA77,#B8934A); color:#1E2433; border-radius:12px;
+    padding:10px 12px; font-size:14.5px; font-weight:800; letter-spacing:-.3px;
+  }
+  .callbtn svg{flex:0 0 auto}
+  .callbtn .txt{display:inline-flex; flex-direction:column; align-items:flex-start; gap:1px; line-height:1.15}
+  .callbtn .num{font-size:11.5px; font-weight:800; opacity:.85; letter-spacing:.5px}
+  .callbtn:active{transform:translateY(1px)}
   .callbar .office{
     flex:0 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center;
-    text-decoration:none; color:var(--ink); border:1.25px solid var(--line); border-radius:10px;
-    padding:4px 11px; font-size:13px; font-weight:800; line-height:1.2; background:var(--card);
+    text-decoration:none; color:#fff; border:1px solid rgba(255,255,255,.28); border-radius:12px;
+    padding:5px 13px; font-size:12.5px; font-weight:800; line-height:1.2;
   }
-  .callbar .office span{font-size:9.5px; font-weight:600; color:var(--muted); letter-spacing:.3px}
-  .etiquette{
-    margin:18px 14px 0; padding:12px 13px; font-size:11.5px; line-height:1.65; color:var(--muted);
-    background:var(--chip); border:1px solid #d4d4d8; border-radius:10px;
-  }
-  .etiquette b{display:block; color:var(--ink); font-size:12px; margin-bottom:4px}
-  footer{margin:18px 14px 0; text-align:center; font-size:12px; color:var(--muted)}
-  footer .tel{margin-top:4px; display:flex; gap:8px; justify-content:center; flex-wrap:wrap}
-  footer .tel a{color:var(--ink); font-weight:700; text-decoration:none; border-bottom:1px solid var(--line)}
+  .callbar .office span{font-size:8.5px; font-weight:700; color:var(--gold-soft); letter-spacing:.6px}
+
   .toast{
     position:fixed; left:50%; transform:translateX(-50%) translateY(20px);
     bottom:calc(84px + env(safe-area-inset-bottom)); z-index:60;
-    background:var(--ink); color:#fff; font-size:12.5px; padding:9px 14px;
+    background:var(--navy); color:var(--gold-soft); font-size:12.5px; font-weight:700; padding:10px 16px;
     border-radius:999px; opacity:0; pointer-events:none; transition:opacity .18s, transform .18s;
+    border:1px solid rgba(200,164,93,.45);
     max-width:calc(100vw - 40px); text-align:center;
   }
-  .toast.show{opacity:.96; transform:translateX(-50%) translateY(0)}
+  .toast.show{opacity:.98; transform:translateX(-50%) translateY(0)}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="top">
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-      <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.2v-6.2H9.2V21H4a1 1 0 0 1-1-1z"/>
-      <path d="M8.5 7.2h7"/>
+    <svg class="logo" viewBox="0 0 100 100" width="34" height="34" aria-hidden="true">
+      <polygon points="94,50 72,88 28,88 6,50 28,12 72,12" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linejoin="miter"/>
+      <polygon points="85,50 67.5,80 32.5,80 15,50 32.5,20 67.5,20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="miter"/>
+      <path d="M45 32 V68 H63" fill="none" stroke="currentColor" stroke-width="7.5" stroke-linecap="butt" stroke-linejoin="miter"/>
     </svg>
     <div class="brand">
-      <b>리더스부동산 · 행정사</b>
-      <span class="sub">송파구 상가·사무실·건물</span>
+      <b>리더스부동산 · 리더스행정사</b>
+      <span class="sub">LEADERS REAL ESTATE · 상업용 부동산 전문 중개</span>
     </div>
     <span class="badge">{% if expired %}기간 만료{% elif locked %}비밀번호{% else %}추천 매물{% endif %}</span>
   </header>
 
   <p class="trust">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M12 3 4.5 6v6c0 4.5 3.2 7.6 7.5 9 4.3-1.4 7.5-4.5 7.5-9V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>
     </svg>
     공인중개사 × 행정사 직접 권리·건축물대장 사전 검토 브리핑
@@ -237,12 +335,18 @@
     {% elif locked %}
     <div class="summary">
       <div>
+        <span class="hello">손님 전용 브리핑</span>
         <h1>{{ title }}</h1>
-        <span class="meta">비밀번호를 입력하시면 브리핑이 열립니다.</span>
+        <span class="meta">비밀번호를 입력하시면 열립니다.</span>
       </div>
     </div>
     <form class="lockbox" method="post" action="/s/{{ sid }}/unlock">
-      <b>🔒 손님 전용 브리핑</b>
+      <div class="lk">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>
+        </svg>
+      </div>
+      <b>손님 전용 브리핑</b>
       <p>보내 드린 4자리 비밀번호를 입력해 주세요.</p>
       <input type="text" name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4"
              autocomplete="one-time-code" aria-label="4자리 비밀번호" required>
@@ -255,12 +359,12 @@
     {% else %}
     <div class="summary">
       <div>
-        {% if client_name %}<span class="hello">{{ client_name }}님, 보내 드린 추천 매물입니다.</span>{% endif %}
+        {% if client_name %}<span class="hello">{{ client_name }}님을 위한 브리핑</span>{% endif %}
         <h1>{{ title }}</h1>
-        <span class="meta">총 {{ count }}건{% if created_at %} · {{ created_at }}{% endif %}{% if expires_at %} · {{ expires_at[:10] }}까지{% endif %}</span>
+        <span class="meta">총 {{ count }}건{% if created_at %} · {{ created_at }}{% endif %}{% if expires_at %} · {{ expires_at[:10] }}까지 열람{% endif %}</span>
       </div>
       {% if sid %}
-      <a class="btn" href="/s/{{ sid }}.pdf" download>PDF 저장</a>
+      <a class="pdfbtn" href="/s/{{ sid }}.pdf" download>PDF 저장</a>
       {% endif %}
     </div>
 
@@ -268,7 +372,7 @@
     <section class="mapsec" aria-label="추천 매물 위치">
       <div class="maphead">
         <b>한눈에 보는 위치</b>
-        <span>{% if hide_exact_addr %}번호나 동그라미를 누르면 아래 매물로 이동합니다{% else %}핀을 누르면 아래 매물로 이동합니다{% endif %}</span>
+        <span>{% if hide_exact_addr %}번호나 동그라미를 누르면 아래 매물로{% else %}핀을 누르면 아래 매물로{% endif %}</span>
       </div>
       <div id="briefMap"></div>
       <div class="mapfallback" id="mapFallback" hidden></div>
@@ -314,7 +418,9 @@
           {% set _ = specs.append(it.dong) %}
         {% endif %}
         {% if specs %}
-        <div class="spec">{{ specs|join(' · ') }}</div>
+        <div class="chips">
+          {% for s in specs %}<span class="chip">{{ s }}</span>{% endfor %}
+        </div>
         {% endif %}
         {% if it.memo %}
         <p class="memo">{{ it.memo }}</p>
@@ -348,27 +454,87 @@
     {% endif %}
   </main>
 
-  <section class="callcard" aria-label="리더스부동산 연락처">
-    <div class="hi"><i></i>매물 문의·현장 방문 안내</div>
-    <a class="callbtn" href="tel:01089131255" aria-label="리더스부동산 연결 010-8913-1255로 전화">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>
-      </svg>
-      <span class="txt">리더스부동산 연결<span class="num">010-8913-1255</span></span>
-    </a>
-    <div class="nums">
-      <a href="tel:01089131255">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.2"/><path d="M11 18.5h2"/></svg>
-        <span>휴대폰</span>010-8913-1255
+  {% if not not_found and not expired and not locked %}
+  <section class="biz" aria-label="리더스부동산 디지털 명함">
+    <div class="biz-main">
+      <div class="biz-head">
+        <svg viewBox="0 0 100 100" width="40" height="40" aria-hidden="true">
+          <polygon points="94,50 72,88 28,88 6,50 28,12 72,12" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linejoin="miter"/>
+          <polygon points="85,50 67.5,80 32.5,80 15,50 32.5,20 67.5,20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="miter"/>
+          <path d="M45 32 V68 H63" fill="none" stroke="currentColor" stroke-width="7.5" stroke-linecap="butt" stroke-linejoin="miter"/>
+        </svg>
+        <div class="biz-who">
+          <div class="biz-name">주현지 <small>대표(CEO)</small></div>
+          <div class="biz-role">공인중개사 · 행정사</div>
+          <div class="biz-org">리더스부동산 · 리더스행정사</div>
+        </div>
+      </div>
+      <div class="biz-rows">
+        <a class="brow tel" href="tel:01089131255">
+          <span class="k">M</span>
+          <span class="v">010-8913-1255<i>휴대폰 · 문자도 이 번호로</i></span>
+        </a>
+        <a class="brow" href="tel:024237797">
+          <span class="k">T</span>
+          <span class="v">02-423-7797<i>사무실</i></span>
+        </a>
+        <a class="brow" href="mailto:bujaju@naver.com">
+          <span class="k">E</span>
+          <span class="v">bujaju@naver.com</span>
+        </a>
+        <div class="brow">
+          <span class="k">A</span>
+          <span class="v">서울시 송파구 가락로 79, 106호<i>건물 뒤편 주차장 · 도착 전 전화 주시면 차단기를 열어 드립니다</i></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="biz-foot">
+      <p class="biz-quote">
+        <b>부동산중개에 진심</b> — 성공 창업을 위해 안전하게,<br>
+        행정사가 직접 책임 중개합니다.
+      </p>
+      <div class="biz-tags">
+        <span>상가·업무시설·건물</span>
+        <span>점포개발·상권분석</span>
+        <span>인허가·권리분석</span>
+      </div>
+    </div>
+
+    <div class="biz-act">
+      <a class="abtn primary" href="tel:01089131255">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>
+        </svg>
+        휴대폰 전화
       </a>
-      <a href="tel:024237797">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V6.5a1.5 1.5 0 0 1 1.5-1.5h8A1.5 1.5 0 0 1 15 6.5V21"/><path d="M15 10h3.5A1.5 1.5 0 0 1 20 11.5V21"/><path d="M2.5 21h19"/><path d="M8 9h2M8 13h2"/></svg>
-        <span>사무실</span>02-423-7797
+      <a class="abtn" href="tel:024237797">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 21V6.5A1.5 1.5 0 0 1 5.5 5h8A1.5 1.5 0 0 1 15 6.5V21"/><path d="M15 10h3.5A1.5 1.5 0 0 1 20 11.5V21"/><path d="M2.5 21h19"/><path d="M8 9h2M8 13h2"/>
+        </svg>
+        사무실 (02-423-7797)
       </a>
+      <a class="abtn" href="/leaders.vcf" download="leaders_joo_hyeonji.vcf">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v11"/><path d="m7.5 9.5 4.5 4.5 4.5-4.5"/><path d="M4 18v1.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V18"/>
+        </svg>
+        연락처 저장
+      </a>
+      <button type="button" class="abtn" id="dirToggle" aria-expanded="false" aria-controls="bizDir">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>
+        </svg>
+        <span id="dirToggleTxt">오시는 길</span>
+      </button>
+    </div>
+
+    <div class="biz-dir" id="bizDir" hidden>
+      <img src="/static/leaders_directions.jpg" loading="lazy"
+           alt="리더스부동산 찾아오시는 길 — 서울 송파구 가락로 79(석촌동) 106호, 전화 02-423-7797, 건물 내부 뒤편 주차장 이용">
+      <p>석촌역 5·6번 출구 / 송파역 3번 출구 · 건물 뒤편 주차장 이용(도착 전 전화 주시면 차단기를 열어 드립니다)</p>
     </div>
   </section>
 
-  {% if not not_found and not expired %}
   <div class="etiquette">
     <b>안내 말씀</b>
     본 브리핑은 리더스부동산이 직접 현장 확인·선별한 매물입니다. 원활한 조건 협의와 권리 분석(행정사 연계)을 위해,
@@ -377,10 +543,10 @@
   {% endif %}
 
   <footer>
-    리더스공인중개사사무소 · 송파구 상가·사무실·건물
+    리더스공인중개사사무소 · 서울 송파구 가락로 79, 106호
     <div class="tel">
-      <a href="tel:01089131255">휴대폰 010-8913-1255</a>
-      <a href="tel:024237797">사무실 02-423-7797</a>
+      <a href="tel:01089131255">010-8913-1255</a>
+      <a href="tel:024237797">02-423-7797</a>
     </div>
   </footer>
 </div>
@@ -530,6 +696,22 @@
       }
     });
   });
+
+  /* ── 디지털 명함: 오시는 길 접었다 펴기 ── */
+  var dirBtn = document.getElementById("dirToggle");
+  var dirBox = document.getElementById("bizDir");
+  var dirTxt = document.getElementById("dirToggleTxt");
+  if (dirBtn && dirBox) {
+    dirBtn.addEventListener("click", function(){
+      var open = dirBox.hasAttribute("hidden");
+      if (open) { dirBox.removeAttribute("hidden"); } else { dirBox.setAttribute("hidden", ""); }
+      dirBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (dirTxt) dirTxt.textContent = open ? "오시는 길 닫기" : "오시는 길";
+      if (open) {
+        try { dirBox.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {}
+      }
+    });
+  }
 
   /* ── 손님 반응 저장(보고싶어요·패스·메모) ── */
   function reactURL(){

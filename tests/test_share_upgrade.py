@@ -105,6 +105,10 @@ def main():
     check(bool(j["expires_at"]), f"만료일 자동 지정 ({j['expires_at'][:10]})")
     check(j["url"] in j["kakao_text"] and "리더스부동산" in j["kakao_text"],
           "카톡 브리핑 문구에 링크·상호")
+    check(j["kakao_text"].count(j["url"]) == 1,
+          "카톡 문구에 링크가 정확히 한 번만 들어간다")
+    check(j["kakao_text"].rstrip().endswith(j["url"]),
+          "링크가 맨 마지막 줄 — 카톡이 그 아래에 미리보기 카드를 펼친다")
     check("리더스부동산" in j["kakao_text"] and "담당 중개사" in j["kakao_text"],
           "카톡 문구에 계약 문의 안내")
 
@@ -250,6 +254,81 @@ def main():
     leaders.app.test_client().get(f"/s/{sid8}")
     row8b = {it["id"]: it for it in admin.get("/api/shares").get_json()["items"]}[sid8]
     check(row8b["view_count"] == 2, "다른 손님이 열면 조회 2회")
+
+    print("[9] 카톡 미리보기(OG) · 디지털 명함 · 정적 이미지 · 연락처(.vcf)")
+    j9 = make_share(admin, title="OG 시험", client_name="박 사장")
+    sid9 = j9["id"]
+    code9, body9 = page(leaders.app.test_client(), sid9)
+    check(code9 == 200, f"손님 화면 {code9}")
+    base = "http://localhost"
+
+    def meta(prop, body):
+        m = re.search(r'<meta (?:property|name)="' + re.escape(prop) + r'" content="([^"]*)"', body)
+        return m.group(1) if m else ""
+
+    check(meta("og:type", body9) == "website", "og:type=website")
+    check(meta("og:title", body9) == "OG 시험 · 리더스부동산 · 리더스행정사",
+          f"og:title ({meta('og:title', body9)})")
+    check("주현지 대표" in meta("og:description", body9)
+          and "박 사장님" in meta("og:description", body9),
+          "og:description 에 대표 소개·고객명")
+    check(meta("og:image", body9) == base + "/static/leaders_og.png",
+          f"og:image 절대주소 ({meta('og:image', body9)})")
+    check(meta("og:image:width", body9) == "1200" and meta("og:image:height", body9) == "630",
+          "og:image 1200×630")
+    check(meta("og:url", body9) == f"{base}/s/{sid9}", f"og:url ({meta('og:url', body9)})")
+    check(meta("twitter:card", body9) == "summary_large_image"
+          and meta("twitter:image", body9) == base + "/static/leaders_og.png",
+          "트위터 카드도 같은 이미지")
+    check("og:image" in body9 and "leaders_og.png" in body9, "OG 태그가 화면에 실려 온다")
+
+    # 카톡은 링크를 메시지 '끝'에 둘 때 그 아래에 카드를 펼친다 → 중복 URL 금지
+    check(j9["kakao_text"].count(j9["url"]) == 1, "고객명이 있어도 링크는 한 번")
+
+    og = leaders.app.test_client().get("/static/leaders_og.png")
+    check(og.status_code == 200, "/static/leaders_og.png 200")
+    check(og.content_type == "image/png", f"이미지 형식 {og.content_type}")
+    raw = og.get_data()
+    check(raw[:8] == b"\x89PNG\r\n\x1a\n", "PNG 서명")
+    w = int.from_bytes(raw[16:20], "big")
+    h = int.from_bytes(raw[20:24], "big")
+    check((w, h) == (1200, 630), f"실제 크기 {w}×{h}")
+    for name in ("leaders_card.jpg", "leaders_directions.jpg"):
+        r = leaders.app.test_client().get("/static/" + name)
+        check(r.status_code == 200 and len(r.get_data()) > 20000,
+              f"/static/{name} 200 ({len(r.get_data())}바이트)")
+
+    # 디지털 명함
+    for phrase in ("대표(CEO)", "공인중개사 · 행정사", "010-8913-1255", "02-423-7797",
+                   "bujaju@naver.com", "가락로 79, 106호", "차단기를 열어 드립니다",
+                   "부동산중개에 진심", "점포개발·상권분석", "인허가·권리분석"):
+        check(phrase in body9, f"명함에 '{phrase}'")
+    check("/leaders.vcf" in body9 and "연락처 저장" in body9, "연락처 저장 버튼")
+    check("leaders_directions.jpg" in body9 and "오시는 길" in body9, "오시는 길(약도) 버튼·이미지")
+    check('id="dirToggle"' in body9 and 'aria-expanded="false"' in body9, "약도는 접힌 채로 두고 눌러 연다")
+
+    # .vcf — 로그인 없이, UTF-8, 줄바꿈 CRLF
+    vc = leaders.app.test_client().get("/leaders.vcf")
+    check(vc.status_code == 200, f"/leaders.vcf {vc.status_code}")
+    check("text/vcard" in vc.headers.get("Content-Type", ""),
+          f"Content-Type {vc.headers.get('Content-Type')}")
+    check("attachment" in vc.headers.get("Content-Disposition", ""), "다운로드 파일명 헤더")
+    card_txt = vc.get_data(as_text=True)
+    check(card_txt.startswith("BEGIN:VCARD\r\n") and card_txt.rstrip().endswith("END:VCARD"),
+          "BEGIN/END:VCARD (CRLF)")
+    unfolded = card_txt.replace("\r\n ", "")   # 접힌 줄을 다시 이어 붙인 본문
+    check("VERSION:3.0" in unfolded, "vCard 3.0")
+    check("FN:주현지" in unfolded and "ORG:리더스부동산·리더스행정사" in unfolded, "이름·상호")
+    check("TITLE:대표(CEO) 공인중개사·행정사" in unfolded, "직함")
+    check("TEL;TYPE=CELL:010-8913-1255" in unfolded and "TEL;TYPE=WORK,VOICE:02-423-7797" in unfolded,
+          "휴대폰·사무실 번호")
+    check("bujaju@naver.com" in unfolded and "가락로 79, 106호" in unfolded, "메일·주소")
+    long_lines = [l for l in card_txt.split("\r\n") if len(l.encode("utf-8")) > 75]
+    check(not long_lines, f"75바이트 넘는 줄이 없다(접기 처리) — {len(long_lines)}줄")
+
+    code_free, body_free = page(leaders.app.test_client(), "zzzzzzzz")
+    check(code_free == 404 and "찾을 수 없는" in body_free, "없는 링크 404")
+    check("leaders_og.png" in body_free, "404 화면에도 OG 태그(깨진 링크 미리보기 대비)")
 
     print("\n모두 통과")
 

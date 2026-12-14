@@ -980,7 +980,7 @@ def _safe_next(nxt):
 PUBLIC_ENDPOINTS = {
     "healthz", "login", "do_login", "logout",
     "view_share", "view_share_pdf", "share_unlock", "share_react", "static",
-    "view_building_share", "view_building_share_pdf",
+    "view_building_share", "view_building_share_pdf", "leaders_vcard",
 }
 
 
@@ -1354,20 +1354,25 @@ def _reaction_summary(reactions, items):
 
 
 def _share_kakao_text(title, url, count, client_name="", pin="", expires_at=""):
-    """카톡에 그대로 붙여 넣을 브리핑 문구."""
+    """카톡에 그대로 붙여 넣을 브리핑 문구.
+
+    링크는 맨 끝에 '한 번만' 적는다. 카카오톡은 메시지 끝의 링크를 OG 미리보기 카드로
+    펼쳐 주므로, 링크를 중간에 또 넣으면 카드 대신 링크 글자만 늘어놓은 메시지처럼 보인다.
+    """
     who = (client_name or "").strip()
     if who and not who.endswith("님"):
         who += "님"
     lines = [f"[리더스부동산] {title}"]
     lines.append(f"{who + ', ' if who else ''}요청하신 추천 매물 {count}건을 브리핑으로 정리했습니다.")
-    lines.append(f"▶ {url}")
+    lines.append("공인중개사·행정사가 권리·건축물대장을 직접 확인한 매물만 담았습니다.")
     if pin:
-        lines.append(f"🔒 열람 비밀번호: {pin}")
-    lines.append("보시고 '⭐ 보고싶어요 / 패스'와 방문 가능한 시간을 남겨 주시면 일정을 잡아 드리겠습니다.")
+        lines.append(f"🔒 열람 비밀번호 {pin}")
     if expires_at:
-        lines.append(f"{expires_at[:10].replace('-', '.')}까지 열람하실 수 있습니다.")
-    lines.append("문의: 010-8913-1255")
+        lines.append(f"🗓 {expires_at[:10].replace('-', '.')}까지 열람하실 수 있습니다.")
+    lines.append("⭐ 보고싶어요 / 패스로 알려주시면 방문 일정을 맞춰 드리겠습니다.")
+    lines.append("문의 010-8913-1255 · 02-423-7797")
     lines.append("※ 안내드린 매물의 계약·조건 문의는 담당 중개사(리더스부동산)를 통해 진행 부탁드립니다.")
+    lines.append(url)
     return "\n".join(lines)
 
 
@@ -1669,6 +1674,59 @@ def share_react(sid):
               "note": str((saved or {}).get("note") or "")},
         summary=_reaction_summary(reactions, items),
     )
+
+
+LEADERS_VCARD_NAME = "leaders_joo_hyeonji.vcf"
+
+
+def _vcard_fold(line, limit=72):
+    """vCard 3.0 은 한 줄을 75바이트 안으로 접는다(이어지는 줄은 공백으로 시작).
+
+    한국어는 한 글자가 3바이트라 금방 넘친다. 글자 경계에서만 자른다.
+    """
+    out, cur = [], ""
+    for ch in line:
+        if len((cur + ch).encode("utf-8")) > limit:
+            out.append(cur)
+            cur = " " + ch
+        else:
+            cur += ch
+    out.append(cur)
+    return out
+
+
+def _leaders_vcard_body(base_url=""):
+    """손님 휴대폰 연락처에 그대로 저장되는 리더스부동산 대표 명함."""
+    url = (base_url or "").rstrip("/")
+    lines = [
+        "BEGIN:VCARD",
+        "VERSION:3.0",
+        "N:주;현지;;;",
+        "FN:주현지 (리더스부동산)",
+        "ORG:리더스부동산·리더스행정사",
+        "TITLE:대표(CEO) 공인중개사·행정사",
+        "TEL;TYPE=CELL:010-8913-1255",
+        "TEL;TYPE=WORK,VOICE:02-423-7797",
+        "EMAIL;TYPE=WORK:bujaju@naver.com",
+        "ADR;TYPE=WORK:;;서울시 송파구 가락로 79, 106호;송파구;서울특별시;;대한민국",
+        "NOTE:상업용 부동산 전문 중개 (상가·업무시설·건물 / 점포개발·상권분석 / "
+        "인허가·권리분석). 건물 뒤편 주차장 이용, 도착 전 전화 주시면 차단기를 열어드립니다.",
+    ]
+    if url:
+        lines.append(f"URL:{url}/")
+    lines.append("END:VCARD")
+    return "".join(part + "\r\n" for line in lines for part in _vcard_fold(line))
+
+
+@app.get("/leaders.vcf")
+def leaders_vcard():
+    """리더스부동산 대표 명함을 휴대폰 연락처로 저장(.vcf). 로그인 없이 받을 수 있다."""
+    resp = app.response_class(_leaders_vcard_body(_share_base_url()),
+                              mimetype="text/vcard")
+    resp.headers["Content-Type"] = "text/vcard; charset=utf-8"
+    resp.headers["Content-Disposition"] = f'attachment; filename="{LEADERS_VCARD_NAME}"'
+    resp.headers["Cache-Control"] = "public, max-age=3600"
+    return resp
 
 
 def _pdf_font():
