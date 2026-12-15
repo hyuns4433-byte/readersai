@@ -344,15 +344,15 @@
   .chint{padding:8px 13px; font-size:13px; font-weight:700; color:#4A5263; background:#fff; border-bottom:1px solid var(--line); line-height:1.45}
   .chint b{color:var(--gold-deep); font-weight:800}
 
-  .clist{display:grid; grid-template-columns:1fr}
-  .crow{background:#fff; border-bottom:1px solid var(--line); transition:background .15s}
+  .clist{display:grid; grid-template-columns:minmax(0,1fr)}
+  .crow{background:#fff; border-bottom:1px solid var(--line); transition:background .15s; min-width:0}
   .crow.open{background:#FCFCFD}
   .chead{display:flex; align-items:stretch}
   .cpick{flex:0 0 auto; display:flex; align-items:center; justify-content:center; width:44px; cursor:pointer}
   .cpick input{width:22px; height:22px; margin:0; accent-color:#B8934A; cursor:pointer}
   .cmain{
     flex:1; min-width:0; display:flex; align-items:center; gap:9px;
-    font-family:inherit; text-align:left; background:none; border:0; padding:9px 6px 9px 0;
+    font-family:inherit; text-align:left; background:none; border:0; padding:12px 6px 12px 0;
     cursor:pointer; color:inherit; -webkit-appearance:none; appearance:none;
   }
   .cthumb{
@@ -364,8 +364,8 @@
   .cl1{display:flex; align-items:center; gap:6px; min-width:0; line-height:1.3}
   .cprice{font-size:16px; font-weight:800; color:var(--navy); letter-spacing:-.3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .ctype{flex:0 0 auto; font-size:13px; font-weight:800; color:#39404F; background:var(--chip); border:1px solid var(--line); border-radius:6px; padding:1px 6px}
-  .cl2{display:block; font-size:14px; font-weight:700; color:#333A48; line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px}
-  .cl3{display:flex; align-items:center; gap:5px; min-width:0; margin-top:2px; font-size:13px; font-weight:700; color:var(--muted); line-height:1.35; white-space:nowrap; overflow:hidden}
+  .cl2{display:block; font-size:14px; font-weight:700; color:#333A48; line-height:1.45; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:3px}
+  .cl3{display:flex; align-items:center; gap:5px; min-width:0; margin-top:3px; font-size:13px; font-weight:700; color:var(--muted); line-height:1.4; white-space:nowrap; overflow:hidden}
   .cl3 i{font-style:normal; color:#B9BFCC}
   .cchip{flex:0 0 auto; font-size:13px; font-weight:800; color:#5E4B22; background:#FBF7EE; border:1px solid #EFE4CC; border-radius:5px; padding:0 5px}
   .ccaret{flex:0 0 auto; width:20px; text-align:center; color:#9AA1AF; font-size:13px; transition:transform .15s}
@@ -566,7 +566,7 @@
       {% endif %}
     </div>
     {% if items %}
-    <div class="chint">☑ 보고 싶은 매물을 체크하고 <b>방문 신청</b>을 누르세요. 매물을 누르면 상세 설명과 지도가 펼쳐집니다.</div>
+    <div class="chint">☑ 볼 매물을 체크하고 <b>방문 신청</b> — 매물을 누르면 상세 설명과 지도가 펼쳐집니다.</div>
     {% endif %}
 
     <div class="clist" id="briefList">
