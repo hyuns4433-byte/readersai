@@ -441,6 +441,12 @@ SCHEMA_SQLITE = [
         id TEXT PRIMARY KEY,
         payload TEXT NOT NULL,
         created_at TEXT NOT NULL)""",
+    # 매물사진첩 — 매물 하나(pkey)에 붙여 둔 사진 목록(JSON). 다음에 같은 매물을
+    # 손님에게 보낼 때 공유 모달이 자동으로 채워 준다.
+    """CREATE TABLE IF NOT EXISTS property_photos (
+        pkey TEXT PRIMARY KEY,
+        photos TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL DEFAULT '')""",
 ]
 
 SCHEMA_PG = [
@@ -549,6 +555,11 @@ SCHEMA_PG = [
         id TEXT PRIMARY KEY,
         payload TEXT NOT NULL,
         created_at TEXT NOT NULL)""",
+    # 매물사진첩 — 매물 하나(pkey)에 붙여 둔 사진 목록(JSON).
+    """CREATE TABLE IF NOT EXISTS property_photos (
+        pkey TEXT PRIMARY KEY,
+        photos TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL DEFAULT '')""",
 ]
 
 _schema_ready = {"done": False}
@@ -980,7 +991,7 @@ def _safe_next(nxt):
 # 로그인 없이 열어 두는 곳: 상태확인, 로그인/로그아웃, 손님 추천 링크, 정적 파일.
 PUBLIC_ENDPOINTS = {
     "healthz", "login", "do_login", "logout",
-    "view_share", "view_share_pdf", "share_unlock", "share_react", "static",
+    "view_share", "view_share_pdf", "share_unlock", "share_react", "static", "share_preview",
     "view_building_share", "view_building_share_pdf", "leaders_vcard",
 }
 
@@ -1114,6 +1125,19 @@ def share_columns():
         return set()
 
 
+def table_exists(name):
+    """표가 실제로 있는지(운영 Postgres·시험 SQLite 둘 다). healthz 점검용."""
+    try:
+        if USE_PG:
+            rows = q("SELECT table_name AS name FROM information_schema.tables "
+                     "WHERE table_name=?", (name,))
+            return bool(rows)
+        rows = q("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (name,))
+        return bool(rows)
+    except Exception:
+        return False
+
+
 HOUSING_NEW_COLS = ("status", "gone_date")
 
 
@@ -1133,6 +1157,7 @@ def healthz():
         missing += [c for c in COMP_NEW_COLS if c not in ccols]
         missing += [f"shares.{c}" for c in SHARE_NEW_COLS if c not in share_columns()]
         missing += [f"housing.{c}" for c in HOUSING_NEW_COLS if c not in hcols]
+        missing += [f"table.{t}" for t in ("property_photos",) if not table_exists(t)]
         return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"), seed=_seed_status,
                        commit=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],
                        excel=excel_ok,
@@ -1195,6 +1220,104 @@ def clean_share_photo(data):
     if not raw or len(raw) > SHARE_PHOTO_MAX_BYTES:
         return ""
     return f"{head},{b64}"
+
+
+# ---------------------------------------------------------------- 매물사진첩
+# 한 번 붙여 둔 매물 사진을 매물별로 기억해 두었다가, 다음에 같은 매물을 손님에게
+# 보낼 때 공유 모달이 자동으로 채워 준다. 키(pkey)는 매물을 가리키는 안정적인 값이다.
+#   mine:{id}           — 내 매물(리더스부동산, DB id가 그대로 남는다)
+#   article:{번호}      — 네이버 매물번호(경쟁 매물·주택처럼 우리 DB id가 바뀌는 매물)
+PROPERTY_KEY_RE = re.compile(r"^[a-z]{1,12}:[A-Za-z0-9._@:-]{1,80}$")
+PROPERTY_PHOTO_MAX_KEYS = 50    # 한 번에 조회하는 매물 키 수
+
+
+def clean_property_key(raw):
+    """매물사진첩 키를 안전하게 다듬는다(모양이 틀리면 빈 값)."""
+    s = str(raw or "").strip()
+    if not s or len(s) > 100 or not PROPERTY_KEY_RE.match(s):
+        return ""
+    return s
+
+
+def property_photo_key(item):
+    """매물 한 건의 사진첩 키 — 화면이 보내 준 key를 먼저 믿고, 없으면 매물번호로 만든다."""
+    key = clean_property_key(item.get("photo_key"))
+    if key:
+        return key
+    no = re.sub(r"[^0-9A-Za-z_-]", "", str(item.get("article_no") or ""))
+    if no:
+        return f"article:{no}"
+    return ""
+
+
+def save_property_photos(items):
+    """공유 링크에 첨부한 사진을 매물사진첩에 저장·갱신한다.
+
+    사진이 한 장도 없는 매물은 건드리지 않는다. 사진을 빼고 보냈다고 해서 사진첩의
+    사진까지 지워지면, 잠시 화면을 못 읽었을 때 애써 모아 둔 사진이 사라질 수 있다.
+    """
+    saved = 0
+    now = now_iso()
+    for it in items or []:
+        if not isinstance(it, dict):
+            continue
+        photos = [p for p in (it.get("photos") or []) if isinstance(p, str)]
+        if not photos:
+            continue
+        key = property_photo_key(it)
+        if not key:
+            continue
+        payload = json.dumps(photos[:SHARE_MAX_PHOTOS], ensure_ascii=False)
+        try:
+            x("INSERT INTO property_photos(pkey, photos, updated_at) VALUES(?,?,?)"
+              " ON CONFLICT(pkey) DO UPDATE SET photos=excluded.photos,"
+              " updated_at=excluded.updated_at",
+              (key, payload, now))
+            saved += 1
+        except Exception:
+            app.logger.exception("매물사진첩 저장 실패: %s", key)
+    return saved
+
+
+def stored_property_photos(keys):
+    """매물 키 목록의 사진첩 내용 → {키: [사진 data URL, ...]}."""
+    keys = [k for k in (clean_property_key(v) for v in keys) if k][:PROPERTY_PHOTO_MAX_KEYS]
+    if not keys:
+        return {}
+    marks = ",".join("?" for _ in keys)
+    try:
+        rows = q(f"SELECT pkey, photos FROM property_photos WHERE pkey IN ({marks})", tuple(keys))
+    except Exception:
+        app.logger.exception("매물사진첩 조회 실패")
+        return {}
+    out = {}
+    for r in rows:
+        try:
+            photos = json.loads(r.get("photos") or "[]")
+        except Exception:
+            photos = []
+        if not isinstance(photos, list):
+            photos = []
+        out[str(r.get("pkey"))] = [p for p in photos if isinstance(p, str)][:SHARE_MAX_PHOTOS]
+    return out
+
+
+@app.get("/api/property-photos")
+def api_property_photos():
+    """공유 모달이 미리 채울 매물 사진을 한 번에 가져간다(로그인한 팀원만).
+
+    /api/property-photos?keys=mine:12,article:2667892878
+    """
+    init_db()
+    raw = str(request.args.get("keys") or "")
+    keys = [k for k in (v.strip() for v in raw.split(",")) if k]
+    if not keys:
+        return jsonify(ok=True, items={}, count=0, stored=0)
+    if len(keys) > PROPERTY_PHOTO_MAX_KEYS:
+        return jsonify(ok=False, error=f"한 번에 {PROPERTY_PHOTO_MAX_KEYS}개까지 볼 수 있습니다."), 400
+    items = stored_property_photos(keys)
+    return jsonify(ok=True, items=items, count=len(items),
+                   stored=len([p for v in items.values() for p in v]))
 
 
 # ---------------------------------------------------------------- 리더스 명함 3종
@@ -1672,6 +1795,8 @@ def create_share():
             "lng": lng if lng else None,
             "photos": photos,
             "badge": badge,
+            # 매물사진첩 키 — 손님 화면에는 넘기지 않고 서버에서만 쓴다.
+            "photo_key": property_photo_key(it),
         })
     if not items:
         return jsonify(ok=False, error="유효한 매물이 없습니다."), 400
@@ -1710,6 +1835,11 @@ def create_share():
         (sid, title, json.dumps(items, ensure_ascii=False), now, client_name, pin,
          expires_at, 1 if hide else 0, json.dumps(cards, ensure_ascii=False), layout),
     )
+    # 첨부한 사진을 매물사진첩에도 쌓아 둔다 — 다음에 같은 매물을 보낼 때 자동으로 채워진다.
+    try:
+        save_property_photos(items)
+    except Exception:
+        app.logger.exception("매물사진첩 자동 저장 건너뜀: %s", sid)
     url = f"{_share_base_url()}/s/{sid}"
     return jsonify(
         ok=True, id=sid, url=url, count=len(items),
@@ -1816,6 +1946,40 @@ def _share_page(sid, row):
          "hide": bool(hide), "radius": SHARE_RADIUS_M if hide else 0}
         for it in view_items if it.get("lat") and it.get("lng")
     ]
+    return render_template("share.html", **ctx)
+
+
+@app.get("/s/_preview")
+def share_preview():
+    """(임시) 화면 확인용 — 실제 고객 자료 없이 가짜 매물 3건만 보여 준다."""
+    photo = "data:image/jpeg;base64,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"
+    items = [
+        {"mine": True, "name": "석촌동 274-2 1층 상가", "addr": "송파구 석촌동 274-2",
+         "dong": "석촌동", "type": "상가", "trade": "월세", "price": "2,000/150",
+         "pyeong": 15.0, "floor": "1/4", "elevator": "있음", "key_money": "3,000",
+         "memo": "대로변 코너. 주차 1대. 권리금 협의 가능.", "badge": "추천",
+         "source_url": "https://fin.land.naver.com/articles/2667892878",
+         "lat": 37.5015, "lng": 127.0960, "photos": [photo, photo]},
+        {"mine": False, "name": "방이동 122-17 3룸", "addr": "송파구 방이동 122-17",
+         "dong": "방이동", "type": "사무실", "trade": "매매", "price": "12억",
+         "area_excl": 99.0, "floor": "3/5", "memo": "역 3분. 즉시 입주.",
+         "lat": 37.5110, "lng": 127.1170, "photos": [photo], "badge": "급매"},
+        {"mine": False, "name": "잠실동 12-3 코너 상가", "addr": "송파구 잠실동 12-3",
+         "dong": "잠실동", "type": "상가", "trade": "월세", "price": "1,000/100",
+         "area_excl": 66.1, "floor": "1/5", "elevator": "없음",
+         "lat": 37.5130, "lng": 127.1000, "badge": "계약완료"},
+    ]
+    preview_items = _share_view_items(items, "preview", False)
+    ctx = {
+        "not_found": False, "expired": False, "locked": False, "pin_error": False,
+        "sid": "", "title": "미리보기 — 컴팩트 리스트", "created_at": "2026-12-15",
+        "client_name": "김 사장", "hide_exact_addr": False, "has_pin": False,
+        "expires_at": "2026-12-29T00:00:00", "count": len(preview_items),
+        "cards": _share_card_views(["joo_commercial", "hwang"]), "housing_only": False,
+        "layout": "compact", "items": preview_items, "reactions": {},
+        "map_items": [{"idx": it["idx"], "name": it["name"], "lat": it["lat"], "lng": it["lng"],
+                       "hide": False, "radius": 0} for it in preview_items],
+    }
     return render_template("share.html", **ctx)
 
 

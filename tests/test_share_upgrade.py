@@ -94,6 +94,11 @@ def meters(a, b):
     return 2 * r * math.asin(math.sqrt(h))
 
 
+def markup(body):
+    """화면 본문(스크립트 전) — 큰 글씨형 버튼 코드가 섮이지 않게 글자만 본다."""
+    return body.split('<script src="https://unpkg.com/leaflet')[0]
+
+
 def main():
     leaders.app.config["TESTING"] = True
     admin = leaders.app.test_client()
@@ -128,8 +133,16 @@ def main():
     check("반경 50m" in body, "지도에 '반경 50m' 안내 문구")
     check("리더스부동산 공인중개사 × 리더스행정사 행정사가 함께 확인한 브리핑" in body,
           "신뢰 배지(두 분 협업) 보임")
-    check("보고싶어요" in body and "패스" in body, "손님 반응 버튼 보임")
-    check("궁금한 점이나 방문 가능 시간을 남겨 주세요" in body, "한 줄 메모 칸 보임")
+    # 2026-12-15 개편: 컴팩트 상세에서는 보고싶어요·패스 버튼을 빼고
+    # 왼쪽 체크박스 + 하단 '방문 신청'으로 일원화했다. 메모 칸·저장 버튼은 남긴다.
+    check("보고싶어요" not in markup(body) and "패스" not in markup(body),
+          "컴팩트 상세에 보고싶어요·패스 버튼이 없다")
+    check('class="rbtn' not in markup(body), "반응 버튼(rbtn) 자체가 없다")
+    check('class="cchk"' in body and "선택한 0건 방문 신청하기" in body,
+          "왼쪽 체크박스 + 하단 방문 신청 바로 일원화")
+    check('class="rnote"' in body and 'class="rnote-save"' in body, "매물별 메모 칸·저장 버튼은 유지")
+    check("이 매물에 궁금한 점을 남겨 주세요" in body, "메모 안내 문구")
+    check("네이버 광고 보기" not in body, "번지를 가린 링크에는 우리 매물 광고 링크도 없다")
     check("계약·조건 문의는 담당 중개사" in body, "예의 안내문 보임")
 
     pts = map_points(body)
@@ -195,7 +208,7 @@ def main():
     bad = admin.post("/api/shares", json={"title": "x", "items": ITEMS, "pin": "12"})
     check(bad.status_code == 400, "4자리가 아닌 비밀번호는 400")
 
-    print("[5] 손님 반응 — 보고싶어요 / 패스 / 메모")
+    print("[5] 손님 반응 API — 보고싶어요 / 패스 / 메모 (큰 글씨형 버튼이 쓰는 길)")
     j5 = make_share(admin, title="반응 시험")
     sid5 = j5["id"]
     g = leaders.app.test_client()
@@ -306,8 +319,8 @@ def main():
 
     # 손님 화면 — 2026-12-15 개편 뒤 기본은 '컴팩트 리스트형'
     check("리더스 원스탑" in body9, "기본 화면은 컴팩트형(리더스 원스탑 박스)")
-    for phrase in ("010-8913-1255", "02-423-7797", "주현지 대표", "공인중개사",
-                   "리더스부동산", "리더스행정사"):
+    for phrase in ("010-8913-1255", "02-423-7797", "주현지", "(대표)",
+                   "공인중개사", "리더스부동산", "리더스행정사"):
         check(phrase in body9, f"원스탑 박스에 '{phrase}'")
     check("/leaders.vcf?card=joo_commercial" in body9 and "연락처 저장" in body9, "연락처 저장 버튼")
     check("leaders_directions.jpg" in body9 and "오시는 길" in body9, "약도 이미지·오시는 길 버튼")
@@ -343,6 +356,9 @@ def main():
     check(dir_open and "hidden" not in dir_open.group(0), "약도 영역은 접혀 있지 않다")
     check('id="briefMap"' in body92, "큰 글씨형은 한눈에 보는 위치 지도(전체 지도)를 쓴다")
     check('id="briefMap"' not in body9, "컴팩트형은 첫 화면에 전체 지도를 두지 않는다")
+    check("보고싶어요" in body92 and "패스" in body92,
+          "큰 글씨형은 예전처럼 보고싶어요·패스 버튼을 남긴다")
+    check('class="rnote-save"' in body92, "큰 글씨형도 메모 저장 버튼")
 
     # .vcf — 로그인 없이, UTF-8, 줄바꿈 CRLF
     vc = leaders.app.test_client().get("/leaders.vcf")
@@ -377,25 +393,29 @@ def main():
     check(j10["cards"] == ["joo_commercial"], f"cards 기본값 (실제 {j10['cards']})")
     code10, body10 = page(leaders.app.test_client(), j10["id"])
     check(code10 == 200, "기본 링크 화면 200")
-    check(biz_cards(body10) == ["joo_commercial"], "기본은 주현지 대표 상업용 명함 한 장")
-    check("010-8913-1255" in body10 and "주현지 대표" in body10, "원스탑 박스에 담당자")
-    check('data-card="hwang"' not in body10 and "hyunscar@naver.com" not in body10
-          and "010-4433-9192" not in body10, "기본 화면에 황재현 이사 명함은 없다")
+    check('class="biz-card"' not in body10, "컴팩트형에는 긴 명함 카드가 없다(원스탑 박스로 대신)")
+    check("010-8913-1255" in body10 and "공인중개사 주현지(대표)" in body10, "원스탑 박스에 담당자")
+    check('data-card="hwang"' not in body10 and "hyunscar@naver.com" not in body10,
+          "기본 화면에 황재현 이사 명함 카드는 없다")
     check("/leaders.vcf?card=joo_commercial" in body10, "기본 명함의 연락처 저장 주소")
 
     j10h = make_share(admin, title="주택 손님", cards=["joo_housing"])
     check(j10h["cards"] == ["joo_housing"], "주택용만 선택")
     code10h, body10h = page(leaders.app.test_client(), j10h["id"])
-    check(code10h == 200 and biz_cards(body10h) == ["joo_housing"], "주택용 명함 한 장만 보인다")
+    check(code10h == 200 and 'class="biz-card"' not in body10h, "주택용 링크 화면 200(컴팩트)")
+    check("/leaders.vcf?card=joo_housing" in body10h, "주택용 명함의 연락처 저장 주소")
     check("가락로 79, 1F" in body10h, "주택용 명함의 주소(1F) — 약도 시트")
     body10h_main = body10h.split("<footer>")[0]
-    check("주현지 대표" in body10h_main and "인허가 · 권리분석 (황재현 이사)" not in body10h_main,
+    check("공인중개사 주현지(대표)" in body10h_main and "공인중개사 황재현(이사)" not in body10h_main,
           "원스탑 박스는 주현지 대표 한 명만, 행정사 줄 없음")
     check("황재현" not in body10h and "010-4433-9192" not in body10h, "주택 손님 화면에 행정사 명함 없음")
     check("공인중개사가 직접 확인한 브리핑" in body10h
           and "리더스행정사 행정사가 함께" not in body10h,
           "주택용만 고르면 신뢰 띠도 주택 손님에 맞춘다")
     check("리더스행정사 협업" not in body10h, "안내문에서도 행정사 협업 문구를 뺀다")
+    check("02-418-3660" not in body10h and "010-4433-9192" not in body10h,
+          "주택 손님 원스탑 박스에 행정사 연락처가 없다")
+    check("02-423-7797" in body10h and "010-8913-1255" in body10h, "주택 손님 박스에 부동산 번호")
     check("행정사" not in j10h["kakao_text"], f"주택용 카톡 문구에 행정사가 없다")
     check("공인중개사가 권리·건축물대장을 직접 확인" in j10h["kakao_text"], "주택용 카톡 신뢰 문구")
 
@@ -404,7 +424,8 @@ def main():
           f"고른 순서와 상관없이 정해진 차례 (실제 {j10a['cards']})")
     code10a, body10a = page(leaders.app.test_client(), j10a["id"])
     check(code10a == 200, "세 장 링크 200")
-    check(biz_cards(body10a) == ["joo_commercial", "joo_housing", "hwang"], "세 장이 차례대로")
+    check("공인중개사 주현지(대표)" in body10a and "공인중개사 황재현(이사)" in body10a
+          and "행정사 황재현" in body10a, "원스탑 박스에 두 분 연락처")
     for phrase in ("010-8913-1255", "010-4433-9192", "황재현", "이사", "공인중개사 · 행정사"):
         check(phrase in body10a, f"세 장 화면에 '{phrase}'")
     check(body10a.count('href="/leaders.vcf?card=') == 3, "명함마다 연락처 저장 링크")
@@ -416,7 +437,7 @@ def main():
     check(j10u["cards"] == ["joo_commercial"], "모르는 값이면 기본 명함")
     leaders.x("UPDATE shares SET cards='' WHERE id=?", (j10u["id"],))
     code10u, body10u = page(leaders.app.test_client(), j10u["id"])
-    check(code10u == 200 and biz_cards(body10u) == ["joo_commercial"],
+    check(code10u == 200 and "/leaders.vcf?card=joo_commercial" in body10u,
           "옛 링크(cards 비어 있음)도 기본 명함으로 열린다")
 
     rows10 = {it["id"]: it for it in admin.get("/api/shares").get_json()["items"]}
@@ -535,22 +556,42 @@ def main():
     check("invalidateSize" in body13, "펼칠 때 지도 크기를 다시 잡는다(invalidateSize)")
     check("ensureItemMap" in body13, "지도는 펼칠 때 처음 그린다")
 
+    # 상세 안의 반응 버튼은 없고, 매물마다 메모 칸+저장 버튼은 남는다
+    check('class="rbtn' not in body13, "상세에 보고싶어요·패스 버튼이 없다")
+    check(body13.count('class="rnote"') == 3, "매물 3건 모두 메모 칸")
+    check(body13.count('class="rnote-save"') == 3, "매물 3건 모두 메모 저장 버튼")
+    check("네이버 광고 보기" not in body13 and "원문 보기" not in body13,
+          "번지 가린 링크에는 광고·원문 링크가 없다")
+
     # 하단 고정 바 + 방문 신청 시트 → 기존 피드백 API 로 보낸다
     check('id="pickbar"' in body13 and 'id="pickbar" hidden' in body13, "선택 전에는 숨긴 하단 바")
     check("선택한 0건 방문 신청하기" in body13, "하단 바 문구: 선택한 N건 방문 신청하기")
     check('id="visitModal"' in body13 and 'id="visitTime"' in body13 and 'id="visitMemo"' in body13,
           "방문 희망 시간·메모 입력 칸")
+    check('value="주차 가능합니다. "' in body13.split('id="visitMemo"')[1].split(">")[0],
+          "방문 신청 메모 기본값: '주차 가능합니다. '")
+    check('var VISIT_MEMO_DEFAULT = "주차 가능합니다. "' in body13,
+          "시트를 다시 열어도 기본 메모가 다시 들어간다")
     check('id="visitSend"' in body13, "신청 보내기 버튼")
     check('return "/s/" + encodeURIComponent(SID) + "/react"' in body13,
           "방문 신청은 기존 피드백 API(/s/<id>/react)로 보낸다")
     check('action: "want", value: true' in body13 and 'action: "note", note: note' in body13,
           "신청한 매물은 보고싶어요+메모로 남긴다")
 
-    # 원스탑 박스 — 명함·약도·안내를 한 칸에
+    # 원스탑 박스 — 2026-12-15 지시대로 두 사무실 연락처·법정 표시사항을 한 칸에
     check('class="os"' in body13, "리더스 원스탑 박스")
-    check("리더스부동산</b><i>중개 · 매물 상담" in body13, "원스탑: 리더스부동산(중개) 줄")
-    check("리더스행정사</b><i>인허가 · 권리분석" in body13, "원스탑: 리더스행정사(인허가·권리분석) 줄")
-    check("010-8913-1255" in body13 and "02-423-7797" in body13, "원스탑: 두 대표 번호")
+    check("리더스부동산</b><i>ㅣ 중개.인허가.권리분석</i>" in body13, "원스탑: 리더스부동산 줄")
+    check("리더스행정사</b><i>ㅣ 상업용 전문중개. 인,허가전문.행정자문.행정대행.출입국visa</i>" in body13,
+          "원스탑: 리더스행정사 줄(상업용 전문중개·인허가·행정자문·행정대행·출입국visa)")
+    for row in ("리더스부동산", "02-423-7797", "공인중개사 주현지(대표)", "010-8913-1255",
+                "공인중개사 황재현(이사)", "010-4433-9192",
+                "리더스 행정사사무소", "02-418-3660", "행정사 황재현"):
+        check(row in body13, f"원스탑 줄에 '{row}'")
+    check("주소: 서울 송파구 가락로79, 1층 106호 · 부동산등록번호 11710-2019-00198" in body13,
+          "법정 표시사항(주소·부동산등록번호)")
+    check("주차장안내 : 가락로79번지. 동일 건물뒤편에 있으며 방문 전화주시면 차단기 열어드립니다." in body13,
+          "주차장 안내 문구")
+    check('class="os-legal"' in body13, "법정 표시사항은 작은 글씨 칸으로")
     check('id="dirOpen"' in body13 and 'id="dirModal"' in body13,
           "'오시는 길/약도'는 버튼을 누르면 편다")
     check("leaders_directions.jpg" in body13 and "leaders_card.jpg" in body13,
@@ -559,7 +600,13 @@ def main():
     check("연락처 저장" in body13 and "/leaders.vcf?card=joo_commercial" in body13,
           "원스탑: 연락처 저장(.vcf)")
     check("계약·조건 문의는 담당 중개사" in body13, "우회계약 방지 안내 1줄")
-    check(body13.count('class="osb') == 3, "원스탑 작은 버튼 3개(전화·오시는 길·연락처)")
+    check(body13.count('class="osb') == 2, "원스탑 작은 버튼 2개(오시는 길·연락처)")
+    # 주현지 대표 번호는 박스 한 곳에만 — 하단 고정 바·footer 에서 중복을 뻼다
+    check(body13.count("010-8913-1255") == 1,
+          f"010-8913-1255 는 박스에 한 번만 (실제 {body13.count('010-8913-1255')}번)")
+    check(body13.count("02-423-7797") == 1, "02-423-7797 도 한 번만")
+    check("010-8913-1255</span>" not in body13.split('<footer>')[1].split('</footer>')[0],
+          "footer 에 전화번호를 되풀이하지 않는다")
     body13_markup = body13.split("</style>")[1]
     check('class="biz-card"' not in body13_markup and 'id="bizDir"' not in body13_markup,
           "컴팩트형에는 긴 명함 카드·약도 펄침이 없다")
@@ -647,6 +694,11 @@ def main():
     check("SHARE_PHOTO_MAX = 4" in home14 and "photos = sharePhotosFor(key)" in home14,
           "매물마다 최대 4장·payload 에 photos 로 담는다")
     check("renderSharePhotos()" in home14, "고른 사진을 창에 바로 보여 준다")
+    check("photoKeyFor" in home14 and "hydratePropertyPhotos" in home14,
+          "매물사진첩에서 기존 사진을 자동으로 채운다")
+    check("/api/property-photos" in home14, "사진첩 조회 API 를 부른다")
+    check("copy.photo_key = photoKeyFor(key, it)" in home14, "매물 키(photo_key)를 함께 보낸다")
+    check("PROP_PHOTOS_TOUCHED" in home14, "손님이 직접 고친 사진은 사진첩으로 덮어쓰지 않는다")
 
 
     print("[15] 매물 배지 — 썸네일 대각선 리본·모르는 값·큰 글씨형")
@@ -688,6 +740,75 @@ def main():
     check("배지 없음" in home15, "'배지 없음'(빈 값) 선택지")
     check('sel.className = "phsel"' in home15, "매물마다 배지 셀렉트")
     check("copy.badge = SHARE_BADGES[key]" in home15, "고른 배지를 item.badge 로 보낸다")
+
+    print("[16] 네이버 광고 보기 — 우리 매물에만, 번지 가리기를 끈 링크에서")
+    ITEMS16 = [
+        dict(ITEMS13[0], source_url="https://fin.land.naver.com/articles/2667892878"),
+        dict(ITEMS13[1], source_url="https://new.land.naver.com/offices?articleNo=2667402500"),
+    ]
+    j16 = make_share(admin, title="광고 링크", items=ITEMS16, hide_exact_addr=False)
+    code16, body16 = page(leaders.app.test_client(), j16["id"])
+    check(code16 == 200, f"광고 링크 화면 {code16}")
+    check(body16.count("네이버 광고 보기") == 1, "우리 매물에만 '네이버 광고 보기' 버튼")
+    check("fin.land.naver.com/articles/2667892878" in body16, "우리 매물 네이버 광고로 연결")
+    check("2667402500" not in body16 and "new.land.naver.com" not in body16,
+          "타부동산(공동중개) 매물의 네이버 링크는 숨긴다(우회 계약 방지)")
+    check("원문 보기" not in body16, "'원문 보기' 대신 '네이버 광고 보기'")
+    j16h = make_share(admin, title="광고 링크 가림", items=ITEMS16)
+    _, body16h = page(leaders.app.test_client(), j16h["id"])
+    check("네이버 광고 보기" not in body16h and "2667892878" not in body16h,
+          "번지 가리기 링크에는 우리 매물 광고 링크도 없다")
+    home16 = admin.get("/").get_data(as_text=True)
+    check("번지 가리기를 끈 링크에서만 나옵니다" in home16, "링크 만들기 창에 광고 버튼 안내")
+
+    print("[17] 매물사진첩(property_photos) — 공유 때 자동 저장·다음에 자동 채움")
+    KEY = "mine:777"
+    j17 = make_share(admin, title="사진첩 저장",
+                     items=[dict(ITEMS13[0], photos=[TINY_JPEG, TINY_JPEG], photo_key=KEY)])
+    r = admin.get("/api/property-photos?keys=" + KEY)
+    check(r.status_code == 200, f"사진첩 조회 {r.status_code}")
+    got = (r.get_json() or {}).get("items", {}).get(KEY) or []
+    check(len(got) == 2 and got[0].startswith("data:image/jpeg;base64,"),
+          "공유 때 붙인 사진 2장이 매물사진첩에 저장된다")
+
+    make_share(admin, title="사진첩 유지", items=[dict(ITEMS13[0], photo_key=KEY)])
+    got2 = admin.get("/api/property-photos?keys=" + KEY).get_json()["items"][KEY]
+    check(len(got2) == 2, "사진 없이 다시 보낸 링크는 사진첩을 지우지 않는다")
+
+    make_share(admin, title="사진첩 갱신",
+               items=[dict(ITEMS13[0], photos=[TINY_JPEG] * 3, photo_key=KEY)])
+    got3 = admin.get("/api/property-photos?keys=" + KEY).get_json()["items"][KEY]
+    check(len(got3) == 3, "새로 담은 사진으로 갱신된다")
+
+    # 매물번호 키 — photo_key가 없으면 article_no로 만든다(경제·주택 매물)
+    make_share(admin, title="매물번호 키",
+               items=[dict(ITEMS13[2], photos=[TINY_JPEG], article_no="2667402500")])
+    gotA = admin.get("/api/property-photos?keys=article:2667402500").get_json()["items"]
+    check(len(gotA.get("article:2667402500") or []) == 1, "매물번호(article:…)로도 사진첩에 쌓인다")
+
+    make_share(admin, title="사진 검사", items=[dict(
+        ITEMS13[0], photo_key="mine:778",
+        photos=["data:text/plain;base64,aGk=", TINY_JPEG])])
+    gotB = admin.get("/api/property-photos?keys=mine:778").get_json()["items"].get("mine:778") or []
+    check(len(gotB) == 1, "사진이 아닌 값은 사진첩에 저장하지 않는다")
+
+    check(admin.get("/api/property-photos?keys=mine:999999").get_json()["items"] == {},
+          "저장된 사진이 없는 매물은 빈 목록")
+    many = ",".join("mine:%d" % i for i in range(51))
+    check(admin.get("/api/property-photos?keys=" + many).status_code == 400,
+          "한 번에 51개 키는 400")
+    check(leaders.app.test_client().get("/api/property-photos?keys=" + KEY).status_code == 401,
+          "로그인 없이는 사진첩 조회 401")
+    check(admin.get("/api/property-photos").status_code == 200, "키가 없으면 빈 결과 200")
+
+    _, body17 = page(leaders.app.test_client(), j17["id"])
+    check(KEY not in body17 and "photo_key" not in body17, "손님 화면에 내부 사진첩 키가 없다")
+    check("매물 사진 2장" in body17, "사진첩에 저장된 사진이 손님 화면에도 보인다")
+
+    hz = admin.get("/healthz").get_json()
+    check(hz["ok"] is True, "healthz ok")
+    check(hz["columns"]["ok"] is True and "table.property_photos" not in hz["columns"]["missing"],
+          "healthz가 property_photos 표를 확인한다")
 
     print("\n모두 통과")
 

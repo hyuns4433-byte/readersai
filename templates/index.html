@@ -1355,7 +1355,7 @@
         <label class="chk"><input id="shareHide" type="checkbox" checked> 상세 번지수 가리기 <em>권장</em></label>
       </div>
     </div>
-    <div class="hint">0일이면 기간 제한 없이 열립니다. 번지수를 가리면 주소의 지번이 '일대'로 바뀌고, 지도 핀도 동네 블록 기준으로 옮겨 보입니다.</div>
+    <div class="hint">0일이면 기간 제한 없이 열립니다. 번지수를 가리면 주소의 지번이 '일대'로 바뀌고, 지도 핀도 동네 블록 기준으로 옮겨 보입니다. 우리 매물의 '네이버 광고 보기' 버튼은 광고에 정확한 주소가 드러나므로 번지 가리기를 끈 링크에서만 나옵니다.</div>
     <div class="fld">
       <label>포함할 명함 선택 <span style="font-weight:500;color:var(--muted)">(여러 장 가능)</span></label>
       <div class="cardpicks">
@@ -1368,7 +1368,7 @@
     <div class="fld">
       <label>매물 사진 <span style="font-weight:500;color:var(--muted)">(선택 · 내·외부 사진)</span></label>
       <div class="photolist" id="sharePhotos"></div>
-      <div class="hint" style="margin:6px 2px 0">휴대폰 갤러리에서 바로 고르시면 400px JPEG로 줄여 담습니다(위치정보 EXIF 삭제). 첫 사진이 손님 목록의 썸네일로 보입니다. 매물마다 최대 4장.</div>
+      <div class="hint" style="margin:6px 2px 0">휴대폰 갤러리에서 바로 고르시면 400px JPEG로 줄여 담습니다(위치정보 EXIF 삭제). 첫 사진이 손님 목록의 썸네일로 보입니다. 매물마다 최대 4장. 한 번 담은 사진은 매물사진첩에 저장되어, 다음에 같은 매물을 고르면 자동으로 채워집니다(여기서 빼고 더할 수 있습니다).</div>
     </div>
     <div class="fld">
       <label>손님 화면 모드</label>
@@ -1782,6 +1782,7 @@
         key_money: l.key_money || "",
         elevator: l.elevator || "",
         source_url: l.source_url || "",
+        article_no: l.article_no || "",
         lat: null, lng: null
       }, card, cb.checked);
     });
@@ -2278,6 +2279,7 @@
         floor: x.f || "",
         memo: x.s || "",
         elevator: x.el || "",
+        article_no: x.n || "",
         lat: x.la || null,
         lng: x.ln || null
       }, card, cb.checked);
@@ -4787,6 +4789,7 @@
         addr: x.addr || "", dong: x.dong || "", type: x.htype || "", trade: x.deal || "",
         price: hPriceText(x), pyeong: x.py || null, area_excl: x.m2 || null,
         floor: x.floor || "", memo: x.desc || "", elevator: "",
+        article_no: x.no || "",
         lat: x.lat || null, lng: x.lng || null
       }, card, cb.checked);
     });
@@ -5700,6 +5703,52 @@
   var SHARE_BADGE_OPTIONS = ["", "추천", "급매", "강추", "최상", "무권리", "계약완료"];
   function sharePhotosFor(key){ return SHARE_PHOTOS[key] || []; }
 
+  /* 매물사진첩 키 — 같은 매물이면 늘 같은 키가 나오게 한다.
+     내 매물은 DB id(mine:{id}), 경쟁·주택 매물은 네이버 매물번호(article:{번호}). */
+  function photoKeyFor(pkey, item){
+    if (item && item.mine && pkey && pkey.indexOf("l:") === 0) return "mine:" + pkey.slice(2);
+    var no = item && item.article_no ? String(item.article_no).replace(/[^0-9A-Za-z_-]/g, "") : "";
+    if (no) return "article:" + no;
+    return "";
+  }
+  /* 사진첩에서 이미 불러온 매물, 손님이 방금 직접 고친 매물은 다시 덮어쓰지 않는다. */
+  var PROP_PHOTOS_LOADED = {};
+  var PROP_PHOTOS_TOUCHED = {};
+  var PROP_PHOTOS_FETCHING = false;
+  var PROP_PHOTOS_AGAIN = false;
+
+  /* 이전에 같은 매물에 붙여 둔 사진을 서버 사진첩에서 받아 미리 채운다. */
+  function hydratePropertyPhotos(){
+    if (!window.fetch || !PICKED.size) return;
+    if (PROP_PHOTOS_FETCHING){ PROP_PHOTOS_AGAIN = true; return; }
+    var keys = [], seen = {};
+    PICKED.forEach(function(item, key){
+      if (PROP_PHOTOS_TOUCHED[key] || PROP_PHOTOS_LOADED[key]) return;
+      var pk = photoKeyFor(key, item);
+      if (!pk || seen[pk]) return;
+      seen[pk] = true; keys.push(pk);
+    });
+    if (!keys.length) return;
+    PROP_PHOTOS_FETCHING = true;
+    fetch("/api/property-photos?keys=" + encodeURIComponent(keys.join(",")), { credentials: "same-origin" })
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        PROP_PHOTOS_FETCHING = false;
+        if (!j || !j.ok || !j.items) return;
+        PICKED.forEach(function(item, key){
+          var pk = photoKeyFor(key, item);
+          if (!pk || !(pk in j.items)) return;
+          if (PROP_PHOTOS_TOUCHED[key]) return;
+          var got = (j.items[pk] || []).slice(0, SHARE_PHOTO_MAX);
+          if (got.length && !(SHARE_PHOTOS[key] || []).length) SHARE_PHOTOS[key] = got;
+          PROP_PHOTOS_LOADED[key] = 1;
+        });
+        renderSharePhotos();
+        if (PROP_PHOTOS_AGAIN){ PROP_PHOTOS_AGAIN = false; hydratePropertyPhotos(); }
+      })
+      .catch(function(){ PROP_PHOTOS_FETCHING = false; });
+  }
+
   function resizePhoto(file){
     return new Promise(function(resolve, reject){
       if (!file || !/^image\//.test(file.type || "")){
@@ -5744,6 +5793,7 @@
       var cur = SHARE_PHOTOS[key] || [];
       srcs.forEach(function(s){ if (s && cur.length < SHARE_PHOTO_MAX) cur.push(s); });
       SHARE_PHOTOS[key] = cur;
+      PROP_PHOTOS_TOUCHED[key] = 1;
       renderSharePhotos();
       if (cur.length) toast("사진 " + cur.length + "장을 담았습니다. (400px JPEG)");
     });
@@ -5855,6 +5905,7 @@
       var arr = SHARE_PHOTOS[key] || [];
       arr.splice(i, 1);
       SHARE_PHOTOS[key] = arr;
+      PROP_PHOTOS_TOUCHED[key] = 1;
       renderSharePhotos();
     });
   }
@@ -5889,6 +5940,8 @@
       if (card) card.classList.remove("picked");
     }
     updatePickBar();
+    var sheet = $("shareModal");
+    if (sheet && !sheet.hidden) { renderSharePhotos(); hydratePropertyPhotos(); }
   }
   function resetShareModal(){
     lastShareUrl = "";
@@ -5902,6 +5955,7 @@
     resetShareCards();
     resetShareLayout();
     renderSharePhotos();
+    hydratePropertyPhotos();
     $("shareResult").hidden = true;
     $("shareUrlBox").textContent = "";
     if ($("shareKakao")) $("shareKakao").value = "";
@@ -5929,6 +5983,7 @@
         var copy = {};
         Object.keys(it).forEach(function(k){ copy[k] = it[k]; });
         copy.photos = sharePhotosFor(key).slice(0, SHARE_PHOTO_MAX);
+        copy.photo_key = photoKeyFor(key, it);
         copy.badge = SHARE_BADGES[key] || "";
         return copy;
       })
