@@ -362,7 +362,7 @@
   }
   .cthumb img{width:100%; height:100%; object-fit:cover; display:block}
   .cthumb .n{
-    position:absolute; left:2px; bottom:2px; min-width:17px; height:17px; padding:0 4px;
+    position:absolute; right:2px; bottom:2px; min-width:17px; height:17px; padding:0 4px;
     border-radius:5px; background:rgba(30,36,51,.84); color:var(--gold-soft);
     font-size:13px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; line-height:1;
   }
@@ -621,8 +621,8 @@
       {% set r = reactions.get(it.idx|string) or {} %}
       {% set specs = [] %}
       {% if it.floor %}{% set _ = specs.append(it.floor ~ '층') %}{% endif %}
-      {% if it.pyeong %}{% set _ = specs.append('전용 ' ~ ('%.1f'|format(it.pyeong)) ~ '평(' ~ ('%.1f'|format(it.pyeong * 3.305785)) ~ '㎡)') %}
-      {% elif it.area_excl %}{% set _ = specs.append('전용 ' ~ ('%.1f'|format(it.area_excl / 3.305785)) ~ '평(' ~ ('%.1f'|format(it.area_excl)) ~ '㎡)') %}{% endif %}
+      {% if it.pyeong %}{% set _ = specs.append(('%.1f'|format(it.pyeong)) ~ '평(' ~ ('%.1f'|format(it.pyeong * 3.305785)) ~ '㎡)') %}
+      {% elif it.area_excl %}{% set _ = specs.append(('%.1f'|format(it.area_excl / 3.305785)) ~ '평(' ~ ('%.1f'|format(it.area_excl)) ~ '㎡)') %}{% endif %}
       {% if it.elevator %}{% set _ = specs.append('엘베 ' ~ it.elevator) %}{% endif %}
       <article class="crow" data-idx="{{ it.idx }}" id="item{{ it.idx }}">
         <div class="chead">

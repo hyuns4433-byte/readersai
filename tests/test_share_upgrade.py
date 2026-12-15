@@ -516,8 +516,8 @@ def main():
     check("월세 2,000/150" in body13, "1줄: 굵은 가격(월세 2,000/150)")
     check("매매 12억" in body13, "1줄: 매매도 가격 앞에 붙는다")
     check('class="ctype">상가<' in body13 and 'class="ctype">사무실<' in body13, "1줄: 유형 배지")
-    check("1/4층" in body13 and "전용 15.0평(49.6㎡)" in body13 and "엘베 있음" in body13,
-          "3줄: 층·전용평수(㎡)·엘베")
+    check("1/4층" in body13 and "15.0평(49.6㎡)" in body13 and "엘베 있음" in body13,
+          "3줄: 층·전용평수(평+㎡)·엘베")
     check("권리금 3,000" in body13, "3줄: 핵심 태그(권리금)")
     check('class="cl2">석촌동 일대 1층 상가<' in body13, "2줄: 핵심 위치·제목 한 줄")
     check("white-space:nowrap" in body13.split(".cl2{")[1].split("}")[0]
