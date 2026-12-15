@@ -6202,21 +6202,27 @@ def _smart_take_addr(s):
             rest = _cut(rest, m)
 
     if not a["jibun"] and not a["road"]:
-        # '방이동 62'·'삼전동 180' — 동네 바로 뒤 숫자 하나는 지번(번지)으로 본다.
+        # '방이동 62'·'삼전동 180 22'(음성 인식이 '-'를 빠뜨림) — 동네 뒤 숫자는 지번으로 본다.
         for alias, _dong in SMART_DONG_ALIASES:
             m = re.search(re.escape(alias) + r"\s*(\d{1,3})(?!\d)", rest)
             if not m or _ADDR_UNIT_AFTER.match(rest[m.end():]):
                 continue
-            a["jibun"].append({"main": str(int(m.group(1))), "sub": "",
-                               "label": str(int(m.group(1)))})
-            rest = rest[:m.start(1)] + " " + rest[m.end(1):]
+            main = str(int(m.group(1)))
+            sub, end = "", m.end()
+            m2 = re.match(r"\s*(\d{1,4})(?!\d)", rest[m.end():])
+            if m2 and not _ADDR_UNIT_AFTER.match(rest[m.end() + m2.end():]):
+                sub = str(int(m2.group(1)))
+                end = m.end() + m2.end()
+            a["jibun"].append({"main": main, "sub": sub,
+                               "label": f"{main}-{sub}" if sub else main})
+            rest = rest[:m.start(1)] + " " + rest[end:]
             break
 
     return a, rest
 
 
 def _smart_addr_hit(it, a):
-    """주소 조건에 맞으면 (점수, 보여 줄 말). 정확히 같은 번지 72, 부분 36~50."""
+    """주소 조건에 맞으면 (점수, 보여 줄 말, 'jibun'|'road'). 정확히 같은 번지 72, 부분 36~50."""
     best = None
 
     def keep(v):
@@ -6239,23 +6245,23 @@ def _smart_addr_hit(it, a):
                 if rp["street"] != want["street"]:
                     continue
                 if rp["no"] == want["no"] and rp["sub"] == want["sub"]:
-                    return (72, want["label"])
+                    return (72, want["label"], "road")
                 # 번지를 빠뜨렸거나('백제고분로45길') '32-17'을 '32'로만 말한 경우만 부분으로
                 if (not want["no"] or (rp["no"] and rp["no"] == want["no"])
                         or (not rp["no"] and not strict)):
-                    keep((44, want["label"]))
+                    keep((44, want["label"], "road"))
         jp = _smart_jibun_parts(jt)
         if jp and (not strict or jp["sub"]):
             for want in a.get("jibun") or []:
                 if jp["main"] != want["main"]:
                     continue
                 if want["sub"] and jp["sub"] == want["sub"]:
-                    return (72, want["label"])
+                    return (72, want["label"], "jibun")
                 if not want["sub"]:
                     # '방이동 62'처럼 번지만 말했을 때 — 62-12까지 보여 준다.
-                    keep((50, want["label"]))
+                    keep((50, want["label"], "jibun"))
                 elif not jp["sub"]:
-                    keep((36, want["label"]))
+                    keep((36, want["label"], "jibun"))
     return best
 
 
@@ -6554,24 +6560,30 @@ def _smart_match_score(it, p):
     hay = " ".join(str(it.get(k) or "") for k in
                    ("name", "addr", "memo", "realtor", "agent", "type"))
 
+    # 주소(지번·도로명)를 말했으면 그 주소의 매물만 — 정확히 같은 번지가 가장 위.
+    addr_cond = p.get("addr") or {}
+    addr_got = None
+    if addr_cond.get("jibun") or addr_cond.get("road"):
+        addr_got = _smart_addr_hit(it, addr_cond)
+        if not addr_got:
+            return None
+
     if p["dongs"]:
         if not any((d in dong) or (d in addr) for d in p["dongs"]):
-            return None
-        score += 30
-        why.append(dong or p["dongs"][0])
+            # 도로명이 정확히 같은 매물이면 동네 이름이 조금 달라도 보여 준다.
+            if not (addr_got and addr_got[2] == "road"):
+                return None
+        else:
+            score += 30
+            why.append(dong or p["dongs"][0])
 
     # 같은 조건이면 우리 매물을 먼저 보여 준다.
     if it.get("kind") == "listing":
         score += 3
 
-    # 주소(지번·도로명)를 말했으면 그 주소의 매물만 — 정확히 같은 번지가 가장 위.
-    addr = p.get("addr") or {}
-    if addr.get("jibun") or addr.get("road"):
-        got = _smart_addr_hit(it, addr)
-        if not got:
-            return None
-        score += got[0]
-        why.append(got[1])
+    if addr_got:
+        score += addr_got[0]
+        why.append(addr_got[1])
 
     # 건물명('금양빌딩')을 말했으면 그 이름이 주소·매물명·메모에 있는 것만.
     if p.get("bldg"):

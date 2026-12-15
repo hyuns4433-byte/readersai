@@ -345,6 +345,13 @@ def main():
     p = leaders.parse_smart_match_query("방이동 62")
     check(p["addr"]["jibun"] and p["addr"]["jibun"][0]["main"] == "62" and p["deposit"] is None,
           f"'방이동 62'는 번지: {p['addr']['jibun']}")
+    p = leaders.parse_smart_match_query("삼전동 180 22")
+    check(p["addr"]["jibun"] and p["addr"]["jibun"][0]["sub"] == "22" and p["deposit"] is None,
+          f"음성 인식이 '-'를 빠뜨려도 번지: {p['addr']['jibun']}")
+    p = leaders.parse_smart_match_query("삼전동 180 22평")
+    check(p["addr"]["jibun"] and p["addr"]["jibun"][0]["sub"] == ""
+          and p["pyeong"] and p["pyeong"]["target"] == 22.0,
+          f"'180 22평'의 22는 평수: {p['addr']['jibun']} / {p['pyeong']}")
 
     print("[14] 주소로 찾기 — 지번")
     jibun_180 = listing(c, "삼전동 180-22 상가", "삼전동", "상가", "월세", "1,000/90", 12.0, "1/3",
@@ -396,8 +403,12 @@ def main():
     jj, rows = hit("석촌동 157-4 2층")
     check([r["id"] for r in rows if r["kind"] == "listing"] == [],
           f"층이 어긋나면 빠진다 (실제 {[r['id'] for r in rows]})")
-    jj, rows = hit("삼전동 180-22 매매")
+    jj, rows = hit("방이동 62-12 매매")
     check(rows == [], f"거래가 어긋나면 빠진다 (실제 {len(rows)}건)")
+    # 지번은 동네마다 겹치므로 동네가 어긋나면 다른 동네 번지를 끌어오지 않는다.
+    jj, rows = hit("방이동 157-4")
+    check(all("157-4" not in (r.get("addr") or "") for r in rows),
+          f"동네가 어긋나는 지번은 다른 동을 끌어오지 않는다 (실제 {[r.get('addr') for r in rows]})")
 
     print("[15] 주소로 찾기 — 도로명")
     for q in ("백제고분로32길 3", "백제고분로 32길 3", "백제고분로32길3"):
@@ -410,6 +421,10 @@ def main():
               f"{q!r}: 알약 {jj.get('summary_chips')}")
     jj, rows = hit("백제고분로32길 3 2층")
     check([r["id"] for r in rows if r["kind"] == "listing"] == [road_32], "도로명+층")
+    # 도로명은 도시에서 하나뿐 — 동네 이름을 잘못 붙여 말해도 정확한 도로명이면 찾는다.
+    jj, rows = hit("삼전동 백제고분로32길 3")
+    check([r["id"] for r in rows if r["kind"] == "listing"] == [road_32],
+          f"도로명이 정확하면 동네 이름이 달라도 찾는다 (실제 {[r.get('addr') for r in rows]})")
     jj, rows = hit("백제고분로32길")
     got = sorted((r["kind"], r.get("addr")) for r in rows)
     check(any(g[1] and "백제고분로32길 3" in g[1] for g in got)
