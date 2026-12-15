@@ -5906,6 +5906,16 @@ def _smart_money(text):
     return int(round(total)) if found else None
 
 
+def _smart_norm_text(v):
+    """주소·건물명을 견줄 때 쓰는 글 — 띄어쓰기·괄호·대소문자·'서울/송파구' 차이를 없앤다."""
+    s = str(v or "").lower()
+    s = re.sub(r"[\s\u00a0]+", "", s)
+    s = re.sub(r"[()\[\]{}·,.'\"“”‘’]", "", s)
+    for pre in ("서울특별시", "서울시", "서울", "송파구"):
+        s = s.replace(pre, "")
+    return s
+
+
 def _man_label(v):
     """만원 값을 '2,000만'·'1억 5,000만' 처럼 읽기 좋게."""
     if v is None:
@@ -6073,6 +6083,9 @@ def _smart_take_floor(s):
     if m:
         return ({"kind": "exact", "n": int(m.group(1)),
                  "label": f"{m.group(1)}층"}, _cut(s, m))
+    m = re.search(r"지하(?!철|도|수|차|주)", s)
+    if m:
+        return ({"kind": "basement", "n": None, "label": "지하"}, _cut(s, m))
     return None, s
 
 
@@ -6105,11 +6118,152 @@ def _smart_take_money(s):
     return dep, rent, sale, s
 
 
+# ── 주소 읽기 ──────────────────────────────────────────────────────────
+# "삼전동 180-22"·"157의 4"·"백제고분로32길 3"·"금양빌딩"처럼 주소로 말해도 찾게,
+# 평수·금액을 읽기 전에 주소를 먼저 떼어 낸다.
+
+# 주소 숫자 뒤에 이 말이 붙으면 주소가 아니라 조건(평수·층·금액·범위)이다.
+_ADDR_UNIT_AFTER = re.compile(
+    r"^\s*(?:평|층|억|천만|천|백만|백|만원|만|원|%|~|[-–]|이하|이상|미만|넘|까지|정도|대|에)")
+
+# 도로명 — '가락로 79', '백제고분로32길 3', '석촌호수로 18길 7', '올림픽로10길 18'
+_ROAD_RE = re.compile(
+    r"([가-힣]{1,10}(?:대로|로))(?:\s*(\d{1,3})\s*길)?\s*(\d{1,4})?(?:\s*[-–]\s*(\d{1,4}))?")
+
+SMART_BLDG_SUFFIX = ("빌딩", "타워", "센터", "플라자", "프라자", "스퀘어", "몰", "메디컬")
+
+
+def _smart_road_parts(text):
+    """글에서 도로명 주소 하나 — '백제고분로32길 3' → street '백제고분로32길', no '3'.
+
+    번지(숫자)나 '…길' 숫자가 붙은 것만 도로명으로 본다('석촌역대로 전용20' 같은 메모는 버린다).
+    """
+    for m in _ROAD_RE.finditer(str(text or "")):
+        name = m.group(1) or ""
+        num1, no, sub = m.group(2), m.group(3), m.group(4)
+        if not (num1 or no):
+            continue
+        if len(name) < 3 or name.endswith("으로"):
+            continue
+        street = name + (num1 or "") + ("길" if num1 else "")
+        no = no or ""
+        sub = sub or ""
+        return {
+            "name": name, "street": street, "no": no, "sub": sub,
+            "raw": m.group(0),
+            "label": street + ((" " + no + ("-" + sub if sub else "")) if no else ""),
+        }
+    return None
+
+
+def _smart_jibun_parts(text):
+    """글에서 지번 하나 — '157-4' → ('157','4'), '방이동 68' → ('68','')."""
+    s = str(text or "")
+    m = re.search(r"(?<!\d)(\d{1,4})[-–](\d{1,4})(?!\d)", s)
+    if m:
+        return {"main": str(int(m.group(1))), "sub": str(int(m.group(2))), "raw": m.group(0)}
+    m = re.search(r"(?<!\d)(\d{1,4})(?!\d)", s)
+    if m:
+        return {"main": str(int(m.group(1))), "sub": "", "raw": m.group(0)}
+    return None
+
+
+def _smart_is_bldg(tok):
+    """건물 이름처럼 끝나는 낱말인가 — '금양빌딩' ✓, '빌딩' ✗."""
+    s = str(tok or "")
+    return any(s.endswith(suf) and len(s) > len(suf) for suf in SMART_BLDG_SUFFIX)
+
+
+def _smart_take_addr(s):
+    """말/글에서 도로명·지번 주소를 먼저 읽고 지운다. (주소 dict, 남은 글)"""
+    a = {"jibun": [], "road": []}
+    rest = s
+
+    rp = _smart_road_parts(rest)
+    if rp:
+        a["road"].append(rp)
+        rest = rest.replace(rp["raw"], " ", 1)
+
+    for pat in (r"(?<!\d)(\d{1,4})\s*[-–]\s*(\d{1,4})(?!\d)(?:\s*번\s*지)?",
+                r"(?<!\d)(\d{1,4})\s*(?:의|다시|대시)\s*(\d{1,4})(?!\d)(?:\s*번\s*지)?"):
+        m = re.search(pat, rest)
+        if not m or _ADDR_UNIT_AFTER.match(rest[m.end():]):
+            continue
+        a["jibun"].append({"main": str(int(m.group(1))), "sub": str(int(m.group(2))),
+                           "label": f"{int(m.group(1))}-{int(m.group(2))}"})
+        rest = _cut(rest, m)
+        break
+
+    if not a["jibun"]:
+        m = re.search(r"(?<!\d)(\d{1,4})\s*번\s*지", rest)
+        if m and not _ADDR_UNIT_AFTER.match(rest[m.end():]):
+            a["jibun"].append({"main": str(int(m.group(1))), "sub": "",
+                               "label": str(int(m.group(1)))})
+            rest = _cut(rest, m)
+
+    if not a["jibun"] and not a["road"]:
+        # '방이동 62'·'삼전동 180' — 동네 바로 뒤 숫자 하나는 지번(번지)으로 본다.
+        for alias, _dong in SMART_DONG_ALIASES:
+            m = re.search(re.escape(alias) + r"\s*(\d{1,3})(?!\d)", rest)
+            if not m or _ADDR_UNIT_AFTER.match(rest[m.end():]):
+                continue
+            a["jibun"].append({"main": str(int(m.group(1))), "sub": "",
+                               "label": str(int(m.group(1)))})
+            rest = rest[:m.start(1)] + " " + rest[m.end(1):]
+            break
+
+    return a, rest
+
+
+def _smart_addr_hit(it, a):
+    """주소 조건에 맞으면 (점수, 보여 줄 말). 정확히 같은 번지 72, 부분 36~50."""
+    best = None
+
+    def keep(v):
+        nonlocal best
+        if best is None or v[0] > best[0]:
+            best = v
+
+    texts = [str(it.get("addr") or ""),
+             " ".join(str(it.get(k) or "") for k in ("name", "memo", "realtor", "agent"))]
+    for idx, t in enumerate(texts):
+        strict = idx > 0          # 이름·메모에 우연히 적힌 숫자까지 끌어오지 않는다
+        n = _smart_norm_text(t)
+        if not n:
+            continue
+        rp = _smart_road_parts(n)
+        jt = n
+        if rp:
+            jt = n.replace(rp["raw"], " ")
+            for want in a.get("road") or []:
+                if rp["street"] != want["street"]:
+                    continue
+                if rp["no"] == want["no"] and rp["sub"] == want["sub"]:
+                    return (72, want["label"])
+                # 번지를 빠뜨렸거나('백제고분로45길') '32-17'을 '32'로만 말한 경우만 부분으로
+                if (not want["no"] or (rp["no"] and rp["no"] == want["no"])
+                        or (not rp["no"] and not strict)):
+                    keep((44, want["label"]))
+        jp = _smart_jibun_parts(jt)
+        if jp and (not strict or jp["sub"]):
+            for want in a.get("jibun") or []:
+                if jp["main"] != want["main"]:
+                    continue
+                if want["sub"] and jp["sub"] == want["sub"]:
+                    return (72, want["label"])
+                if not want["sub"]:
+                    # '방이동 62'처럼 번지만 말했을 때 — 62-12까지 보여 준다.
+                    keep((50, want["label"]))
+                elif not jp["sub"]:
+                    keep((36, want["label"]))
+    return best
+
+
 def parse_smart_match_query(q):
     """말/글로 적은 조건을 뜯어 딕셔너리로.
 
-    읽는 것: 동네(송파구 13개 동 + 줄임말·역이름), 유형, 거래, 전용평수,
-    보증금·월세·전세가·매매가(억/천/백/만), 관리비, 층·지하·엘리베이터, 나머지 키워드.
+    읽는 것: 주소(지번·도로명·건물명), 동네(송파구 13개 동 + 줄임말·역이름), 유형, 거래,
+    전용평수, 보증금·월세·전세가·매매가(억/천/백/만), 관리비, 층·지하·엘리베이터, 나머지 키워드.
     """
     raw = str(q or "").strip()
     s = re.sub(r"\s+", " ", raw.replace("송파구", " ").replace("서울", " "))
@@ -6117,9 +6271,12 @@ def parse_smart_match_query(q):
         "q": raw, "dongs": [], "types": [], "keywords": [], "trade": "",
         "pyeong": None, "deposit": None, "rent": None, "sale": None,
         "maint": None, "maint_limit": False, "floor": None, "elevator": None,
+        "addr": {"jibun": [], "road": []}, "bldg": [],
     }
 
     p["maint"], p["maint_limit"], s = _smart_take_maint(s)
+    # 주소를 평수·금액보다 먼저 뗀다 — '180-22'의 180이 보증금으로 읽히지 않게.
+    p["addr"], s = _smart_take_addr(s)
     p["pyeong"], s = _smart_take_pyeong(s)
     p["floor"], s = _smart_take_floor(s)
     p["deposit"], p["rent"], p["sale"], s = _smart_take_money(s)
@@ -6182,6 +6339,20 @@ def parse_smart_match_query(q):
         if tok not in p["keywords"]:
             p["keywords"].append(tok)
 
+    # 건물명 — '금양빌딩'·'금양 빌딩'처럼 끝이 건물 이름인 낱말은 따로 잡는다.
+    i = 0
+    while i < len(p["keywords"]):
+        tok = p["keywords"][i]
+        nxt = p["keywords"][i + 1] if i + 1 < len(p["keywords"]) else ""
+        want, used = tok, 1
+        if not _smart_is_bldg(tok) and nxt and _smart_is_bldg(tok + nxt):
+            want, used = tok + nxt, 2
+        if _smart_is_bldg(want):
+            p["bldg"].append(want)
+            del p["keywords"][i:i + used]
+        else:
+            i += 1
+
     if not p["trade"] and p["rent"] is not None:
         p["trade"] = "월세"
     if not p["trade"] and p["sale"] is not None:
@@ -6215,6 +6386,12 @@ def _smart_chips(p):
     chips = []
     for d in p["dongs"]:
         chips.append("📍 " + d)
+    for j in (p.get("addr") or {}).get("jibun") or []:
+        chips.append("📌 " + j["label"])
+    for r in (p.get("addr") or {}).get("road") or []:
+        chips.append("📌 " + r["label"])
+    for b in p.get("bldg") or []:
+        chips.append("🏢 " + b)
     for t in p["types"]:
         chips.append(t)
     if p["trade"]:
@@ -6359,7 +6536,9 @@ def _smart_has_filter(p):
     return bool(p["dongs"] or p["types"] or p["trade"] or p["pyeong"]
                 or p["deposit"] is not None or p["rent"] is not None
                 or p["sale"] is not None or p["maint"] is not None
-                or p["floor"] or p["elevator"] is not None)
+                or p["floor"] or p["elevator"] is not None
+                or p.get("bldg")
+                or (p.get("addr") or {}).get("jibun") or (p.get("addr") or {}).get("road"))
 
 
 def _smart_match_score(it, p):
@@ -6384,6 +6563,24 @@ def _smart_match_score(it, p):
     # 같은 조건이면 우리 매물을 먼저 보여 준다.
     if it.get("kind") == "listing":
         score += 3
+
+    # 주소(지번·도로명)를 말했으면 그 주소의 매물만 — 정확히 같은 번지가 가장 위.
+    addr = p.get("addr") or {}
+    if addr.get("jibun") or addr.get("road"):
+        got = _smart_addr_hit(it, addr)
+        if not got:
+            return None
+        score += got[0]
+        why.append(got[1])
+
+    # 건물명('금양빌딩')을 말했으면 그 이름이 주소·매물명·메모에 있는 것만.
+    if p.get("bldg"):
+        hay_n = _smart_norm_text(hay)
+        bhit = [b for b in p["bldg"] if _smart_norm_text(b) in hay_n]
+        if not bhit:
+            return None
+        score += 26
+        why.append(bhit[0])
 
     if p["trade"]:
         got = _smart_trade_family(it.get("trade"))
@@ -6506,7 +6703,7 @@ def _smart_match_score(it, p):
             return None
         score += 4
 
-    hits = [k for k in p["keywords"] if k in hay]
+    hits = [k for k in p["keywords"] if k in hay or _smart_norm_text(k) in _smart_norm_text(hay)]
     if hits:
         score += min(18, 6 * len(hits))
         why.extend(hits[:2])
@@ -6523,6 +6720,7 @@ def smart_match():
 
     로그인은 `_guard`(before_request)가 다른 /api/* 와 똑같이 막는다.
     매물번호·네이버 링크만 넣으면 /api/article-lookup 과 같은 결과에 mode:"article" 을 붙여 준다.
+    주소("삼전동 180-22"·"백제고분로32길 3"·"금양빌딩")만 말해도 그 주소의 매물을 찾는다.
     """
     init_db()
     raw = (request.args.get("q") or "").strip()
@@ -6558,7 +6756,8 @@ def smart_match():
     items = matched[:SMART_TOP]
     note = ""
     if not _smart_has_filter(parsed) and not parsed["keywords"]:
-        note = "조건을 알아듣지 못했습니다. '석촌동 15평 2천에 150'처럼 동네·평수·금액을 함께 말해 주세요."
+        note = ("조건을 알아듣지 못했습니다. '석촌동 157-4'처럼 주소만 말하거나 "
+                "'삼전역 20평 월세 100 이하'처럼 동네·평수·금액을 함께 말해 주세요.")
     return jsonify(
         ok=True, mode="match", q=raw, parsed=parsed, summary_chips=chips,
         total=len(matched), shown=len(items), counts=counts, items=items,

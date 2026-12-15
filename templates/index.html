@@ -914,7 +914,7 @@
 
   <div class="artbar" id="artBar"{% if not admin %} hidden{% endif %}>
     <div class="arow">
-      <input id="artQ" type="search" placeholder="매물번호 또는 말로 조건 입력 (예: 석촌동 15평 2천에 150)" autocomplete="off" enterkeyhint="search" aria-label="매물번호 또는 말로 조건">
+      <input id="artQ" type="search" placeholder="매물번호·주소·말로 조건 (예: 석촌동 157-4 / 삼전역 20평 월세 100 이하)" autocomplete="off" enterkeyhint="search" aria-label="매물번호 또는 주소·말로 조건">
       <button class="go" id="btnArt" type="button" title="매물번호 또는 말로 조건으로 내 매물·경쟁 매물·주택에서 한 번에 찾기">조회</button>
       <button class="mic" id="btnVoice" type="button" title="말로 조건 찾기 (마이크)" aria-pressed="false">🎤 말로 찾기</button>
     </div>
@@ -5196,7 +5196,7 @@
     if (!items.length){
       var none = el("div", "artnone");
       none.appendChild(el("b", null, j.note || "조건에 맞는 매물이 없습니다."));
-      none.appendChild(el("p", null, "조건을 조금 넓혀 다시 말해 보세요 (예: '잠실동 20평 이하 2천에 200')."));
+      none.appendChild(el("p", null, "조건을 조금 넓혀 다시 말해 보세요 (예: '잠실동 20평 이하 2천에 200', '석촌동 157-4')."));
       card.appendChild(none);
     } else {
       var list = el("div", "artlist");
@@ -5271,7 +5271,7 @@
     rec.continuous = false;
     rec.maxAlternatives = 1;
     setMic(true);
-    voiceNote("듣고 있어요… 조건을 말씀해 주세요. (예: 석촌동 15평 2천에 150)");
+    voiceNote("듣고 있어요… 주소나 조건을 말씀해 주세요. (예: 삼전동 180-22 · 석촌동 15평 2천에 150)");
 
     rec.onresult = function(e){
       var interim = "", fin = "";

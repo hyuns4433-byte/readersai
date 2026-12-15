@@ -37,8 +37,10 @@ def wipe():
         leaders.x(f"DELETE FROM {t}")
 
 
-def listing(c, name, dong, typ, trade, price, pyeong, floor, memo="", url="", agent=""):
-    body = {"name": name, "addr": "서울 송파구 " + dong + " 1-1", "dong": dong,
+def listing(c, name, dong, typ, trade, price, pyeong, floor, memo="", url="", agent="",
+            addr=""):
+    body = {"name": name, "addr": addr or ("서울 송파구 " + dong + " 1-1"),
+            "dong": dong,
             "type": typ, "trade": trade, "price": price, "pyeong": pyeong,
             "floor": floor, "memo": memo, "agent": agent, "source_url": url}
     r = c.post("/api/listings", json=body, headers=PIN)
@@ -270,8 +272,8 @@ def main():
     print("[11] 화면 — 입력칸·🎤 버튼·말로 찾기 코드")
     html = c.get("/").get_data(as_text=True)
     check('id="artQ"' in html, "입력칸")
-    check('placeholder="매물번호 또는 말로 조건 입력 (예: 석촌동 15평 2천에 150)"' in html,
-          "새 입력칸 안내 문구")
+    check('placeholder="매물번호·주소·말로 조건 (예: 석촌동 157-4 / 삼전역 20평 월세 100 이하)"' in html,
+          "새 입력칸 안내 문구(주소 포함)")
     check('id="btnArt"' in html and ">조회<" in html, "조회 버튼")
     check('id="btnVoice"' in html and "🎤 말로 찾기" in html, "🎤 말로 찾기 버튼")
     check('id="artOut"' in html, "결과 자리")
@@ -292,6 +294,152 @@ def main():
         check(r.status_code == 200, f"{path} 200 (실제 {r.status_code})")
     r = c.get("/api/smart-match", query_string={"q": "석촌동"})
     check(r.status_code == 200, "조건 하나만 있어도 200")
+
+    print("[13] 주소 읽기 — 지번·도로명·건물명")
+    p = leaders.parse_smart_match_query("삼전동 180-22")
+    check(p["dongs"] == ["삼전동"], f"동네: {p['dongs']}")
+    check(p["addr"]["jibun"] and p["addr"]["jibun"][0]["label"] == "180-22",
+          f"지번: {p['addr']['jibun']}")
+    check(p["deposit"] is None and p["rent"] is None,
+          f"지번 숫자를 보증금으로 안 읽는다: {p['deposit']}/{p['rent']}")
+    check(p["keywords"] == [], f"남은 낱말 없음: {p['keywords']}")
+
+    for raw in ("삼전동 180의 22", "삼전동 180 다시 22", "삼전동 180 대시 22",
+                "석촌동 157-4번지"):
+        p = leaders.parse_smart_match_query(raw)
+        jj = (p["addr"]["jibun"] or [{}])[0].get("label")
+        want = "157-4" if "157" in raw else "180-22"
+        check(jj == want, f"{raw!r} → 지번 {jj}")
+
+    p = leaders.parse_smart_match_query("백제고분로32길 3")
+    check(p["addr"]["road"] and p["addr"]["road"][0]["street"] == "백제고분로32길",
+          f"도로명: {p['addr']['road']}")
+    check(p["addr"]["road"][0]["no"] == "3", f"도로명 번지: {p['addr']['road'][0]['no']}")
+    check(p["dongs"] == [], f"도로명을 동네로 안 읽는다: {p['dongs']}")
+
+    p = leaders.parse_smart_match_query("석촌호수로 18길 7")
+    check(p["addr"]["road"] and p["addr"]["road"][0]["street"] == "석촌호수로18길",
+          f"'석촌호수로'가 '석촌동'으로 잘리지 않는다: {p['addr']['road']}")
+    check(p["dongs"] == [], f"동네: {p['dongs']}")
+
+    p = leaders.parse_smart_match_query("가락로 79 월세 100 이하")
+    check(p["addr"]["road"] and p["addr"]["road"][0]["no"] == "79", f"도로명+조건: {p['addr']['road']}")
+    check(p["trade"] == "월세" and p["rent"] == 100, f"주소 뒤 조건도 읽는다: {p['trade']} {p['rent']}")
+
+    p = leaders.parse_smart_match_query("삼전동 180-22 월세")
+    check(p["addr"]["jibun"] and p["trade"] == "월세", f"주소+거래: {p['addr']['jibun']} {p['trade']}")
+    p = leaders.parse_smart_match_query("석촌동 157-4 지하")
+    check(p["floor"] and p["floor"]["kind"] == "basement", f"주소+지하: {p['floor']}")
+
+    p = leaders.parse_smart_match_query("금양빌딩 2층")
+    check(p["bldg"] == ["금양빌딩"], f"건물명: {p['bldg']}")
+    p = leaders.parse_smart_match_query("금양 빌딩 2층")
+    check(p["bldg"] == ["금양빌딩"], f"띄어 말한 건물명: {p['bldg']}")
+
+    p = leaders.parse_smart_match_query("10-20평")
+    check(p["addr"]["jibun"] == [] and p["pyeong"] and p["pyeong"]["min"] == 10.0,
+          f"'10-20평'을 지번으로 안 본다: {p['addr']['jibun']} / {p['pyeong']}")
+    p = leaders.parse_smart_match_query("잠실동 3000에 180")
+    check((p["deposit"], p["rent"]) == (3000, 180) and p["addr"]["jibun"] == [],
+          f"'3000에 180'은 그대로 금액: {p['deposit']}/{p['rent']}")
+    p = leaders.parse_smart_match_query("방이동 62")
+    check(p["addr"]["jibun"] and p["addr"]["jibun"][0]["main"] == "62" and p["deposit"] is None,
+          f"'방이동 62'는 번지: {p['addr']['jibun']}")
+
+    print("[14] 주소로 찾기 — 지번")
+    jibun_180 = listing(c, "삼전동 180-22 상가", "삼전동", "상가", "월세", "1,000/90", 12.0, "1/3",
+                        memo="관리비 8만", addr="서울 송파구 삼전동 180-22")
+    jibun_157 = listing(c, "석촌동 157-4 상가", "석촌동", "상가", "월세", "2,000/120", 14.0, "B1/4",
+                        memo="지층 창고", addr="서울 송파구 석촌동 157-4")
+    road_32 = listing(c, "백제고분로32길 3 사무실", "석촌동", "사무실", "월세", "1,500/110", 13.0, "2/4",
+                      addr="서울 송파구 백제고분로32길 3")
+    geumyang = listing(c, "금양빌딩 5층 사무실", "석촌동", "사무실", "월세", "3,000/200", 25.0, "5/8",
+                       memo="금양빌딩 5층 · 관리비 12만", addr="서울 송파구 석촌동 190-5")
+    check(all([jibun_180, jibun_157, road_32, geumyang]), "주소 시험용 내 매물 4건 등록")
+    competitors(c, [
+        {"n": "2666000301", "r": "삼전부동산", "d": "삼전동", "a": "송파구 삼전동 180-22",
+         "t": "상가", "b": "근린상가", "tr": "월세", "p": "1,000/90", "e": 39.6, "py": 12.0,
+         "f": "1/3", "s": "", "u": "https://fin.land.naver.com/articles/2666000301"},
+    ], day="2026-12-16")
+    housing(c, [
+        {"n": "2666000302", "d": "석촌동", "a": "서울 송파구 백제고분로32길 5",
+         "ht": "다세대", "tr": "월세", "p": "1,000/70", "e": 39.6, "py": 12.0, "f": "1/3",
+         "title": "백제고분로32길 다세대", "s": "관리비 5만", "r": "리더스부동산"},
+    ], day="2026-12-16")
+
+    def hit(q, kind=None):
+        jj = c.get("/api/smart-match", query_string={"q": q}).get_json() or {}
+        rows = jj.get("items") or []
+        if kind:
+            rows = [r for r in rows if r["kind"] == kind]
+        return jj, rows
+
+    for q in ("삼전동 180-22", "삼전동 180의 22", "삼전동 180-22 월세"):
+        jj, rows = hit(q)
+        ids = [r["id"] for r in rows if r["kind"] == "listing"]
+        check(ids == [jibun_180], f"{q!r} → 내 매물 180-22 한 건 (실제 {ids})")
+        check(all("180-22" in (r.get("addr") or "") for r in rows),
+              f"{q!r}: 다른 번지가 섞이지 않는다")
+        check((jj.get("counts") or {}).get("competitors") == 1,
+              f"{q!r}: 경쟁 매물도 같은 번지로 찾는다 {jj.get('counts')}")
+        check(rows[0]["kind"] == "listing", f"{q!r}: 같은 번지면 내 매물이 먼저")
+        check("📍 삼전동" in (jj.get("summary_chips") or [])
+              and "📌 180-22" in (jj.get("summary_chips") or []),
+              f"{q!r}: 알약 {jj.get('summary_chips')}")
+
+    jj, rows = hit("157-4")
+    check([r["id"] for r in rows if r["kind"] == "listing"] == [jibun_157],
+          f"동네 없이 번지만 말해도 찾는다 (실제 {[r['id'] for r in rows]})")
+    jj, rows = hit("석촌동 157-4 지하")
+    check([r["id"] for r in rows if r["kind"] == "listing"] == [jibun_157],
+          f"주소+지하 (실제 {[r['id'] for r in rows]})")
+    jj, rows = hit("석촌동 157-4 2층")
+    check([r["id"] for r in rows if r["kind"] == "listing"] == [],
+          f"층이 어긋나면 빠진다 (실제 {[r['id'] for r in rows]})")
+    jj, rows = hit("삼전동 180-22 매매")
+    check(rows == [], f"거래가 어긋나면 빠진다 (실제 {len(rows)}건)")
+
+    print("[15] 주소로 찾기 — 도로명")
+    for q in ("백제고분로32길 3", "백제고분로 32길 3", "백제고분로32길3"):
+        jj, rows = hit(q)
+        ids = [r["id"] for r in rows if r["kind"] == "listing"]
+        check(ids == [road_32], f"{q!r} → 도로명 매물 (실제 {ids})")
+        check(all(r["kind"] == "listing" for r in rows),
+              f"{q!r}: 번지가 다른 도로명 매물은 빠진다")
+        check("📌 백제고분로32길 3" in (jj.get("summary_chips") or []),
+              f"{q!r}: 알약 {jj.get('summary_chips')}")
+    jj, rows = hit("백제고분로32길 3 2층")
+    check([r["id"] for r in rows if r["kind"] == "listing"] == [road_32], "도로명+층")
+    jj, rows = hit("백제고분로32길")
+    got = sorted((r["kind"], r.get("addr")) for r in rows)
+    check(any(g[1] and "백제고분로32길 3" in g[1] for g in got)
+          and any(g[1] and "백제고분로32길 5" in g[1] for g in got),
+          f"번지를 빼고 길이름만 말해도 그 길 매물 (실제 {got})")
+
+    print("[16] 주소로 찾기 — 건물명")
+    for q in ("금양빌딩", "금양 빌딩", "금양빌딩 5층"):
+        jj, rows = hit(q)
+        ids = [r["id"] for r in rows if r["kind"] == "listing"]
+        check(ids == [geumyang], f"{q!r} → 금양빌딩 매물 (실제 {ids})")
+        check("🏢 금양빌딩" in (jj.get("summary_chips") or []),
+              f"{q!r}: 알약 {jj.get('summary_chips')}")
+    jj, rows = hit("없는빌딩")
+    check(rows == [], "없는 건물명은 빈 결과")
+
+    print("[17] 주소는 기존 조건 검색을 깨지 않는다")
+    jj, rows = hit("석촌동 15평 보증금 2천 월세 150 관리비 10만")
+    ids = [r["id"] for r in rows if r["kind"] == "listing"]
+    check({good, floor3} <= set(ids), f"기존 조건 검색 그대로 (실제 {ids})")
+    check(over not in ids and big_py not in ids and dear not in ids,
+          "예산·평수·동네가 어긋나는 매물은 여전히 빠진다")
+    jj, rows = hit("석촌동 상가 15평")
+    check(rows and not any("180-22" in (r.get("addr") or "") for r in rows),
+          "주소를 안 말하면 주소로 거르지 않는다")
+
+    print("[18] 화면에 주소 안내")
+    html = c.get("/").get_data(as_text=True)
+    check("석촌동 157-4" in html, "입력칸·안내에 주소 예시")
+    check("삼전동 180-22" in html, "말로 찾기 안내에 지번 예시")
 
     print("\n모두 통과")
 

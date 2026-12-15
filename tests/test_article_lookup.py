@@ -320,7 +320,8 @@ def main():
     check(r.status_code == 200 and (r.get_json() or {}).get("ok") is True, "/api/housing 유지")
     html = c.get("/").get_data(as_text=True)
     check('id="artQ"' in html, "조회줄 입력칸")
-    check("매물번호 또는 말로 조건 입력 (예: 석촌동 15평 2천에 150)" in html, "입력칸 안내 문구")
+    check("매물번호·주소·말로 조건 (예: 석촌동 157-4 / 삼전역 20평 월세 100 이하)" in html,
+          "입력칸 안내 문구")
     check('id="btnArt"' in html and ">조회<" in html, "조회 버튼")
     check('id="artOut"' in html, "결과 자리")
     check(html.index('class="tabs"') < html.index('id="artQ"'), "탭 아래에 조회줄")
