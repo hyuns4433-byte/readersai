@@ -300,22 +300,15 @@ def main():
         check(r.status_code == 200 and len(r.get_data()) > 20000,
               f"/static/{name} 200 ({len(r.get_data())}바이트)")
 
-    # 디지털 명함 — 기본은 주현지 대표 상업용 한 장(옛 링크와 같은 모습)
-    for phrase in ("대표", "공인중개사", "010-8913-1255", "02-423-7797",
-                   "bujaju@naver.com", "가락로 79, 106호", "차단기를 열어 드립니다",
-                   "상업용전문중개 리더스", "프랜차이즈·점포개발·상권분석",
-                   "리더스부동산 × 리더스행정사"):
-        check(phrase in body9, f"명함에 '{phrase}'")
-    card0 = body9.split('data-card="joo_commercial"')[1].split("</article>")[0]
-    check("biz-role\">공인중개사<" in card0, "주현지 대표 직함은 공인중개사 하나")
-    check("공인중개사 · 행정사" not in card0, "주현지 대표 직함에 행정사를 붙이지 않는다")
+    # 손님 화면 — 2026-12-15 개편 뒤 기본은 '컴팩트 리스트형'
+    check("리더스 원스탑" in body9, "기본 화면은 컴팩트형(리더스 원스탑 박스)")
+    for phrase in ("010-8913-1255", "02-423-7797", "주현지 대표", "공인중개사",
+                   "리더스부동산", "리더스행정사"):
+        check(phrase in body9, f"원스탑 박스에 '{phrase}'")
     check("/leaders.vcf?card=joo_commercial" in body9 and "연락처 저장" in body9, "연락처 저장 버튼")
-    check("leaders_directions.jpg" in body9 and "오시는 길 · 약도" in body9, "약도 이미지·제목")
-    check("석촌역 5·6번 출구" in body9 and "건물 뒤편 주차장" in body9, "오시는 길·주차 안내가 처음부터")
-    check('id="dirToggle"' not in body9 and "aria-expanded" not in body9,
-          "'오시는 길' 접기 버튼 없이 약도가 바로 보인다")
-    dir_open = re.search(r'<div class="biz-dir" id="bizDir"[^>]*>', body9)
-    check(dir_open and "hidden" not in dir_open.group(0), "약도 영역은 접혀 있지 않다")
+    check("leaders_directions.jpg" in body9 and "오시는 길" in body9, "약도 이미지·오시는 길 버튼")
+    check("석촌역 5·6번 출구" in body9 and "건물 뒤편 주차장" in body9,
+          "오시는 길·주차 안내(약도 시트)가 화면에 있다")
     css = body9.split("<style>")[1].split("</style>")[0]
     sizes = [float(x) for x in re.findall(r"font-size:\s*([\d.]+)px", css)]
     check(sizes and min(sizes) >= 13, f"작은 글씨도 13px 이상 (최소 {min(sizes)}px)")
@@ -325,6 +318,27 @@ def main():
           "지도가 실패해도 반응 버튼·명함 스크립트는 살아 있게 감쌌다")
     check("circleBounds(" in body9 and "getBounds()" not in body9.split("var MAP")[1],
           "반경 원 범위를 원 객체에 묻지 않고 직접 계산(지도 준비 전 예외 방지)")
+
+    print("[9-1] 큰 글씨·약도 펴침형(large) — 옛 큰 화면 그대로")
+    j9L = make_share(admin, title="큰 글씨 시험", client_name="박 사장", layout="large")
+    check(j9L["layout"] == "large", f"layout 응답 ({j9L['layout']})")
+    code92, body92 = page(leaders.app.test_client(), j9L["id"])
+    check(code92 == 200, f"큰 글씨 화면 {code92}")
+    for phrase in ("대표", "공인중개사", "010-8913-1255", "02-423-7797",
+                   "bujaju@naver.com", "가락로 79, 106호", "차단기를 열어 드립니다",
+                   "상업용전문중개 리더스", "프랜차이즈·점포개발·상권분석",
+                   "리더스부동산 × 리더스행정사"):
+        check(phrase in body92, f"큰 글씨형 명함에 '{phrase}'")
+    card0 = body92.split('data-card="joo_commercial"')[1].split("</article>")[0]
+    check("biz-role\">공인중개사<" in card0, "주현지 대표 직함은 공인중개사 하나")
+    check("공인중개사 · 행정사" not in card0, "주현지 대표 직함에 행정사를 붙이지 않는다")
+    check("leaders_directions.jpg" in body92 and "오시는 길 · 약도" in body92, "약도 이미지·제목(큰 글씨형)")
+    check('id="dirToggle"' not in body92,
+          "'오시는 길' 접기 버튼 없이 약도가 바로 보인다")
+    dir_open = re.search(r'<div class="biz-dir" id="bizDir"[^>]*>', body92)
+    check(dir_open and "hidden" not in dir_open.group(0), "약도 영역은 접혀 있지 않다")
+    check('id="briefMap"' in body92, "큰 글씨형은 한눈에 보는 위치 지도(전체 지도)를 쓴다")
+    check('id="briefMap"' not in body9, "컴팩트형은 첫 화면에 전체 지도를 두지 않는다")
 
     # .vcf — 로그인 없이, UTF-8, 줄바꿈 CRLF
     vc = leaders.app.test_client().get("/leaders.vcf")
@@ -360,6 +374,7 @@ def main():
     code10, body10 = page(leaders.app.test_client(), j10["id"])
     check(code10 == 200, "기본 링크 화면 200")
     check(biz_cards(body10) == ["joo_commercial"], "기본은 주현지 대표 상업용 명함 한 장")
+    check("010-8913-1255" in body10 and "주현지 대표" in body10, "원스탑 박스에 담당자")
     check('data-card="hwang"' not in body10 and "hyunscar@naver.com" not in body10
           and "010-4433-9192" not in body10, "기본 화면에 황재현 이사 명함은 없다")
     check("/leaders.vcf?card=joo_commercial" in body10, "기본 명함의 연락처 저장 주소")
@@ -368,9 +383,10 @@ def main():
     check(j10h["cards"] == ["joo_housing"], "주택용만 선택")
     code10h, body10h = page(leaders.app.test_client(), j10h["id"])
     check(code10h == 200 and biz_cards(body10h) == ["joo_housing"], "주택용 명함 한 장만 보인다")
-    check("assabuja@naver.com" in body10h, "주택용 명함의 메일(assabuja@naver.com)")
-    check("bujaju@naver.com" not in body10h, "상업용 메일은 나오지 않는다")
-    check("가락로 79, 1F" in body10h, "주택용 명함의 주소(1F)")
+    check("가락로 79, 1F" in body10h, "주택용 명함의 주소(1F) — 약도 시트")
+    body10h_main = body10h.split("<footer>")[0]
+    check("주현지 대표" in body10h_main and "인허가 · 권리분석 (황재현 이사)" not in body10h_main,
+          "원스탑 박스는 주현지 대표 한 명만, 행정사 줄 없음")
     check("황재현" not in body10h and "010-4433-9192" not in body10h, "주택 손님 화면에 행정사 명함 없음")
     check("공인중개사가 직접 확인한 브리핑" in body10h
           and "리더스행정사 행정사가 함께" not in body10h,
@@ -385,10 +401,9 @@ def main():
     code10a, body10a = page(leaders.app.test_client(), j10a["id"])
     check(code10a == 200, "세 장 링크 200")
     check(biz_cards(body10a) == ["joo_commercial", "joo_housing", "hwang"], "세 장이 차례대로")
-    for phrase in ("bujaju@naver.com", "assabuja@naver.com", "hyunscar@naver.com",
-                   "010-4433-9192", "황재현", "이사", "공인중개사 · 행정사"):
+    for phrase in ("010-8913-1255", "010-4433-9192", "황재현", "이사", "공인중개사 · 행정사"):
         check(phrase in body10a, f"세 장 화면에 '{phrase}'")
-    check(body10a.count('href="/leaders.vcf?card=') == 3, "명함마다 연락처 저장 버튼")
+    check(body10a.count('href="/leaders.vcf?card=') == 3, "명함마다 연락처 저장 링크")
     check("리더스행정사 행정사가 함께" in body10a, "협업 신뢰 띠")
 
     j10e = make_share(admin, title="명함 없음", cards=[])
@@ -435,6 +450,125 @@ def main():
     for raw in (rawh, raww):
         long_lines = [l for l in raw.split("\r\n") if len(l.encode("utf-8")) > 75]
         check(not long_lines, f"75바이트 넘는 줄 없음 ({len(long_lines)}줄)")
+
+    print("[12] 화면 모드(layout) — 기본 컴팩트·어르신용 large·옛 링크·모르는 값")
+
+    def layout_of(body):
+        return "large" if 'id="briefMap"' in body else "compact"
+
+    j12 = make_share(admin, title="모드 기본")
+    check(j12["layout"] == "compact", f"모드 없이 만들면 컴팩트 (실제 {j12['layout']})")
+    code12, body12 = page(leaders.app.test_client(), j12["id"])
+    check(code12 == 200 and layout_of(body12) == "compact", "기본 화면은 컴팩트 리스트형")
+
+    j12b = make_share(admin, title="모드 큰글씨", layout="large")
+    check(j12b["layout"] == "large", "layout=large 그대로 저장")
+    code12b, body12b = page(leaders.app.test_client(), j12b["id"])
+    check(code12b == 200 and layout_of(body12b) == "large", "large 는 큰 글씨·약도 펴침형으로 렌더")
+
+    for bogus in ("", "bogus", "COMPACT", "  ", None):
+        jx = make_share(admin, title="모드 이상값", layout=bogus) if bogus is not None else make_share(admin, title="모드 없음2")
+        check(jx["layout"] == "compact", f"모르는 모드({bogus!r})는 컴팩트로")
+
+    # 옛 링크: layout 칸이 비어 있는 줄(개편 전 데이터)은 컴팩트로 열린다
+    leaders.x("UPDATE shares SET layout='' WHERE id=?", (j12["id"],))
+    code12c, body12c = page(leaders.app.test_client(), j12["id"])
+    check(code12c == 200 and layout_of(body12c) == "compact", "옛 링크(layout 비어 있음)도 컴팩트로 열린다")
+
+    rows12 = {it["id"]: it for it in admin.get("/api/shares").get_json()["items"]}
+    check(rows12[j12b["id"]]["layout"] == "large", "공유 현황 목록에 모드가 남는다")
+    check(rows12[j9["id"]]["layout"] == "compact", "목록에서도 기본은 컴팩트")
+
+    home12 = admin.get("/").get_data(as_text=True)
+    check("손님 화면 모드" in home12, "링크 만들기 화면에 모드 선택 칸")
+    check('class="shareLayout" value="compact" checked' in home12, "컴팩트가 기본 선택")
+    check('class="shareLayout" value="large"' in home12, "큰 글씨·약도 펴침형 선택지")
+    check("layout: selectedShareLayout()" in home12, "고른 모드를 서버로 보낸다")
+    check("resetShareLayout()" in home12, "창을 열면 기본 모드로 되돌린다")
+
+    print("[13] 컴팩트 리스트형 — 한 화면 3~4건 · 체크 방문 신청 · 원스탑 박스")
+    ITEMS13 = [
+        {"mine": True, "name": "석촌동 274-2 1층 상가", "addr": "송파구 석촌동 274-2",
+         "dong": "석촌동", "type": "상가", "trade": "월세", "price": "2,000/150",
+         "pyeong": 15.0, "floor": "1/4", "elevator": "있음", "key_money": "3,000",
+         "memo": "대로변 코너. 주차 1대.", "lat": 37.5015, "lng": 127.0960},
+        {"mine": False, "name": "방이동 122-17 3름", "addr": "송파구 방이동 122-17",
+         "dong": "방이동", "type": "사무실", "trade": "매매", "price": "12억",
+         "area_excl": 99.0, "floor": "3/5", "lat": 37.5110, "lng": 127.1170},
+        {"mine": False, "name": "잠실동 12-3 코너 상가", "addr": "송파구 잠실동 12-3",
+         "dong": "잠실동", "type": "상가", "trade": "월세", "price": "1,000/100",
+         "area_excl": 66.1, "floor": "1/5", "elevator": "없음", "lat": 37.5130, "lng": 127.1000},
+    ]
+    j13 = make_share(admin, title="컴팩트 시험", items=ITEMS13, client_name="김 사장")
+    sid13 = j13["id"]
+    code13, body13 = page(leaders.app.test_client(), sid13)
+    check(code13 == 200, f"컴팩트 화면 {code13}")
+
+    # 한 건이 한 화면을 차지하지 않고, 줄마다 3줄로 압축
+    check(body13.count('class="crow"') == 3, "매물 3건이 컴팩트 줄로")
+    check('class="card"' not in body13, "컴팩트형에는 큰 카드(.card)가 없다")
+    check(body13.count('class="cchk"') == 3, "매물마다 방문 희망 체크박스")
+    check(body13.count('class="cthumb"') == 3, "매물마다 번호 배지")
+    check("월세 2,000/150" in body13, "1줄: 굵은 가격(월세 2,000/150)")
+    check("매매 12억" in body13, "1줄: 매매도 가격 앞에 붙는다")
+    check('class="ctype">상가<' in body13 and 'class="ctype">사무실<' in body13, "1줄: 유형 배지")
+    check("1/4층" in body13 and "전용 15.0평(49.6㎡)" in body13 and "엘베 있음" in body13,
+          "3줄: 층·전용평수(㎡)·엘베")
+    check("권리금 3,000" in body13, "3줄: 핵심 태그(권리금)")
+    check('class="cl2">석촌동 일대 1층 상가<' in body13, "2줄: 핵심 위치·제목 한 줄")
+    check("white-space:nowrap" in body13.split(".cl2{")[1].split("}")[0]
+          and "text-overflow:ellipsis" in body13.split(".cl2{")[1].split("}")[0],
+          "2줄은 한 줄 말넄임")
+    heights = re.search(r"\.crow\{([^}]*)\}", body13)
+    check(heights is not None, "줄 높이 규칙(.crow)이 있다")
+
+    # 탭하면 아코디언으로 펼침 + 지도는 펼칠 때 invalidateSize
+    check(body13.count('class="cbody" id="body') == 3, "매물마다 접히는 상세 영역")
+    check(body13.count(' hidden>') >= 3, "상세 영역은 처음에 접혀 있다")
+    check('aria-expanded="false"' in body13, "접기 버튼 상태 표기(aria-expanded)")
+    check("대로변 코너" in body13, "펼치면 상세 메모")
+    check(body13.count('class="cmap" id="map') == 3, "펼치면 매물별 지도")
+    check("invalidateSize" in body13, "펼칠 때 지도 크기를 다시 잡는다(invalidateSize)")
+    check("ensureItemMap" in body13, "지도는 펼칠 때 처음 그린다")
+
+    # 하단 고정 바 + 방문 신청 시트 → 기존 피드백 API 로 보낸다
+    check('id="pickbar"' in body13 and 'id="pickbar" hidden' in body13, "선택 전에는 숨긴 하단 바")
+    check("선택한 0건 방문 신청하기" in body13, "하단 바 문구: 선택한 N건 방문 신청하기")
+    check('id="visitModal"' in body13 and 'id="visitTime"' in body13 and 'id="visitMemo"' in body13,
+          "방문 희망 시간·메모 입력 칸")
+    check('id="visitSend"' in body13, "신청 보내기 버튼")
+    check('return "/s/" + encodeURIComponent(SID) + "/react"' in body13,
+          "방문 신청은 기존 피드백 API(/s/<id>/react)로 보낸다")
+    check('action: "want", value: true' in body13 and 'action: "note", note: note' in body13,
+          "신청한 매물은 보고싶어요+메모로 남긴다")
+
+    # 원스탑 박스 — 명함·약도·안내를 한 칸에
+    check('class="os"' in body13, "리더스 원스탑 박스")
+    check("리더스부동산</b><i>중개 · 매물 상담" in body13, "원스탑: 리더스부동산(중개) 줄")
+    check("리더스행정사</b><i>인허가 · 권리분석" in body13, "원스탑: 리더스행정사(인허가·권리분석) 줄")
+    check("010-8913-1255" in body13 and "02-423-7797" in body13, "원스탑: 두 대표 번호")
+    check('id="dirOpen"' in body13 and 'id="dirModal"' in body13,
+          "'오시는 길/약도'는 버튼을 누르면 편다")
+    check("leaders_directions.jpg" in body13 and "leaders_card.jpg" in body13,
+          "약도 시트에 약도·가게 사진")
+    check("네이버 지도로 길찾기" in body13, "약도 시트에 네이버 지도 길찾기")
+    check("연락처 저장" in body13 and "/leaders.vcf?card=joo_commercial" in body13,
+          "원스탑: 연락처 저장(.vcf)")
+    check("계약·조건 문의는 담당 중개사" in body13, "우회계약 방지 안내 1줄")
+    check(body13.count('class="osb') == 3, "원스탑 작은 버튼 3개(전화·오시는 길·연락처)")
+    body13_markup = body13.split("</style>")[1]
+    check('class="biz-card"' not in body13_markup and 'id="bizDir"' not in body13_markup,
+          "컴팩트형에는 긴 명함 카드·약도 펄침이 없다")
+
+    # 카톡 문구 다이어트 — 핵심 4줄 + 링크
+    kt = j13["kakao_text"]
+    check(len(kt.splitlines()) <= 5, f"카톡 문구가 5줄 이내 (실제 {len(kt.splitlines())}줄)")
+    check(kt.splitlines()[0].startswith("[리더스부동산]"), "첫 줄은 상호+제목")
+    check("김 사장님" in kt and "추천 매물 3건" in kt, "둘째 줄에 고객명·건수")
+    check(kt.rstrip().endswith(j13["url"]) and kt.count(j13["url"]) == 1, "링크는 끝에 한 번")
+    check("담당 중개사" in kt, "계약 문의 안내 유지")
+
+    check(leaders.app.test_client().get(f"/s/{sid13}.pdf").status_code == 200, "컴팩트 링크도 PDF 200")
 
     print("\n모두 통과")
 

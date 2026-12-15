@@ -1153,10 +1153,13 @@ def healthz():
 
 SHARE_COLS = ("id", "title", "payload", "created_at", "client_name", "pin",
               "expires_at", "hide_exact_addr", "view_count", "last_viewed_at",
-              "reactions_json", "cards")
+              "reactions_json", "cards", "layout")
 # healthz가 운영 DB에서 확인하는 칸 — 앱을 올렸는데 마이그레이션이 빠지면 바로 보이게.
 SHARE_NEW_COLS = ("client_name", "pin", "expires_at", "hide_exact_addr", "view_count",
-                  "last_viewed_at", "reactions_json", "cards")
+                  "last_viewed_at", "reactions_json", "cards", "layout")
+# 손님 화면 모드 — 기본은 '컴팩트 리스트형'(바쁜 직장인 손님), 'large'는 어르신용 큰 글씨·약도 펼침형.
+SHARE_LAYOUTS = ("compact", "large")
+SHARE_LAYOUT_DEFAULT = "compact"
 SHARE_EXPIRE_DEFAULT_DAYS = 14
 SHARE_EXPIRE_MAX_DAYS = 365
 SHARE_VIEW_DEDUPE_SEC = 1800   # 같은 손님이 30분 안에 새로고침해도 조회수는 한 번만
@@ -1285,6 +1288,25 @@ def _share_housing_only(keys):
     return normalize_share_cards(keys) == ["joo_housing"]
 
 
+def normalize_share_layout(raw):
+    """손님 화면 모드(compact·large)를 안전하게 다듬는다.
+
+    없거나(옛 링크·옛 화면) 모르는 값이면 기본 '컴팩트 리스트형'으로 연다.
+    'large'는 어르신 손님용 큰 글씨·약도 펼침형이다.
+    """
+    s = str(raw if raw is not None else "").strip().lower()
+    if s in SHARE_LAYOUTS:
+        return s
+    if s in ("big", "elder", "senior", "큰글씨", "어르신"):
+        return "large"
+    return SHARE_LAYOUT_DEFAULT
+
+
+def _share_layout(row):
+    """공유 링크에 담긴 화면 모드(옛 링크는 컴팩트 기본)."""
+    return normalize_share_layout(row.get("layout") if hasattr(row, "get") else None)
+
+
 def migrate_shares():
     """이미 운영 중인 DB의 shares 표에 손님 브리핑용 칸을 붙인다.
 
@@ -1303,6 +1325,8 @@ def migrate_shares():
         ("reactions_json", "TEXT", "'{}'"),
         # 명함 선택(JSON 목록). 옛 링크는 주현지 대표 상업용 명함만 나오던 화면 그대로.
         ("cards", "TEXT", "'[\"joo_commercial\"]'"),
+        # 화면 모드. 2026-12-15 개편 전에 만든 링크는 새 기본값(컴팩트 리스트형)으로 연다.
+        ("layout", "TEXT", "'compact'"),
     )
     try:
         if USE_PG:
@@ -1494,10 +1518,14 @@ def _reaction_summary(reactions, items):
 
 
 def _share_kakao_text(title, url, count, client_name="", pin="", expires_at="", cards=None):
-    """카톡에 그대로 붙여 넣을 브리핑 문구.
+    """카톡에 그대로 붙여 넣을 브리핑 문구 — 핵심 4줄 + 링크.
 
     링크는 맨 끝에 '한 번만' 적는다. 카카오톡은 메시지 끝의 링크를 OG 미리보기 카드로
     펼쳐 주므로, 링크를 중간에 또 넣으면 카드 대신 링크 글자만 늘어놓은 메시지처럼 보인다.
+
+    2026-12-15 개편: 열 줄이 넘던 문구가 말풍선을 가득 채워 정작 링크 카드가 아래로
+    밀렸다. 손님이 한눈에 읽는 제목·건수·신뢰·행동 한 줄로 줄이고, 계약 문의 안내는
+    같은 줄 끝에 붙였다.
 
     cards 로 고른 명함에 맞춰 신뢰 문구를 바꾼다. 주택용 명함만 골랐는데 행정사 협업을
     내세우면 이상하므로, 그때는 공인중개사가 직접 확인했다고만 적는다.
@@ -1506,20 +1534,22 @@ def _share_kakao_text(title, url, count, client_name="", pin="", expires_at="", 
     who = (client_name or "").strip()
     if who and not who.endswith("님"):
         who += "님"
-    lines = [f"[리더스부동산] {title}"]
-    lines.append(f"{who + ', ' if who else ''}요청하신 추천 매물 {count}건을 브리핑으로 정리했습니다.")
-    if _share_housing_only(cards):
-        lines.append("공인중개사가 권리·건축물대장을 직접 확인한 매물만 담았습니다.")
-    else:
-        lines.append("리더스부동산 공인중개사와 리더스행정사 행정사가 함께 확인한 매물만 담았습니다.")
+    bits = [f"추천 매물 {count}건"]
     if pin:
-        lines.append(f"🔒 열람 비밀번호 {pin}")
+        bits.append(f"🔒 비밀번호 {pin}")
     if expires_at:
-        lines.append(f"🗓 {expires_at[:10].replace('-', '.')}까지 열람하실 수 있습니다.")
-    lines.append("⭐ 보고싶어요 / 패스로 알려주시면 방문 일정을 맞춰 드리겠습니다.")
-    lines.append("문의 010-8913-1255 · 02-423-7797")
-    lines.append("※ 안내드린 매물의 계약·조건 문의는 담당 중개사(리더스부동산)를 통해 진행 부탁드립니다.")
-    lines.append(url)
+        bits.append(f"{expires_at[:10].replace('-', '.')}까지")
+    if _share_housing_only(cards):
+        trust = "공인중개사가 권리·건축물대장을 직접 확인했습니다."
+    else:
+        trust = "리더스부동산 공인중개사 × 리더스행정사 행정사가 함께 확인했습니다."
+    lines = [
+        f"[리더스부동산] {title}",
+        (who + ", " if who else "") + " · ".join(bits),
+        trust,
+        "⭐ 보고 싶은 매물은 체크해 '방문 신청' · 문의 010-8913-1255 · 계약 문의는 담당 중개사에게",
+        url,
+    ]
     return "\n".join(lines)
 
 
@@ -1611,20 +1641,21 @@ def create_share():
 
     title = clean(d.get("title"), 80) or f"추천 매물 {len(items)}건"
     cards = normalize_share_cards(d.get("cards"))
+    layout = normalize_share_layout(d.get("layout"))
     sid = secrets.token_urlsafe(6).replace("-", "a").replace("_", "b")
     now = now_iso()
     x(
         "INSERT INTO shares(id, title, payload, created_at, client_name, pin, expires_at,"
-        " hide_exact_addr, view_count, last_viewed_at, reactions_json, cards)"
-        " VALUES(?,?,?,?,?,?,?,?,0,'','{}',?)",
+        " hide_exact_addr, view_count, last_viewed_at, reactions_json, cards, layout)"
+        " VALUES(?,?,?,?,?,?,?,?,0,'','{}',?,?)",
         (sid, title, json.dumps(items, ensure_ascii=False), now, client_name, pin,
-         expires_at, 1 if hide else 0, json.dumps(cards, ensure_ascii=False)),
+         expires_at, 1 if hide else 0, json.dumps(cards, ensure_ascii=False), layout),
     )
     url = f"{_share_base_url()}/s/{sid}"
     return jsonify(
         ok=True, id=sid, url=url, count=len(items),
         client_name=client_name, has_pin=bool(pin), expires_at=expires_at,
-        hide_exact_addr=bool(hide), cards=cards,
+        hide_exact_addr=bool(hide), cards=cards, layout=layout,
         kakao_text=_share_kakao_text(title, url, len(items), client_name, pin, expires_at, cards),
     )
 
@@ -1667,6 +1698,7 @@ def list_shares():
             "has_pin": bool(pin),
             "hide_exact_addr": _share_hide(r),
             "cards": cards,
+            "layout": _share_layout(r),
             "reactions": _reaction_summary(_share_reactions(r), items),
             "kakao_text": _share_kakao_text(title, url, len(items),
                                             str(r.get("client_name") or ""), pin, expires_at, cards),
@@ -1702,6 +1734,7 @@ def _share_page(sid, row):
         "count": len(items),
         "cards": _share_card_views(card_keys),
         "housing_only": _share_housing_only(card_keys),
+        "layout": _share_layout(row),
         "items": [], "reactions": {}, "map_items": [],
     }
     if _share_expired(row):
@@ -1737,7 +1770,7 @@ def view_share(sid):
             "share.html", not_found=True, expired=False, locked=False, pin_error=False,
             sid="", title="리더스 홈", created_at="", client_name="", hide_exact_addr=True,
             has_pin=False, expires_at="", count=0, items=[], reactions={}, map_items=[],
-            cards=[], housing_only=False,
+            cards=[], housing_only=False, layout=SHARE_LAYOUT_DEFAULT,
         ), 404
     return _share_page(sid, row)
 

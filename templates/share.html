@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#2E3446">
 <title>{{ title }} · 리더스부동산 · 리더스행정사</title>
+{% set compact = (layout|default('compact')) != 'large' %}
 {% set _root = request.url_root.rstrip('/') %}
 {% set _desc = ('리더스부동산 대표 공인중개사 주현지가 직접 확인한 매물 브리핑' if housing_only else '리더스부동산 대표 공인중개사 주현지가 직접 확인하고, 리더스행정사 행정사 황재현이 인허가·권리를 함께 검토한 매물 브리핑') ~ ((' · ' ~ client_name ~ '님') if client_name else '') %}
 <meta name="description" content="{{ _desc }}">
@@ -210,7 +211,7 @@
   }
   .lockerr{color:#A13A25; font-size:14.5px; font-weight:800; margin:11px 0 0}
 
-  /* ── 리더스 디지털 명함 ── */
+  /* ── 리더스 디지털 명함 (큰 글씨·약도 펼침형) ── */
   .biz{margin:20px 0 0; border-radius:18px; overflow:hidden; border:1px solid var(--line); box-shadow:var(--shadow); background:#fff}
   /* 고른 명함이 여러 장이면 한 장씩 큰 카드로 나눠 보여 준다 */
   .biz-card{background:#fff}
@@ -316,6 +317,159 @@
   }
   .toast.show{opacity:.98; transform:translateX(-50%) translateY(0)}
 
+  /* ══ 컴팩트 리스트형 (기본) ══════════════════════════════════════════
+     바쁜 직장인 손님이 한 화면에 3~4건을 보고, 볼 매물만 체크해 한 번에
+     방문 신청하는 화면. 명함·약도·안내는 맨 아래 원스탑 박스 한 칸으로 모았다. */
+  body.mc{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+  body.mc.has-pick{padding-bottom:calc(152px + env(safe-area-inset-bottom))}
+  .mc .main > .empty{margin:16px 13px}
+  .mc .main > .summary{padding:14px 13px 0; margin:0}
+  .mc .main > .lockbox{margin:10px 13px 0}
+  .mc .top{padding:9px 13px; gap:9px; border-bottom-width:1px}
+  .mc .top .logo{width:26px; height:26px}
+  .mc .brand b{font-size:16px; letter-spacing:-.4px; line-height:1.2}
+  .mc .brand span.sub{display:none}
+  .mc .badge{font-size:13px; padding:3px 9px}
+  .mc .main{padding:0}
+  .mc .toast{bottom:calc(152px + env(safe-area-inset-bottom))}
+  .mc footer{margin:14px 0 0; font-size:13px}
+
+  .csum{display:flex; align-items:center; gap:10px; padding:9px 13px 10px; background:#FBF7EE; border-bottom:1px solid #EFE4CC}
+  .csum .l{flex:1; min-width:0}
+  .csum .hello{display:block; font-size:13px; font-weight:800; color:var(--gold-deep); line-height:1.4; letter-spacing:0}
+  .csum h1{margin:0; font-size:16px; font-weight:800; color:var(--navy); letter-spacing:-.4px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .csum .m{display:block; font-size:13px; font-weight:700; color:#5E4B22; line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .csum .pdf{flex:0 0 auto; text-decoration:none; color:var(--gold-deep); background:#fff; border:1.25px solid var(--gold); border-radius:999px; padding:7px 12px; font-size:13px; font-weight:800}
+
+  .chint{padding:8px 13px; font-size:13px; font-weight:700; color:#4A5263; background:#fff; border-bottom:1px solid var(--line); line-height:1.45}
+  .chint b{color:var(--gold-deep); font-weight:800}
+
+  .clist{display:grid; grid-template-columns:1fr}
+  .crow{background:#fff; border-bottom:1px solid var(--line); transition:background .15s}
+  .crow.open{background:#FCFCFD}
+  .chead{display:flex; align-items:stretch}
+  .cpick{flex:0 0 auto; display:flex; align-items:center; justify-content:center; width:44px; cursor:pointer}
+  .cpick input{width:22px; height:22px; margin:0; accent-color:#B8934A; cursor:pointer}
+  .cmain{
+    flex:1; min-width:0; display:flex; align-items:center; gap:9px;
+    font-family:inherit; text-align:left; background:none; border:0; padding:9px 6px 9px 0;
+    cursor:pointer; color:inherit; -webkit-appearance:none; appearance:none;
+  }
+  .cthumb{
+    flex:0 0 auto; width:34px; height:34px; border-radius:9px; background:var(--navy); color:var(--gold-soft);
+    display:inline-flex; align-items:center; justify-content:center; font-size:14px; font-weight:800;
+    border:1px solid rgba(200,164,93,.45);
+  }
+  .clines{flex:1; min-width:0; display:block}
+  .cl1{display:flex; align-items:center; gap:6px; min-width:0; line-height:1.3}
+  .cprice{font-size:16px; font-weight:800; color:var(--navy); letter-spacing:-.3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .ctype{flex:0 0 auto; font-size:13px; font-weight:800; color:#39404F; background:var(--chip); border:1px solid var(--line); border-radius:6px; padding:1px 6px}
+  .cl2{display:block; font-size:14px; font-weight:700; color:#333A48; line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px}
+  .cl3{display:flex; align-items:center; gap:5px; min-width:0; margin-top:2px; font-size:13px; font-weight:700; color:var(--muted); line-height:1.35; white-space:nowrap; overflow:hidden}
+  .cl3 i{font-style:normal; color:#B9BFCC}
+  .cchip{flex:0 0 auto; font-size:13px; font-weight:800; color:#5E4B22; background:#FBF7EE; border:1px solid #EFE4CC; border-radius:5px; padding:0 5px}
+  .ccaret{flex:0 0 auto; width:20px; text-align:center; color:#9AA1AF; font-size:13px; transition:transform .15s}
+  .crow.open .ccaret{transform:rotate(180deg)}
+
+  .cbody{padding:2px 13px 14px 44px; background:#FCFCFD; border-top:1px dashed var(--line)}
+  .cbody[hidden]{display:none}
+  .cmemo{margin:10px 0 0; font-size:15px; line-height:1.6; color:#333A48; background:#fff; border-left:3px solid var(--gold-soft); border-radius:0 8px 8px 0; padding:9px 11px}
+  .cmapbox{margin:11px 0 0; border:1px solid var(--line); border-radius:11px; overflow:hidden; background:#fff}
+  .cmapbox .cap{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 11px; font-size:13px; font-weight:800; color:var(--navy); border-bottom:1px solid var(--line)}
+  .cmapbox .cap span{font-weight:700; color:var(--muted)}
+  .cmap{height:190px; width:100%; background:#EDEFF2}
+  .cmapfail{padding:16px 12px; font-size:13px; color:var(--muted); background:var(--chip); text-align:center; line-height:1.5}
+  .cacts{display:flex; gap:7px; flex-wrap:wrap; margin-top:11px}
+  .cbody .react{margin-top:11px}
+
+  /* 선택한 매물 방문 신청 바(화면 아래 고정) */
+  .pickbar{
+    position:fixed; left:0; right:0; bottom:calc(78px + env(safe-area-inset-bottom)); z-index:55;
+    background:rgba(30,36,51,.98); border-top:1px solid rgba(200,164,93,.4);
+    padding:8px 12px; box-shadow:0 -6px 20px rgba(30,36,51,.22);
+  }
+  .pickbar[hidden]{display:none}
+  .pickbar .in{max-width:760px; margin:0 auto; display:flex; align-items:center; gap:9px}
+  .pickbar .cnt{flex:0 0 auto; font-size:14px; font-weight:800; color:var(--gold-soft); white-space:nowrap}
+  .pickbar .go{
+    flex:1; font-family:inherit; font-size:16px; font-weight:800; color:#1E2433;
+    background:linear-gradient(135deg,#D9BA77,#B8934A); border:0; border-radius:11px;
+    padding:12px 10px; cursor:pointer; letter-spacing:-.2px;
+  }
+  .pickbar .go:disabled{opacity:.5}
+  .pickbar .go:active{transform:translateY(1px)}
+
+  /* 방문 신청·약도 시트 */
+  .vback{position:fixed; inset:0; z-index:70; background:rgba(20,25,36,.55); display:flex; align-items:flex-end; justify-content:center}
+  .vback[hidden]{display:none}
+  .vsheet{
+    width:100%; max-width:760px; max-height:88vh; overflow:auto; background:#fff;
+    border-radius:18px 18px 0 0; padding:18px 16px calc(16px + env(safe-area-inset-bottom));
+    box-shadow:0 -10px 30px rgba(0,0,0,.3);
+  }
+  .vsheet h3{margin:0 0 4px; font-size:19px; font-weight:800; color:var(--navy); letter-spacing:-.3px}
+  .vsheet .vsub{margin:0 0 13px; font-size:14px; font-weight:700; color:var(--muted)}
+  .vfield{margin:0 0 11px}
+  .vfield label{display:block; font-size:13px; font-weight:800; color:#5B6273; margin-bottom:5px}
+  .vfield input{
+    width:100%; font-family:inherit; font-size:16px; color:var(--ink);
+    background:var(--ivory); border:1.5px solid var(--line); border-radius:11px; padding:12px;
+  }
+  .vfield input::placeholder{color:#6B7280; font-size:15px}
+  .vacts{display:flex; gap:8px; margin-top:8px}
+  .vacts button{flex:1; font-family:inherit; font-size:16px; font-weight:800; padding:13px 10px; border-radius:12px; cursor:pointer}
+  .vacts .cancel{background:#fff; border:1.5px solid var(--line); color:var(--navy)}
+  .vacts .send{background:linear-gradient(135deg,#D9BA77,#B8934A); border:1.5px solid #B8934A; color:#1E2433}
+  .vacts .send:disabled{opacity:.6}
+  .dsheet .dhead{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px}
+  .dsheet .dhead b{font-size:18px; font-weight:800; color:var(--navy); letter-spacing:-.3px}
+  .dsheet .dclose{font-family:inherit; font-size:14px; font-weight:800; color:var(--muted); background:var(--chip); border:1px solid var(--line); border-radius:999px; padding:7px 12px; cursor:pointer}
+  .dsheet .daddr{margin:0 0 9px; font-size:15px; font-weight:800; color:#333A48}
+  .dsheet img{width:100%; height:auto; display:block; border-radius:12px; border:1px solid var(--line); margin-bottom:9px; background:#fff}
+  .dsheet .dnote{margin:0 0 11px; font-size:14px; line-height:1.65; color:#3E4655; font-weight:600}
+  .dsheet .dnote b{color:var(--navy); font-weight:800}
+  .dsheet .dacts{display:flex; flex-wrap:wrap; gap:14px}
+  .dsheet .dacts a{
+    display:inline-flex; align-items:center; gap:6px; font-size:14px; font-weight:800;
+    color:var(--gold-deep); text-decoration:none; border-bottom:2px solid var(--gold-soft); padding-bottom:2px;
+  }
+
+  /* 리더스 원스탑 박스 — 명함·약도·안내를 한 칸으로 */
+  .os{margin:16px 13px 0; border:1px solid var(--line); border-radius:16px; background:#fff; box-shadow:var(--shadow-sm); overflow:hidden}
+  .os-h{display:flex; align-items:center; gap:8px; padding:11px 14px; background:linear-gradient(135deg,#343B4C 0%,#1E2433 100%); color:#fff}
+  .os-h b{font-size:16px; font-weight:800; letter-spacing:-.3px}
+  .os-h span{font-size:13px; font-weight:700; color:var(--gold-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .os-list{display:grid}
+  .os-row{display:flex; align-items:center; gap:10px; padding:10px 14px; text-decoration:none; color:var(--navy); border-bottom:1px solid var(--line)}
+  .os-row .ic{flex:0 0 auto; width:28px; height:28px; border-radius:9px; background:var(--chip); display:inline-flex; align-items:center; justify-content:center; color:var(--gold-deep)}
+  .os-row .t{flex:1; min-width:0}
+  .os-row b{display:block; font-size:15px; font-weight:800; letter-spacing:-.2px; line-height:1.35}
+  .os-row i{display:block; font-style:normal; font-size:13px; font-weight:700; color:var(--muted); line-height:1.35}
+  .os-row .num{flex:0 0 auto; font-size:16px; font-weight:800; letter-spacing:.2px; white-space:nowrap}
+  .os-who{display:flex; flex-wrap:wrap; gap:4px 10px; padding:9px 14px; background:#FBFBFD; border-bottom:1px solid var(--line)}
+  .os-person{display:inline-flex; align-items:center; gap:5px; font-size:13px; font-weight:700; color:#333A48; line-height:1.5}
+  .os-person b{color:var(--navy); font-weight:800}
+  .os-act{display:flex; gap:7px; padding:11px 12px}
+  .osb{
+    flex:1 1 0; display:inline-flex; align-items:center; justify-content:center; gap:5px;
+    font-family:inherit; font-size:14px; font-weight:800; text-decoration:none; text-align:center;
+    color:var(--navy); background:#fff; border:1.25px solid var(--line); border-radius:11px;
+    padding:11px 6px; cursor:pointer; white-space:nowrap;
+  }
+  .osb.primary{background:linear-gradient(135deg,#D9BA77,#B8934A); border-color:#B8934A; color:#1E2433}
+  .osb:active{transform:translateY(1px)}
+  .os-vcf{flex:1 1 0; position:relative; display:flex}
+  .os-vcf .osb{flex:1}
+  .os-menu{
+    position:absolute; bottom:calc(100% + 6px); left:0; right:0; z-index:5;
+    background:#fff; border:1px solid var(--line); border-radius:11px; box-shadow:var(--shadow); overflow:hidden;
+  }
+  .os-menu[hidden]{display:none}
+  .os-menu a{display:block; padding:11px 12px; font-size:14px; font-weight:800; color:var(--navy); text-decoration:none; border-bottom:1px solid var(--line)}
+  .os-menu a:last-child{border-bottom:0}
+  .os-note{margin:0; padding:0 14px 13px; font-size:13px; line-height:1.6; color:#5B6273; font-weight:600}
+  .os-note b{color:var(--navy); font-weight:800}
+
   /* 360px 폭에서도 이름·번호가 잘리지 않게 */
   @media (max-width:400px){
     .top{padding:15px 13px}
@@ -327,10 +481,17 @@
     .tag{margin-left:auto}
     .biz-name{font-size:26px}
     .biz-main{padding:18px 15px 15px}
+    .mc .top{padding:9px 11px}
+    .mc .brand b{font-size:15px}
+    .mc .main{padding:0}
+    .cpick{width:40px}
+    .cbody{padding:2px 11px 13px 40px}
+    .os{margin:14px 10px 0}
+    .osb{font-size:13px; padding:10px 4px}
   }
 </style>
 </head>
-<body>
+<body class="{{ 'mc' if compact else 'lg' }}">
 <div class="wrap">
   <header class="top">
     <svg class="logo" viewBox="0 0 100 100" width="36" height="36" aria-hidden="true">
@@ -345,12 +506,14 @@
     <span class="badge">{% if not_found %}안내{% elif expired %}기간 만료{% elif locked %}비밀번호{% else %}추천 매물{% endif %}</span>
   </header>
 
+  {% if not compact %}
   <p class="trust">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M12 3 4.5 6v6c0 4.5 3.2 7.6 7.5 9 4.3-1.4 7.5-4.5 7.5-9V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>
     </svg>
     <span>{% if housing_only %}리더스부동산 공인중개사가 직접 확인한 브리핑{% else %}리더스부동산 공인중개사 × 리더스행정사 행정사가 함께 확인한 브리핑{% endif %}</span>
   </p>
+  {% endif %}
 
   <main class="main">
     {% if not_found %}
@@ -389,6 +552,88 @@
       <div class="lockerr">비밀번호가 맞지 않습니다. 다시 확인해 주세요.</div>
       {% endif %}
     </form>
+
+    {% elif compact %}
+    <!-- ── 컴팩트 리스트형: 첫 화면부터 매물 3~4건 ── -->
+    <div class="csum">
+      <div class="l">
+        {% if client_name %}<span class="hello">{{ client_name }}님을 위한 브리핑</span>{% endif %}
+        <h1>{{ title }}</h1>
+        <span class="m">총 {{ count }}건{% if created_at %} · {{ created_at }}{% endif %}{% if expires_at %} · {{ expires_at[:10] }}까지{% endif %}</span>
+      </div>
+      {% if sid %}
+      <a class="pdf" href="/s/{{ sid }}.pdf" download>PDF</a>
+      {% endif %}
+    </div>
+    {% if items %}
+    <div class="chint">☑ 보고 싶은 매물을 체크하고 <b>방문 신청</b>을 누르세요. 매물을 누르면 상세 설명과 지도가 펼쳐집니다.</div>
+    {% endif %}
+
+    <div class="clist" id="briefList">
+      {% for it in items %}
+      {% set r = reactions.get(it.idx|string) or {} %}
+      {% set specs = [] %}
+      {% if it.floor %}{% set _ = specs.append(it.floor ~ '층') %}{% endif %}
+      {% if it.pyeong %}{% set _ = specs.append('전용 ' ~ ('%.1f'|format(it.pyeong)) ~ '평(' ~ ('%.1f'|format(it.pyeong * 3.305785)) ~ '㎡)') %}
+      {% elif it.area_excl %}{% set _ = specs.append('전용 ' ~ ('%.1f'|format(it.area_excl / 3.305785)) ~ '평(' ~ ('%.1f'|format(it.area_excl)) ~ '㎡)') %}{% endif %}
+      {% if it.elevator %}{% set _ = specs.append('엘베 ' ~ it.elevator) %}{% endif %}
+      <article class="crow" data-idx="{{ it.idx }}" id="item{{ it.idx }}">
+        <div class="chead">
+          <label class="cpick" title="이 매물을 방문 희망으로 체크">
+            <input type="checkbox" class="cchk" data-idx="{{ it.idx }}"
+                   aria-label="매물 {{ it.idx }}번 방문 희망으로 체크">
+          </label>
+          <button class="cmain" type="button" data-open="{{ it.idx }}"
+                  aria-expanded="false" aria-controls="body{{ it.idx }}">
+            <span class="cthumb">{{ it.idx }}</span>
+            <span class="clines">
+              <span class="cl1">
+                <b class="cprice">{{ it.trade ~ ' ' if it.trade else '' }}{{ it.price or '-' }}</b>
+                {% if it.type %}<span class="ctype">{{ it.type }}</span>{% endif %}
+              </span>
+              <span class="cl2">{{ it.name or it.addr or '추천 매물' }}</span>
+              <span class="cl3">
+                {% for s in specs %}<span>{{ s }}</span>{% if not loop.last %}<i>·</i>{% endif %}{% endfor %}
+                {% if it.key_money %}{% if specs %}<i>·</i>{% endif %}<span class="cchip">권리금 {{ it.key_money }}</span>{% endif %}
+                {% if it.dong and it.dong not in (it.name or it.addr or '') %}{% if specs or it.key_money %}<i>·</i>{% endif %}<span class="cchip">{{ it.dong }}</span>{% endif %}
+              </span>
+            </span>
+            <span class="ccaret" aria-hidden="true">▾</span>
+          </button>
+        </div>
+
+        <div class="cbody" id="body{{ it.idx }}" hidden>
+          {% if it.memo %}<p class="cmemo">{{ it.memo }}</p>{% endif %}
+          {% if it.lat and it.lng %}
+          <div class="cmapbox">
+            <div class="cap">위치 {% if hide_exact_addr %}<span>반경 50m 대략 위치</span>{% else %}<span>건물 위치</span>{% endif %}</div>
+            <div class="cmap" id="map{{ it.idx }}"></div>
+          </div>
+          {% endif %}
+          <div class="cacts">
+            {% if it.addr %}
+            <a class="btn" href="https://map.naver.com/p/search/{{ it.addr|urlencode }}" target="_blank" rel="noopener">네이버 지도</a>
+            {% endif %}
+            {% if it.source_url %}
+            <a class="btn" href="{{ it.source_url }}" target="_blank" rel="noopener">원문 보기</a>
+            {% endif %}
+          </div>
+          <div class="react">
+            <div class="rrow">
+              <button type="button" class="rbtn want{% if r.want %} on{% endif %}" data-idx="{{ it.idx }}" data-act="want"
+                      aria-pressed="{{ 'true' if r.want else 'false' }}">⭐ 보고싶어요</button>
+              <button type="button" class="rbtn pass{% if r.pass %} on{% endif %}" data-idx="{{ it.idx }}" data-act="pass"
+                      aria-pressed="{{ 'true' if r.pass else 'false' }}">패스</button>
+            </div>
+            <input class="rnote" type="text" data-idx="{{ it.idx }}" data-last="{{ r.note or '' }}"
+                   value="{{ r.note or '' }}" maxlength="200" autocomplete="off"
+                   placeholder="궁금한 점이나 방문 가능 시간을 남겨 주세요" aria-label="매물 {{ it.idx }}번 메모">
+            <div class="rstat" data-stat="{{ it.idx }}">{% if r.note %}메모를 남기셨습니다.{% endif %}</div>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
 
     {% else %}
     <div class="summary">
@@ -489,6 +734,128 @@
   </main>
 
   {% if not not_found and not expired and not locked %}
+    {% if compact %}
+    <!-- ── 리더스 원스탑 박스: 명함·약도·안내를 한 칸에 ── -->
+    <section class="os" aria-label="리더스부동산 · 리더스행정사 연락처와 오시는 길">
+      <div class="os-h">
+        <b>리더스 원스탑</b>
+        <span>{% if housing_only %}중개 · 권리 확인{% else %}중개 · 인허가 · 권리분석{% endif %}</span>
+      </div>
+      <div class="os-list">
+        <a class="os-row" href="tel:01089131255">
+          <span class="ic">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 21V6.5A1.5 1.5 0 0 1 5.5 5h8A1.5 1.5 0 0 1 15 6.5V21"/><path d="M15 10h3.5A1.5 1.5 0 0 1 20 11.5V21"/><path d="M2.5 21h19"/><path d="M8 9h2M8 13h2"/>
+            </svg>
+          </span>
+          <span class="t"><b>리더스부동산</b><i>중개 · 매물 상담 (대표 공인중개사 주현지)</i></span>
+          <span class="num">010-8913-1255</span>
+        </a>
+        {% if not housing_only %}
+        <a class="os-row" href="tel:024237797">
+          <span class="ic">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6.5A1.5 1.5 0 0 0 5 3.5v17A1.5 1.5 0 0 0 6.5 22h11a1.5 1.5 0 0 0 1.5-1.5V7z"/><path d="M14 2v5h5"/><path d="M9 13h6M9 17h4"/>
+            </svg>
+          </span>
+          <span class="t"><b>리더스행정사</b><i>인허가 · 권리분석 (황재현 이사)</i></span>
+          <span class="num">02-423-7797</span>
+        </a>
+        {% endif %}
+      </div>
+      <div class="os-who">
+        {% for c in cards %}
+        <span class="os-person" data-card="{{ c.key }}"><b>{{ c.name }} {{ c.suffix }}</b> {{ c.role }} · {{ c.mobile }}</span>
+        {% endfor %}
+      </div>
+      <div class="os-act">
+        <a class="osb primary" href="tel:{{ cards[0].mobile_tel if cards else '01089131255' }}">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>
+          </svg>
+          전화
+        </a>
+        <button class="osb" type="button" id="dirOpen">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>
+          </svg>
+          오시는 길
+        </button>
+        {% if cards and cards|length == 1 %}
+        <a class="osb" href="/leaders.vcf?card={{ cards[0].key }}" download="{{ cards[0].vcf_file }}"
+           title="연락처 저장 (.vcf)" aria-label="{{ cards[0].name }} {{ cards[0].suffix }} 연락처를 휴대폰에 저장 (.vcf)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v11"/><path d="m7.5 9.5 4.5 4.5 4.5-4.5"/><path d="M4 18v1.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V18"/>
+          </svg>
+          연락처 저장
+        </a>
+        {% else %}
+        <span class="os-vcf">
+          <button class="osb" type="button" id="vcfOpen" aria-expanded="false" aria-controls="vcfMenu">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v11"/><path d="m7.5 9.5 4.5 4.5 4.5-4.5"/><path d="M4 18v1.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V18"/>
+            </svg>
+            연락처 저장
+          </button>
+          <span class="os-menu" id="vcfMenu" hidden>
+            {% for c in cards %}
+            <a href="/leaders.vcf?card={{ c.key }}" download="{{ c.vcf_file }}">{{ c.name }} {{ c.suffix }} ({{ c.role }})</a>
+            {% endfor %}
+          </span>
+        </span>
+        {% endif %}
+      </div>
+      <p class="os-note">
+        {% if housing_only %}리더스부동산 공인중개사가 직접 확인한 브리핑입니다. 원활한 조건 협의를 위해, 안내받으신 매물의 계약·조건 문의는 담당 중개사(리더스부동산)를 통해 진행 부탁드립니다.
+        {% else %}리더스부동산 공인중개사 × 리더스행정사 행정사가 함께 확인한 브리핑입니다. 인허가·권리 분석까지 함께 보니, 안내받으신 매물의 계약·조건 문의는 담당 중개사(리더스부동산)를 통해 진행 부탁드립니다.{% endif %}
+      </p>
+    </section>
+
+    <div class="vback" id="dirModal" hidden>
+      <div class="vsheet dsheet">
+        <div class="dhead">
+          <b>오시는 길 · 약도</b>
+          <button class="dclose" type="button" id="dirClose">닫기</button>
+        </div>
+        <p class="daddr">{{ cards[0].addr if cards else '서울시 송파구 가락로 79, 106호' }}</p>
+        <a href="/static/leaders_directions.jpg" target="_blank" rel="noopener" aria-label="약도 사진 크게 보기">
+          <img src="/static/leaders_directions.jpg" loading="lazy"
+               alt="리더스부동산 약도 — 석촌역 5·6번 출구, 송파역 3번 출구, 가락로 79 106호. 지하철과 주차 안내가 그려진 약도">
+        </a>
+        <p class="dnote">
+          <b>지하철</b> 석촌역 5·6번 출구 / 송파역 3번 출구<br>
+          <b>주차</b> 건물 뒤편 주차장 — 도착 전 전화 주시면 차단기를 열어 드립니다.
+        </p>
+        <img src="/static/leaders_card.jpg" loading="lazy" alt="리더스부동산 사무실 안내 사진">
+        <div class="dacts">
+          <a href="https://map.naver.com/p/search/{{ '서울시 송파구 가락로 79'|urlencode }}" target="_blank" rel="noopener">네이버 지도로 길찾기</a>
+          <a href="/static/leaders_directions.jpg" target="_blank" rel="noopener">약도 크게 보기</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="vback" id="visitModal" hidden>
+      <div class="vsheet">
+        <h3>방문 신청</h3>
+        <p class="vsub" id="visitList">선택한 매물</p>
+        <div class="vfield">
+          <label for="visitTime">방문 희망 시간</label>
+          <input id="visitTime" type="text" maxlength="60" autocomplete="off"
+                 placeholder="예) 토요일 오후 2시 / 평일 저녁 7시">
+        </div>
+        <div class="vfield">
+          <label for="visitMemo">남길 메모 (선택)</label>
+          <input id="visitMemo" type="text" maxlength="100" autocomplete="off"
+                 placeholder="예) 주차가 되는지 궁금합니다">
+        </div>
+        <div class="vacts">
+          <button class="cancel" type="button" id="visitClose">취소</button>
+          <button class="send" type="button" id="visitSend">신청 보내기</button>
+        </div>
+      </div>
+    </div>
+
+    {% else %}
   <section class="biz" aria-label="리더스 디지털 명함">
     {% for c in cards %}
     <article class="biz-card" data-card="{{ c.key }}">
@@ -603,6 +970,7 @@
     {% if housing_only %}안내받으신 매물의 계약·조건 문의는 담당 중개사(리더스부동산)를 통해 진행 부탁드립니다.
     {% else %}원활한 조건 협의와 권리 분석(리더스행정사 협업)을 위해, 안내받으신 매물의 계약·조건 문의는 담당 중개사(리더스부동산)를 통해 진행 부탁드립니다.{% endif %}
   </div>
+    {% endif %}
   {% endif %}
 
   <footer>
@@ -626,6 +994,15 @@
   </div>
 </div>
 
+{% if compact and not not_found and not expired and not locked %}
+<div class="pickbar" id="pickbar" hidden>
+  <div class="in">
+    <span class="cnt" id="pickCnt2">선택 0건</span>
+    <button class="go" type="button" id="pickGo">선택한 0건 방문 신청하기</button>
+  </div>
+</div>
+{% endif %}
+
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -634,6 +1011,7 @@
   "use strict";
   var SID = {{ sid|tojson }};
   var MAP = {{ map_items|tojson }};
+  var COMPACT = {{ 'true' if compact else 'false' }};
   var toastEl = document.getElementById("toast");
   var toastTimer = null;
   function toast(msg){
@@ -644,7 +1022,7 @@
     toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); }, 2200);
   }
 
-  /* ── 카드로 이동 + 잠깐 강조 ── */
+  /* ── 카드로 이동 + 잠깐 강조 (큰 글씨형) ── */
   function focusCard(idx){
     var card = document.querySelector('.card[data-idx="' + idx + '"]');
     if (!card) return;
@@ -656,10 +1034,91 @@
     }
   }
 
+  var POINT = {};
+  (MAP || []).forEach(function(p){ POINT[p.idx] = p; });
+
+  /* 반경 원의 범위는 원 객체에 묻지 않고 직접 계산한다.
+     지도에 아직 중심·줌이 없을 때 원의 범위를 물으면 예외가 나서
+     그 뒤의 스크립트(반응 버튼·명함)까지 멈춰 버린다. */
+  function circleBounds(lat, lng, radius){
+    var dLat = (radius / 6371000.0) * (180 / Math.PI);
+    var dLng = dLat / Math.max(0.2, Math.cos(lat * Math.PI / 180));
+    return L.latLngBounds([lat - dLat, lng - dLng], [lat + dLat, lng + dLng]);
+  }
+
+  /* 한 매물을 지도에 찍는다 — 가린 매물은 핀 대신 반경 50m 원으로 '이 근처'만. */
+  function drawPoint(map, p){
+    var hidden = !!p.hide;
+    var radius = Number(p.radius) || 0;
+    if (radius > 0) hidden = true;
+    var icon = L.divIcon({
+      className: "pinwrap",
+      html: '<span class="pinmark' + (hidden ? " approx" : "") + '">' + p.idx + "</span>",
+      iconSize: [32, 32],
+      iconAnchor: [16, 16],
+      popupAnchor: [0, -16]
+    });
+    var m = L.marker([p.lat, p.lng], {
+      icon: icon, title: p.name || "", zIndexOffset: hidden ? 200 : 0
+    }).addTo(map);
+    if (p.name) {
+      m.bindTooltip(hidden ? p.name + " · 대략 위치 (반경 " + Math.round(radius || 50) + "m 이내)" : p.name,
+                    { direction: "top", offset: [0, -14] });
+    }
+    var c = null;
+    if (radius > 0) {
+      /* 번지를 가린 매물: 정확한 점 대신 반경 50m 원으로 '이 근처'만 보여 준다. */
+      c = L.circle([p.lat, p.lng], {
+        radius: radius,
+        color: "#2563eb", fillColor: "#3b82f6",
+        fillOpacity: 0.22, weight: 2
+      }).addTo(map);
+      c.bindTooltip("대략 위치 (반경 " + Math.round(radius) + "m 이내)",
+                    { direction: "center", className: "aptip" });
+    }
+    return { marker: m, circle: c, radius: radius };
+  }
+
+  /* ── 매물별 지도(컴팩트형) — 펼칠 때 처음 그린다 ── */
+  var IMAPS = {};
+  function ensureItemMap(idx){
+    var el = document.getElementById("map" + idx);
+    if (!el) return null;
+    var p = POINT[idx];
+    if (!p) return null;
+    var m = IMAPS[idx];
+    if (m) { try { m.invalidateSize(); } catch (e) {} return m; }
+    if (!window.L) {
+      el.style.display = "none";
+      var box = el.parentNode;
+      if (box && !box.querySelector(".cmapfail")) {
+        var f = document.createElement("div");
+        f.className = "cmapfail";
+        f.textContent = "지도를 불러오지 못했습니다. 위 주소로 위치를 확인해 주세요.";
+        box.appendChild(f);
+      }
+      return null;
+    }
+    m = L.map(el, { scrollWheelZoom: false, zoomControl: false, attributionControl: false });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: "&copy; OpenStreetMap"
+    }).addTo(m);
+    var d = drawPoint(m, p);
+    if (d.circle) {
+      m.fitBounds(circleBounds(p.lat, p.lng, d.radius), { padding: [26, 26], maxZoom: 17 });
+    } else {
+      m.setView([p.lat, p.lng], 16);
+    }
+    IMAPS[idx] = m;
+    /* 아코디언이 닫혀 있는 동안 만들면 크기가 0으로 잡히므로, 펼친 뒤 한 번 더 맞춘다. */
+    setTimeout(function(){ try { m.invalidateSize(); } catch (e) {} }, 80);
+    return m;
+  }
+
   /* ── 지도 (Leaflet). 스크립트·타일이 안 오면 목록으로 안내만 한다 ── */
   function initMap(){
     var el = document.getElementById("briefMap");
-    if (!el) return;
+    if (!el) return;   /* 컴팩트형은 매물별 지도만 쓴다(ensureItemMap) */
     var fallback = document.getElementById("mapFallback");
     function fallbackNote(msg){
       if (el && el.parentNode) el.style.display = "none";
@@ -695,51 +1154,18 @@
     var circles = {};
     var radii = {};
     var anyCircle = false;
-    /* 반경 원의 범위는 원 객체에 묻지 않고 직접 계산한다.
-       지도에 아직 중심·줌이 없을 때 원의 범위를 물으면 예외가 나서
-       그 뒤의 스크립트(반응 버튼·명함)까지 멈춰 버린다. */
-    function circleBounds(lat, lng, radius){
-      var dLat = (radius / 6371000.0) * (180 / Math.PI);
-      var dLng = dLat / Math.max(0.2, Math.cos(lat * Math.PI / 180));
-      return L.latLngBounds([lat - dLat, lng - dLng], [lat + dLat, lng + dLng]);
-    }
     MAP.forEach(function(p){
-      var hidden = !!p.hide;
-      var radius = Number(p.radius) || 0;
-      if (radius > 0) hidden = true;
-      var icon = L.divIcon({
-        className: "pinwrap",
-        html: '<span class="pinmark' + (hidden ? " approx" : "") + '">' + p.idx + "</span>",
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
-        popupAnchor: [0, -16]
-      });
-      var at = [p.lat, p.lng];
-      var m = L.marker(at, {
-        icon: icon, title: p.name || "", zIndexOffset: hidden ? 200 : 0
-      }).addTo(map);
-      m.on("click", function(){ focusCard(p.idx); });
-      if (p.name) {
-        m.bindTooltip(hidden ? p.name + " · 대략 위치 (반경 " + Math.round(radius || 50) + "m 이내)" : p.name,
-                      { direction: "top", offset: [0, -14] });
-      }
-      markers[p.idx] = m;
-      bounds.extend(at);
-      if (radius > 0) {
-        /* 번지를 가린 매물: 정확한 점 대신 반경 50m 원으로 '이 근처'만 보여 준다.
-           원이나 번호를 누르면 지도에서 보기와 똑같이 아래 카드로 이동한다. */
-        var c = L.circle(at, {
-          radius: radius,
-          color: "#2563eb", fillColor: "#3b82f6",
-          fillOpacity: 0.22, weight: 2
-        }).addTo(map);
-        c.on("click", function(){ focusCard(p.idx); });
-        c.bindTooltip("대략 위치 (반경 " + Math.round(radius) + "m 이내)",
-                     { direction: "center", className: "aptip" });
-        circles[p.idx] = c;
-        radii[p.idx] = radius;
+      var d = drawPoint(map, p);
+      d.marker.on("click", function(){ focusCard(p.idx); });
+      markers[p.idx] = d.marker;
+      bounds.extend([p.lat, p.lng]);
+      if (d.circle) {
+        /* 원이나 번호를 누르면 아래 카드로 이동한다. */
+        d.circle.on("click", function(){ focusCard(p.idx); });
+        circles[p.idx] = d.circle;
+        radii[p.idx] = d.radius;
         anyCircle = true;
-        bounds.extend(circleBounds(p.lat, p.lng, radius));
+        bounds.extend(circleBounds(p.lat, p.lng, d.radius));
       }
     });
     map.fitBounds(bounds, { padding: [34, 34], maxZoom: anyCircle ? 17 : 16 });
@@ -772,6 +1198,147 @@
     });
   });
 
+  /* ── 컴팩트형: 매물 줄을 누르면 상세·지도가 펼쳐진다 ── */
+  document.addEventListener("click", function(ev){
+    var b = ev.target.closest ? ev.target.closest(".cmain") : null;
+    if (!b) return;
+    var idx = Number(b.getAttribute("data-open"));
+    var body = document.getElementById("body" + idx);
+    var row = b.closest(".crow");
+    if (!body || !row) return;
+    var open = body.hidden;   /* 지금 닫혀 있으면 이번에 펼친다 */
+    body.hidden = !open;
+    row.classList.toggle("open", open);
+    b.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      setTimeout(function(){
+        var m = ensureItemMap(idx);
+        if (m) { try { m.invalidateSize(); } catch (e) {} }
+      }, 30);
+    }
+  });
+
+  /* ── 컴팩트형: 체크한 매물 N건 방문 신청 ── */
+  function pickBoxes(){
+    return Array.prototype.slice.call(document.querySelectorAll(".cchk"));
+  }
+  function pickedIdx(){
+    return pickBoxes().filter(function(c){ return c.checked; })
+                      .map(function(c){ return Number(c.getAttribute("data-idx")); });
+  }
+  function syncPick(){
+    var bar = document.getElementById("pickbar");
+    if (!bar) return;
+    var ids = pickedIdx();
+    var n = ids.length;
+    bar.hidden = n === 0;
+    document.body.classList.toggle("has-pick", n > 0);
+    var cnt = document.getElementById("pickCnt2");
+    if (cnt) cnt.textContent = "선택 " + n + "건";
+    var go = document.getElementById("pickGo");
+    if (go) { go.disabled = n === 0; go.textContent = "선택한 " + n + "건 방문 신청하기"; }
+  }
+  document.addEventListener("change", function(ev){
+    var t = ev.target;
+    if (t && t.classList && t.classList.contains("cchk")) syncPick();
+  });
+  syncPick();   /* 뒤로 가기·새로고침으로 체크가 남아 있어도 바를 맞춘다 */
+
+  function visitSheet(open){
+    var box = document.getElementById("visitModal");
+    if (!box) return;
+    box.hidden = !open;
+    if (open) {
+      var ids = pickedIdx();
+      var list = document.getElementById("visitList");
+      if (list) list.textContent = ids.map(function(i){ return i + "번"; }).join(" · ") + " 매물 " + ids.length + "건";
+      setTimeout(function(){
+        var t = document.getElementById("visitTime");
+        if (t) t.focus();
+      }, 60);
+    }
+  }
+
+  function visitSend(){
+    var ids = pickedIdx();
+    if (!ids.length) { visitSheet(false); return; }
+    var tEl = document.getElementById("visitTime");
+    var mEl = document.getElementById("visitMemo");
+    var when = tEl ? (tEl.value || "").trim() : "";
+    var memo = mEl ? (mEl.value || "").trim() : "";
+    if (!when && !memo) { toast("방문 희망 시간이나 남길 메모를 적어 주세요."); return; }
+    var head = "방문 희망" + (when ? ": " + when : "") + (memo ? " / " + memo : "");
+    var jobs = ids.map(function(idx){
+      var inp = document.querySelector('.rnote[data-idx="' + idx + '"]');
+      var prev = inp ? (inp.getAttribute("data-last") || "").trim() : "";
+      var note = prev || "";
+      /* 같은 신청을 두 번 눌러도 손님이 쓴 메모를 지우거나 겹쳐 쓰지 않는다. */
+      if (note.indexOf(head) < 0) note = (note ? note + " / " : "") + head;
+      if (note.length > 200) note = note.slice(0, 200);
+      return postReaction({ idx: idx, action: "want", value: true }).then(function(r1){
+        if (!r1.ok) return r1;
+        return postReaction({ idx: idx, action: "note", note: note }).then(function(r2){
+          if (r2.ok) {
+            paint(idx, r2.data.item || { want: true, pass: false, note: note });
+            if (inp) {
+              inp.value = (r2.data.item && r2.data.item.note) || note;
+              inp.setAttribute("data-last", inp.value);
+            }
+            var st = document.querySelector('[data-stat="' + idx + '"]');
+            if (st) st.textContent = "방문 신청을 남기셨습니다.";
+          }
+          return r2;
+        });
+      });
+    });
+    var btn = document.getElementById("visitSend");
+    if (btn) { btn.disabled = true; btn.textContent = "보내는 중…"; }
+    Promise.all(jobs).then(function(res){
+      if (btn) { btn.disabled = false; btn.textContent = "신청 보내기"; }
+      var bad = (res || []).filter(function(r){ return !r || !r.ok; }).length;
+      if (bad) { toast(bad + "건을 남기지 못했습니다. 잠시 뒤 다시 시도해 주세요."); return; }
+      visitSheet(false);
+      if (tEl) tEl.value = "";
+      if (mEl) mEl.value = "";
+      toast("방문 신청을 보냈습니다. " + ids.length + "건 — 곧 연락드리겠습니다.");
+    });
+    return false;
+  }
+
+  var pickGo = document.getElementById("pickGo");
+  if (pickGo) pickGo.addEventListener("click", function(){ visitSheet(true); });
+  var visitCloseBtn = document.getElementById("visitClose");
+  if (visitCloseBtn) visitCloseBtn.addEventListener("click", function(){ visitSheet(false); });
+  var visitSendBtn = document.getElementById("visitSend");
+  if (visitSendBtn) visitSendBtn.addEventListener("click", visitSend);
+  var visitBox = document.getElementById("visitModal");
+  if (visitBox) visitBox.addEventListener("click", function(ev){
+    if (ev.target === visitBox) visitSheet(false);
+  });
+
+  /* ── 오시는 길·약도 시트 / 연락처(.vcf) 고르기 ── */
+  var dirOpen = document.getElementById("dirOpen");
+  if (dirOpen) dirOpen.addEventListener("click", function(){
+    var box = document.getElementById("dirModal");
+    if (box) box.hidden = false;
+  });
+  var dirClose = document.getElementById("dirClose");
+  if (dirClose) dirClose.addEventListener("click", function(){
+    var box = document.getElementById("dirModal");
+    if (box) box.hidden = true;
+  });
+  var dirBox = document.getElementById("dirModal");
+  if (dirBox) dirBox.addEventListener("click", function(ev){
+    if (ev.target === dirBox) dirBox.hidden = true;
+  });
+  var vcfOpen = document.getElementById("vcfOpen");
+  if (vcfOpen) vcfOpen.addEventListener("click", function(){
+    var menu = document.getElementById("vcfMenu");
+    if (!menu) return;
+    menu.hidden = !menu.hidden;
+    vcfOpen.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
+  });
+
   /* ── 손님 반응 저장(보고싶어요·패스·메모) ── */
   function reactURL(){
     return "/s/" + encodeURIComponent(SID) + "/react";
@@ -791,7 +1358,7 @@
     return document.querySelector('.card[data-idx="' + idx + '"]');
   }
   function paint(idx, item){
-    var c = card(idx);
+    var c = card(idx) || document.querySelector('.crow[data-idx="' + idx + '"]');
     if (!c) return;
     var w = c.querySelector(".rbtn.want"), p = c.querySelector(".rbtn.pass");
     if (w) { w.classList.toggle("on", !!(item && item.want)); w.setAttribute("aria-pressed", (item && item.want) ? "true" : "false"); }

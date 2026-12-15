@@ -1335,6 +1335,14 @@
       </div>
       <div class="hint" style="margin:5px 2px 0">주택 손님께는 주택용 명함만 고르시면 상단 안내문·카톡 문구도 주택에 맞게 나갑니다.</div>
     </div>
+    <div class="fld">
+      <label>손님 화면 모드</label>
+      <div class="cardpicks">
+        <label class="chk"><input type="radio" name="shareLayout" class="shareLayout" value="compact" checked> 컴팩트 리스트형 <em>직장인·기본</em></label>
+        <label class="chk"><input type="radio" name="shareLayout" class="shareLayout" value="large"> 큰 글씨·약도 펼침형 <em>어르신용</em></label>
+      </div>
+      <div class="hint" style="margin:5px 2px 0">기본은 한 화면에 매물 3~4건이 들어오고 체크로 방문 신청하는 컴팩트 리스트형입니다. 어르신 손님께는 큰 글씨·약도 펼침형을 고르세요.</div>
+    </div>
     <div id="shareResult" hidden>
       <div class="fld">
         <label>공유 주소</label>
@@ -1342,7 +1350,7 @@
       </div>
       <div class="fld">
         <label for="shareKakao">카톡 브리핑 문구 (그대로 붙여 넣기)</label>
-        <textarea id="shareKakao" readonly rows="7"></textarea>
+        <textarea id="shareKakao" readonly rows="5"></textarea>
       </div>
       <div class="hint">비밀번호 줄은 따로 알려 주실 거면 지우고 보내세요.</div>
     </div>
@@ -5645,6 +5653,18 @@
     return shareCardInputs().filter(function(c){ return c.checked; })
                             .map(function(c){ return c.value; });
   }
+  /* 손님 화면 모드 — 기본은 컴팩트 리스트형(직장인), 어르신 손님은 큰 글씨·약도 펼침형 */
+  var SHARE_LAYOUT_DEFAULT = "compact";
+  function shareLayoutInputs(){
+    return Array.prototype.slice.call(document.querySelectorAll(".shareLayout"));
+  }
+  function selectedShareLayout(){
+    var on = shareLayoutInputs().filter(function(c){ return c.checked; })[0];
+    return on ? on.value : SHARE_LAYOUT_DEFAULT;
+  }
+  function resetShareLayout(){
+    shareLayoutInputs().forEach(function(c){ c.checked = (c.value === SHARE_LAYOUT_DEFAULT); });
+  }
   function updatePickBar(){
     var bar = $("pickBar");
     if (!bar) return;
@@ -5676,6 +5696,7 @@
     if ($("shareDays")) $("shareDays").value = "14";
     if ($("shareHide")) $("shareHide").checked = true;
     resetShareCards();
+    resetShareLayout();
     $("shareResult").hidden = true;
     $("shareUrlBox").textContent = "";
     if ($("shareKakao")) $("shareKakao").value = "";
@@ -5697,6 +5718,7 @@
       expires_days: days === "" ? 14 : Math.max(0, Math.min(365, Number(days) || 0)),
       hide_exact_addr: $("shareHide") ? $("shareHide").checked : true,
       cards: selectedShareCards(),
+      layout: selectedShareLayout(),
       items: Array.from(PICKED.values())
     };
   }
@@ -5865,6 +5887,7 @@
     if (it.last_viewed_at) bits.push("마지막 " + it.last_viewed_at.slice(5, 16).replace(/-/g, ".").replace("T", " "));
     if (it.has_pin) bits.push("🔒 비밀번호");
     if (it.hide_exact_addr) bits.push("번지 가림");
+    bits.push(it.layout === "large" ? "큰 글씨형" : "컴팩트형");
     if (it.expires_at) bits.push(it.expires_at.slice(0, 10).replace(/-/g, ".") + "까지");
     var meta = document.createElement("div");
     meta.className = "shmeta";
