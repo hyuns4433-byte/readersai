@@ -291,27 +291,60 @@ def main():
           and "황재현" in meta("og:description", body9)
           and "박 사장님" in meta("og:description", body9),
           "og:description 에 두 분 소개·고객명")
-    check(meta("og:image", body9) == base + "/static/leaders_og.png",
+    check(meta("og:image", body9) == base + "/static/leaders_og.jpg?v=20261215",
           f"og:image 절대주소 ({meta('og:image', body9)})")
-    check(meta("og:image:width", body9) == "1200" and meta("og:image:height", body9) == "630",
-          "og:image 1200×630")
+    check(meta("og:image:width", body9) == "2048" and meta("og:image:height", body9) == "1152",
+          "og:image 2048×1152 (16:9 원본)")
+    check(meta("og:image:type", body9) == "image/jpeg",
+          f"og:image 형식 ({meta('og:image:type', body9)})")
+    check("v=20261215" in meta("og:image", body9), "카톡 캐시 갱신용 버전 쿼리")
     check(meta("og:url", body9) == f"{base}/s/{sid9}", f"og:url ({meta('og:url', body9)})")
     check(meta("twitter:card", body9) == "summary_large_image"
-          and meta("twitter:image", body9) == base + "/static/leaders_og.png",
+          and meta("twitter:image", body9) == base + "/static/leaders_og.jpg?v=20261215",
           "트위터 카드도 같은 이미지")
-    check("og:image" in body9 and "leaders_og.png" in body9, "OG 태그가 화면에 실려 온다")
+    check("og:image" in body9 and "leaders_og.jpg" in body9, "OG 태그가 화면에 실려 온다")
+
+    # 메인 페이지(로그인해 들어온 매물판)와 로그인 화면도 같은 카드를 쓴다 — 어느 주소를 보내도 같은 그림
+    admin_index = admin.get("/")
+    check(admin_index.status_code == 200, f"매물판 {admin_index.status_code}")
+    check(meta("og:image", admin_index.get_data(as_text=True)) == base + "/static/leaders_og.jpg?v=20261215",
+          "매물판(/)도 같은 OG 이미지")
+    login_body = leaders.app.test_client().get("/login").get_data(as_text=True)
+    check(meta("og:image", login_body) == base + "/static/leaders_og.jpg?v=20261215",
+          "로그인 화면(주소만 보낼 때 뜨는 화면)도 같은 OG 이미지")
 
     # 카톡은 링크를 메시지 '끝'에 둘 때 그 아래에 카드를 펼친다 → 중복 URL 금지
     check(j9["kakao_text"].count(j9["url"]) == 1, "고객명이 있어도 링크는 한 번")
 
-    og = leaders.app.test_client().get("/static/leaders_og.png")
-    check(og.status_code == 200, "/static/leaders_og.png 200")
-    check(og.content_type == "image/png", f"이미지 형식 {og.content_type}")
+    og = leaders.app.test_client().get("/static/leaders_og.jpg?v=20261215")
+    check(og.status_code == 200, "/static/leaders_og.jpg 200")
+    check(og.content_type == "image/jpeg", f"이미지 형식 {og.content_type}")
     raw = og.get_data()
-    check(raw[:8] == b"\x89PNG\r\n\x1a\n", "PNG 서명")
-    w = int.from_bytes(raw[16:20], "big")
-    h = int.from_bytes(raw[20:24], "big")
-    check((w, h) == (1200, 630), f"실제 크기 {w}×{h}")
+    check(raw[:3] == b"\xff\xd8\xff", "JPEG 서명")
+
+    def jpeg_size(data):
+        """JPEG SOF(프레임 머리) 에 적힌 가로·세로를 읽는다."""
+        i = 2
+        while i < len(data) - 9:
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
+                i += 2
+                continue
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                h = int.from_bytes(data[i + 5:i + 7], "big")
+                w = int.from_bytes(data[i + 7:i + 9], "big")
+                return w, h
+            i += 2 + int.from_bytes(data[i + 2:i + 4], "big")
+        return 0, 0
+
+    w, h = jpeg_size(raw)
+    check((w, h) == (2048, 1152), f"실제 크기 {w}×{h}")
+    check(len(raw) > 100000, f"화질 유지({len(raw)}바이트)")
+    check(meta("og:image:width", body9) == str(w) and meta("og:image:height", body9) == str(h),
+          "메타 크기와 실제 파일 크기가 같다")
     for name in ("leaders_card.jpg", "leaders_directions.jpg"):
         r = leaders.app.test_client().get("/static/" + name)
         check(r.status_code == 200 and len(r.get_data()) > 20000,
@@ -382,7 +415,7 @@ def main():
 
     code_free, body_free = page(leaders.app.test_client(), "zzzzzzzz")
     check(code_free == 404 and "찾을 수 없는" in body_free, "없는 링크 404")
-    check("leaders_og.png" in body_free, "404 화면에도 OG 태그(깨진 링크 미리보기 대비)")
+    check("leaders_og.jpg" in body_free, "404 화면에도 OG 태그(깨진 링크 미리보기 대비)")
 
     print("[10] 명함 3종 선택 — 기본값·주택용만·세 장 다·모르는 값")
 

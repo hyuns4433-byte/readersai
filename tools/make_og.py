@@ -5,6 +5,10 @@
 
 결과: static/leaders_og.png
 
+※ 2026-12-15부터 실서버 카톡 카드는 대표님이 확정한 사진 카드 `static/leaders_og.jpg`
+  (2048×1152, 원본 그대로)를 쓴다. OG 주소는 `templates/_og_meta.html` 한 곳에서 관리하니,
+  이 스크립트로 PNG를 다시 만들어도 화면의 미리보기는 바뀌지 않는다(옛 PNG는 예비용).
+
 리더스 CI(육각형 L)를 직접 그리고, 대표님 실제 명함(static/leaders_card.jpg)을
 흰 테두리 안에 그대로 얹는다. 글씨는 저장소에 들어 있는 fonts/NanumGothic.ttf 로만
 그리므로 어느 서버에서 다시 만들어도 두부(□)가 생기지 않는다.

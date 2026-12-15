@@ -19,24 +19,10 @@
 {% set _root = request.url_root.rstrip('/') %}
 {% set _desc = ('리더스부동산 대표 공인중개사 주현지가 직접 확인한 매물 브리핑' if housing_only else '리더스부동산 대표 공인중개사 주현지가 직접 확인하고, 리더스행정사 행정사 황재현이 인허가·권리를 함께 검토한 매물 브리핑') ~ ((' · ' ~ client_name ~ '님') if client_name else '') %}
 <meta name="description" content="{{ _desc }}">
-<!-- 카카오톡·문자·SNS 미리보기 카드(OG) -->
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="리더스부동산 · 리더스행정사">
-<meta property="og:locale" content="ko_KR">
-<meta property="og:title" content="{{ title }} · 리더스부동산 · 리더스행정사">
-<meta property="og:description" content="{{ _desc }}">
-<meta property="og:url" content="{{ _root }}{{ request.path if not not_found else '' }}">
-<meta property="og:image" content="{{ _root }}/static/leaders_og.png">
-<meta property="og:image:secure_url" content="{{ _root }}/static/leaders_og.png">
-<meta property="og:image:type" content="image/png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="리더스부동산 · 리더스행정사 매물 브리핑">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="{{ title }} · 리더스부동산 · 리더스행정사">
-<meta name="twitter:description" content="{{ _desc }}">
-<meta name="twitter:image" content="{{ _root }}/static/leaders_og.png">
-<meta name="twitter:image:alt" content="리더스부동산 · 리더스행정사 매물 브리핑">
+{# 카카오톡·문자·SNS 미리보기 카드(OG) — 그림·크기는 templates/_og_meta.html 한 곳에서 관리 #}
+{% set og_title = title ~ ' · 리더스부동산 · 리더스행정사' %}
+{% set og_desc = _desc %}
+{% include "_og_meta.html" %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   /* 어르신 손님도 한눈에 읽도록: 본문·연락처 16px 이상, 가장 작은 라벨도 13px 이상,

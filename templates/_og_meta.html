@@ -1,0 +1,28 @@
+{# 카톡·문자·SNS 미리보기 카드(OG) — 손님 브리핑(/s/…), 건축물대장 공유(/b/…),
+   로그인 화면, 매물판이 모두 이 한 조각을 함께 쓴다. 그림과 글이 어긋나지 않게 여기만 고친다.
+
+   이미지: static/leaders_og.jpg — 주현지 대표·황재현 행정사 소개 카드, 2048×1152(16:9) 원본 그대로.
+   카카오톡은 og:image 주소를 오래 캐시하므로 그림을 새로 바꿀 때는 아래 _og_v 를 그날 날짜로 올린다. #}
+{% set _og_v = '20261215' %}
+{% set _og_root = request.url_root.rstrip('/') %}
+{% set _og_img = _og_root ~ '/static/leaders_og.jpg?v=' ~ _og_v %}
+{% set _og_site = '리더스부동산 · 리더스행정사' %}
+{% set _og_t = og_title | default(_og_site, true) %}
+{% set _og_d = og_desc | default('리더스부동산 대표 공인중개사 주현지와 리더스행정사 행정사 황재현이 함께 보는 매물 브리핑', true) %}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{ _og_site }}">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="{{ _og_t }}">
+<meta property="og:description" content="{{ _og_d }}">
+<meta property="og:url" content="{{ _og_root }}{{ request.path }}">
+<meta property="og:image" content="{{ _og_img }}">
+<meta property="og:image:secure_url" content="{{ _og_img }}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="2048">
+<meta property="og:image:height" content="1152">
+<meta property="og:image:alt" content="리더스부동산 · 리더스행정사 — 송파구 주택·상가·권리금·인허가를 함께 봅니다">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ _og_t }}">
+<meta name="twitter:description" content="{{ _og_d }}">
+<meta name="twitter:image" content="{{ _og_img }}">
+<meta name="twitter:image:alt" content="리더스부동산 · 리더스행정사">
