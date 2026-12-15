@@ -1,8 +1,12 @@
 """검색·필터 시험 — 내 매물 필터 순서(엘리베이터 먼저, 검색창 맨 뒤)와
-공통 검색 도우미(띄어쓰기 AND · 주소 번지 · 금액대 ±20% · 매물번호)를 확인한다.
+검색 2칸(왼쪽 주소·물건명 / 오른쪽 금액)의 분리 동작을 확인한다.
 
 `templates/index.html` 안의 `/* SEARCH-CORE-BEGIN */ … /* SEARCH-CORE-END */` 블록을
 그대로 떼어 내 JS 엔진(quickjs)으로 돌리므로, 화면 코드와 시험 코드가 갈라지지 않는다.
+
+- 왼쪽 칸 `sMatchText(q, desc)`  : 글자·주소 번지·매물번호만. 금액(±20%)은 아예 안 본다.
+- 오른쪽 칸 `sMatchPrice(pq, price)`: 금액만. 주소·글자는 안 본다.
+- 둘 다 적으면 둘 다 맞아야 보인다(AND).
 
 실행: python3 tests/test_search.py   (pytest 로도 돌아간다)
 """
@@ -44,31 +48,67 @@ def section(html, view_id, next_id=None):
     return html[start:end]
 
 
-class FilterOrderTest(unittest.TestCase):
-    def test_my_listings_filters_start_with_elevator_end_with_search(self):
-        view = section(read_index(), "viewBoard", "viewRivals")
-        ids = re.findall(r'id="(fElev|fDong|fType|fTrade|fFloor|fPy|q)"', view)
-        self.assertEqual(ids, ["fElev", "fDong", "fType", "fTrade", "fFloor", "fPy", "q"])
+def function_body(html, name, size=4000):
+    start = html.index(name)
+    return html[start:start + size]
 
-    def test_rivals_and_housing_search_stay_first(self):
+
+class SearchBoxLayoutTest(unittest.TestCase):
+    def test_my_listings_filters_start_with_elevator_end_with_search_pair(self):
+        view = section(read_index(), "viewBoard", "viewRivals")
+        ids = re.findall(r'id="(fElev|fDong|fType|fTrade|fFloor|fPy|qPrice|q)"', view)
+        self.assertEqual(ids, ["fElev", "fDong", "fType", "fTrade", "fFloor", "fPy", "q", "qPrice"])
+        # 두 칸은 한 묶음(.search-pair) 안에 나란히 있다
+        pair = view.index('class="search-pair"')
+        self.assertLess(pair, view.index('id="q"'))
+        self.assertLess(view.index('id="q"'), view.index('id="qPrice"'))
+
+    def test_rivals_and_housing_have_two_search_boxes(self):
         html = read_index()
         rivals = section(html, "viewRivals", "viewHousing")
-        cq = rivals.index('id="cq"')
-        self.assertLess(cq, rivals.index('id="cRealtor"'))
-        self.assertLess(cq, rivals.index('id="cDate"'))
+        self.assertLess(rivals.index('id="cq"'), rivals.index('id="cqPrice"'))
+        self.assertLess(rivals.index('id="cqPrice"'), rivals.index('id="cRealtor"'))
+        self.assertLess(rivals.index('id="cqPrice"'), rivals.index('id="cDate"'))
+        self.assertIn('class="search-pair"', rivals)
         housing = section(html, "viewHousing")
-        hq = housing.index('id="hq"')
-        self.assertLess(hq, housing.index('id="hType"'))
-        self.assertLess(hq, housing.index('id="hDong"'))
+        self.assertLess(housing.index('id="hq"'), housing.index('id="hqPrice"'))
+        self.assertLess(housing.index('id="hqPrice"'), housing.index('id="hType"'))
+        self.assertIn('class="search-pair"', housing)
 
-    def test_every_search_box_uses_common_helper(self):
+    def test_search_pair_css_exists(self):
         html = read_index()
-        self.assertEqual(html.count("sMatch(q, sDesc({"), 3)
+        self.assertRegex(html, r"\.search-pair\{display:grid")
+        self.assertIn(".filters .search-pair{grid-column:1 / -1}", html)
+        self.assertIn(".cfilters .search-pair{grid-column:1 / -1}", html)
+
+    def test_every_search_box_uses_split_helper(self):
+        html = read_index()
         for name in ("function visibleListings", "function filteredComps", "function filteredHousing"):
-            start = html.index(name)
-            body = html[start:start + 4000]
-            self.assertIn("sMatch(q, sDesc({", body, name)
+            body = function_body(html, name)
+            self.assertIn("sMatchText(q, d)", body, name)
+            self.assertIn("sMatchPrice(pq, d.pn)", body, name)
+            self.assertNotIn("sMatch(q, sDesc(", body, name)
             self.assertNotIn("hay.indexOf(q)", body, name)
+        # 옛 통짜 함수(금액·주소를 한꺼번에 보던 sMatch/sHit)는 남아 있지 않다
+        core = search_core()
+        self.assertNotIn("function sMatch(", core)
+        self.assertNotIn("function sHit(", core)
+
+    def test_reset_clears_price_box_too(self):
+        html = read_index()
+        self.assertIn('$("cqPrice").value = ""', function_body(html, "function resetCompFilters", 1500))
+        self.assertIn("f.qPrice", function_body(html, "function anyCompFilter", 400))
+        self.assertIn("f.qPrice", function_body(html, "function hHasFilter", 300))
+        self.assertIn('$("hqPrice").value = ""', html)
+
+    def test_price_state_is_saved_only_for_my_listings(self):
+        html = read_index()
+        # 내 매물은 이 기기에 검색어를 남긴다(기존 규칙)
+        self.assertIn("qPrice: state.qPrice", function_body(html, "function savePrefs", 500))
+        self.assertIn('state.qPrice = p.qPrice', function_body(html, "function loadPrefs", 900))
+        # 경쟁 매물은 검색어를 저장·복원하지 않는다 — 새로 열면 전체가 보여야 한다
+        self.assertNotIn("qPrice:", function_body(html, "function savePrefsC", 700))
+        self.assertIn('CV.f.qPrice = ""', function_body(html, "function loadPrefsC", 1400))
 
 
 # ── 검색 도우미 ──────────────────────────────────────────────────────────────
@@ -103,7 +143,8 @@ HOUSE = {
     "price": "15억 3,000",
 }
 
-CASES = [
+# ── 왼쪽 칸(주소·물건명·매물번호) ───────────────────────────────────────────
+TEXT_CASES = [
     # (매물, 검색어, 기대)
     (LISTING, "272-6", True),
     (LISTING, "272", True),
@@ -113,39 +154,55 @@ CASES = [
     (LISTING, "2726", False),
     (LISTING, "2664323309", True),          # 매물번호
     (LISTING, "2664323", False),            # 매물번호는 앞자리만으로 안 걸림
+    (LISTING, "석촌", True),
+    (LISTING, "역세권", True),               # 메모
+    (LISTING, "2억2,000", False),           # 금액은 왼쪽 칸에서 보지 않는다
+    (LISTING, "2억", False),
+    (LISTING, "35", False),                 # 월세 35 — 금액은 왼쪽 칸에서 안 봄
+    (LISTING, "석촌 35", False),
+    (BUNJI, "100", True),                   # 100-3 의 번지
+    (BUNJI, "100-3", True),
+    (BUNJI, "2665992255", True),
+    (BUNJI, "500/65", False),               # 보증금/월세도 왼쪽 칸에서는 안 봄
+    (SALE, "13-6", True),
+    (SALE, "95억", False),
+    (HOUSE, "15-3", True),
+    (HOUSE, "다세대 매매", True),
+    (HOUSE, "다세대 전세", False),
+    (HOUSE, "", True),
+    (HOUSE, "   ", True),
+]
+
+# ── 오른쪽 칸(금액) ─────────────────────────────────────────────────────────
+PRICE_CASES = [
+    (LISTING, "35", True),                  # 월세 ±20%
+    (LISTING, "100", False),
     (LISTING, "2억2,000", True),
     (LISTING, "2억", True),
     (LISTING, "2.2억", True),
     (LISTING, "22000", True),               # 5자리 = 보증금/매매가
     (LISTING, "3000", False),               # 보증금 2억2,000 과 안 맞음
-    (LISTING, "35", True),                  # 월세 ±20%
-    (LISTING, "100", False),
-    (LISTING, "석촌 35", True),
-    (LISTING, "석촌 100", False),
-    (BUNJI, "100", True),                   # 100-3 의 번지
-    (BUNJI, "100-3", True),
-    (BUNJI, "500/65", True),
-    (BUNJI, "3000/150", False),
-    (BUNJI, "100~150", False),
-    (BUNJI, "50~80", True),                 # 월세 65 가 범위 안
+    (LISTING, "2억2,000/35", True),         # 보증금/월세 짝
+    (LISTING, "3000/150", False),
+    (LISTING, "30~40", True),               # 월세 범위
+    (LISTING, "272-6", False),              # 번지 모양은 금액이 아니다
+    (LISTING, "석촌", False),               # 글자는 금액 칸에서 안 봄
     (BUNJI, "65", True),
-    (BUNJI, "2665992255", True),
+    (BUNJI, "100", False),                  # 주소 100-3 은 금액 칸에서 안 봄
+    (BUNJI, "50~80", True),
+    (BUNJI, "500/65", True),
+    (BUNJI, "100~150", False),
     (BUNJI, "1000", False),
     (SALE, "95억", True),
-    (SALE, "13-6", True),
     (SALE, "2억", False),
     (SALE, "1억~2억", False),
     (SALE, "90억~100억", True),
-    (SALE, "950000", False),                # 6자리 = 매물번호로만 → 안 걸림
+    (SALE, "950000", False),                # 6자리 = 매물번호로만 → 금액 아님
     (HOUSE, "15억", True),
     (HOUSE, "153000", False),               # 6자리 = 매물번호로만
     (HOUSE, "10억~20억", True),
-    (HOUSE, "15-3", True),
     (HOUSE, "15억 3,000", False),           # 붙여 넣은 통짜 가격은 아직 안 됨(문서화)
     (HOUSE, "", True),
-    (HOUSE, "   ", True),
-    (HOUSE, "다세대 매매", True),
-    (HOUSE, "다세대 전세", False),
 ]
 
 MONEY_CASES = [
@@ -158,6 +215,27 @@ MONEY_CASES = [
     ("500", 500),
     ("5만", 5),
 ]
+
+# ── 현장 사례: '석촌 229' 는 석촌동 229-9 한 건만 ───────────────────────────
+S229 = {
+    "text": ["프라임51 203호 다세대", "석촌동", "다세대", "매매"],
+    "addr": ["서울 송파구 석촌동 229-9"],
+    "article": ["2670000001"],
+    "price": "2억2,000/35",
+}
+S157 = {
+    "text": ["석촌동 상가 1층", "석촌동", "상가", "월세"],
+    "addr": ["서울 송파구 석촌동 157-4"],
+    "article": ["2670000002"],
+    "price": "3,000/229",                   # 월세 229만 — 예전에는 '229' 로 같이 잡혔다
+}
+S2293 = {
+    "text": ["석촌동 사무실", "석촌동", "사무실", "월세"],
+    "addr": ["서울 송파구 석촌동 231-5"],
+    "article": ["2670000003"],
+    "price": "1,000/150",
+}
+SITE = [S229, S157, S2293]
 
 
 class SearchHelperTest(unittest.TestCase):
@@ -199,14 +277,54 @@ class SearchHelperTest(unittest.TestCase):
             got = self.run_js("sKind(%s)" % json.dumps(tok))
             self.assertEqual(got, want, "sKind(%r)" % tok)
 
-    def test_search_cases(self):
-        payload = json.dumps(CASES, ensure_ascii=False)
-        got = self.run_js("(%s).map(function(c){ return sMatch(c[1], sDesc(c[0])); })" % payload)
-        for (item, q, want), actual in zip(CASES, got):
-            self.assertEqual(actual, want, "sMatch(%r) on %r" % (q, item["addr"][0]))
+    def test_text_box_cases(self):
+        payload = json.dumps(TEXT_CASES, ensure_ascii=False)
+        got = self.run_js("(%s).map(function(c){ return sMatchText(c[1], sDesc(c[0])); })" % payload)
+        for (item, q, want), actual in zip(TEXT_CASES, got):
+            self.assertEqual(actual, want, "sMatchText(%r) on %r" % (q, item["addr"][0]))
+
+    def test_price_box_cases(self):
+        payload = json.dumps(PRICE_CASES, ensure_ascii=False)
+        got = self.run_js("(%s).map(function(c){ return sMatchPrice(c[1], c[0].price); })" % payload)
+        for (item, q, want), actual in zip(PRICE_CASES, got):
+            self.assertEqual(actual, want, "sMatchPrice(%r) on %r" % (q, item["price"]))
+
+    def test_price_box_accepts_parsed_numbers(self):
+        """주택 탭처럼 deposit/rent 로 만든 {dep,mon,one} 도 그대로 받는다."""
+        self.assertEqual(self.run_js("sMatchPrice('3000', {dep:3000, mon:150, one:null})"), True)
+        self.assertEqual(self.run_js("sMatchPrice('150', {dep:3000, mon:150, one:null})"), True)
+        self.assertEqual(self.run_js("sMatchPrice('500', {dep:3000, mon:150, one:null})"), False)
+        self.assertEqual(self.run_js("sMatchPrice('', null)"), True)
+
+    def test_sukchon_229_returns_only_one(self):
+        """'석촌 229' → 석촌동 229-9 한 건(월세 229만 원대는 안 걸린다)."""
+        payload = json.dumps(SITE, ensure_ascii=False)
+        self.ctx.eval("var SITE = (%s).map(sDesc);" % payload)
+        got = self.run_js(
+            "(function(){var out={};['석촌 229','석촌','229','157'].forEach(function(q){"
+            "out[q]=SITE.filter(function(d){return sMatchText(q,d);})"
+            ".map(function(d){return d.addr[0];});});return out;})()")
+        self.assertEqual(got["석촌 229"], ["서울 송파구 석촌동 229-9"])
+        self.assertEqual(sorted(got["석촌"]), sorted([d["addr"][0] for d in SITE]))
+        self.assertEqual(got["229"], ["서울 송파구 석촌동 229-9"])
+        self.assertEqual(got["157"], ["서울 송파구 석촌동 157-4"])
+
+    def test_both_boxes_are_and(self):
+        """왼쪽 '석촌' + 오른쪽 '229' → 석촌동이면서 월세 200~270만 원대."""
+        payload = json.dumps(SITE, ensure_ascii=False)
+        self.ctx.eval("var SITE = (%s).map(sDesc);" % payload)
+        got = self.run_js(
+            "(function(){var out={};[['석촌','229'],['석촌','100'],['229','35'],['석촌','120~160']]"
+            ".forEach(function(p){out[p[0]+'|'+p[1]]=SITE.filter(function(d){"
+            "return sMatchText(p[0],d)&&sMatchPrice(p[1],d.pn);})"
+            ".map(function(d){return d.addr[0];});});return out;})()")
+        self.assertEqual(got["석촌|229"], ["서울 송파구 석촌동 157-4"])
+        self.assertEqual(got["석촌|100"], [])
+        self.assertEqual(got["229|35"], ["서울 송파구 석촌동 229-9"])
+        self.assertEqual(got["석촌|120~160"], ["서울 송파구 석촌동 231-5"])
 
     def test_real_seed_addresses(self):
-        """실제 시드 주소로 번지 검색이 동작하는지."""
+        """실제 시드 주소로 번지·매물번호·금액 검색이 따로 동작하는지."""
         seed_path = os.path.join(APP_DIR, "seed_data.json")
         with open(seed_path, encoding="utf-8") as f:
             seed = json.load(f)
@@ -220,15 +338,21 @@ class SearchHelperTest(unittest.TestCase):
         ], ensure_ascii=False)
         self.ctx.eval("var COMPS = (%s).map(sDesc);" % payload)
         hits = self.run_js(
-            "(function(){var out={};['272-6','130억','2667','2667177520']"
-            ".forEach(function(q){out[q]=COMPS.filter(function(c){return sMatch(q,c);}).length;});"
+            "(function(){var out={};['242-9','130억','2667177520'].forEach(function(q){"
+            "out['t:'+q]=COMPS.filter(function(c){return sMatchText(q,c);}).length;"
+            "out['p:'+q]=COMPS.filter(function(c){return sMatchPrice(q,c.pn);}).length;});"
             "return out;})()")
-        # 번지 형태는 그 주소가 실제로 있는 매물만, 130억은 매매가 매칭, 매물번호는 정확히 1건
-        for q in ("272-6", "130억"):
-            self.assertGreaterEqual(hits[q], 0)
-        self.assertGreaterEqual(hits["130억"], 1)
-        self.assertLessEqual(hits["2667"], len(comps))
-        self.assertEqual(hits["2667177520"], 1)
+        # 번지 형태는 그 주소가 실제로 있는 매물만 (시드에 있으면 1건 이상)
+        self.assertGreaterEqual(hits["t:242-9"], 1)
+        self.assertLessEqual(hits["t:242-9"], len(comps))
+        # 매물번호는 정확히 1건, 금액 칸에서는 매물번호로 보지 않는다
+        self.assertEqual(hits["t:2667177520"], 1)
+        self.assertEqual(hits["p:2667177520"], 0)
+        # 번지 숫자는 금액 칸에서 보지 않는다
+        self.assertEqual(hits["p:242-9"], 0)
+        # 금액은 오른쪽 칸에서만 — 왼쪽 칸은 '130억' 글자를 가진 매물이 없다
+        self.assertEqual(hits["t:130억"], 0)
+        self.assertGreaterEqual(hits["p:130억"], 1)
 
 
 if __name__ == "__main__":

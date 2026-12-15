@@ -99,6 +99,12 @@
   .filters #fElev{grid-column:1 / -1}
   .filters select{font-size:13px; padding-left:9px; padding-right:24px}
   .filters input{grid-column:1 / -1}
+  /* 검색 2칸 — 왼쪽은 주소·물건명·매물번호, 오른쪽은 금액만. 칸마다 찾는 것이 다르다. */
+  .search-pair{display:grid; grid-template-columns:3fr 2fr; gap:6px; min-width:0}
+  .filters .search-pair{grid-column:1 / -1}
+  .cfilters .search-pair{grid-column:1 / -1}
+  /* 칸 안의 input 은 각자 한 칸만 차지한다(위 .filters input 규칙보다 세게) */
+  .filters .search-pair input, .cfilters .search-pair input{grid-column:auto; min-width:0}
   input,select,textarea{
     width:100%; min-width:0; font-family:inherit; font-size:14px; color:var(--ink);
     background:var(--chip); border:1px solid var(--line); border-radius:10px; padding:9px 11px;
@@ -776,6 +782,7 @@
     .filters{grid-template-columns:repeat(auto-fit, minmax(150px, 1fr))}
     .filters #fElev{grid-column:auto}
     .filters input{grid-column:1 / -1}
+    .search-pair{grid-template-columns:2fr 1fr; gap:7px}
     section{padding:16px 16px 0}
   }
 
@@ -942,7 +949,10 @@
       <select id="fTrade" aria-label="거래"></select>
       <select id="fFloor" aria-label="층 구분"></select>
       <select id="fPy" aria-label="전용평수 구간"></select>
-      <input id="q" type="search" placeholder="물건명·주소·메모·매물번호 검색" autocomplete="off">
+      <div class="search-pair">
+        <input id="q" type="search" placeholder="물건명·주소 숫자·메모·매물번호 (예: 석촌 229)" autocomplete="off" aria-label="물건명·주소·메모·매물번호 검색">
+        <input id="qPrice" type="search" placeholder="금액 (예: 100, 3000, 2억, 3000/150)" autocomplete="off" aria-label="금액 검색">
+      </div>
     </div>
     <div class="grid" id="grid"></div>
     <div class="empty" id="empty" hidden></div>
@@ -959,7 +969,10 @@
     <div class="rtchips" id="rtChips"></div>
 
     <div class="cfilters">
-      <input id="cq" type="search" placeholder="부동산명·주소·매물번호 검색 (예: 모아, 2667177520)" autocomplete="off">
+      <div class="search-pair">
+        <input id="cq" type="search" placeholder="부동산명·주소 숫자·매물번호 (예: 모아, 2667177520)" autocomplete="off" aria-label="부동산명·주소·매물번호 검색">
+        <input id="cqPrice" type="search" placeholder="금액 (예: 100, 3000, 2억, 3000/150)" autocomplete="off" aria-label="금액 검색">
+      </div>
       <select id="cRealtor" aria-label="부동산"></select>
       <div class="tri">
         <select id="cDate" aria-label="날짜 선택"></select>
@@ -1010,7 +1023,10 @@
     <div class="rtchips" id="hDealChips"></div>
 
     <div class="cfilters">
-      <input id="hq" type="search" placeholder="주소·매물명·부동산명·매물번호 검색 (예: 방이동 다세대)" autocomplete="off">
+      <div class="search-pair">
+        <input id="hq" type="search" placeholder="주소 숫자·매물명·부동산·매물번호 (예: 방이동 다세대)" autocomplete="off" aria-label="주소·매물명·부동산명·매물번호 검색">
+        <input id="hqPrice" type="search" placeholder="금액 (예: 1000, 2억, 3000/150)" autocomplete="off" aria-label="금액 검색">
+      </div>
       <div class="tri">
         <select id="hType" aria-label="건물 유형"></select>
         <select id="hDong" aria-label="동"></select>
@@ -1545,6 +1561,7 @@
     pycat: "",
     elev: "",
     q: "",
+    qPrice: "",
     editing: null,
     delArmed: false,
     form: { type: "상가", trade: "월세", status: "계약가능", elevator: "미확인" }
@@ -1558,6 +1575,7 @@
       var p = JSON.parse(raw);
       if (p && typeof p === "object"){
         if (typeof p.q === "string") state.q = p.q;
+        if (typeof p.qPrice === "string") state.qPrice = p.qPrice;
         if (typeof p.dong === "string") state.dong = p.dong;
         if (typeof p.type === "string") state.type = p.type;
         if (typeof p.trade === "string") state.trade = p.trade;
@@ -1571,7 +1589,7 @@
   function savePrefs(){
     try {
       sessionStorage.setItem("leaders.prefs", JSON.stringify({
-        q: state.q, dong: state.dong, type: state.type, trade: state.trade,
+        q: state.q, qPrice: state.qPrice, dong: state.dong, type: state.type, trade: state.trade,
         floor: state.floor, pycat: state.pycat, status: state.status, elev: state.elev
       }));
     } catch(e){}
@@ -1668,6 +1686,7 @@
     fillSelect($("fPy"), PY_CATS, "전체 평수", state.pycat);
     fillSelect($("fElev"), ELEV_CATS, "전체 엘리베이터", state.elev);
     if ($("q").value !== state.q) $("q").value = state.q;
+    if ($("qPrice") && $("qPrice").value !== state.qPrice) $("qPrice").value = state.qPrice;
   }
 
   /* ── 매물 카드 ── */
@@ -1885,8 +1904,10 @@
     return card;
   }
 
-  /* ── 공통 검색 (내 매물 #q · 경쟁 매물 #cq · 주택 #hq) ──
-     띄어쓰기로 나눈 토큰이 모두 맞아야 하고(AND), 토큰마다 글자·주소 번지·금액대(±20%)·매물번호로 본다. */
+  /* ── 공통 검색 — 칸을 둘로 나눴다 ──
+     왼쪽 칸(#q·#cq·#hq)은 글자·주소 번지·매물번호만 보고 금액은 보지 않는다.
+     오른쪽 칸(#qPrice·#cqPrice·#hqPrice)은 금액만 보고 주소·글자는 보지 않는다.
+     둘 다 적으면 둘 다 맞아야 한다(AND). */
   /* SEARCH-CORE-BEGIN */
   var S_TOL = 0.2;                  /* 금액 검색 여유 ±20% */
 
@@ -1992,57 +2013,77 @@
     };
   }
 
-  function sHit(tok, d){
-    var kind = sKind(tok), i, p = d.pn, parts, dep, mon, amt, lo, hi, tmp, big;
+  /* 숫자를 글자 안에서 숫자 경계로 찾는다 — 월세 229만원대는 "229" 글자에 없으므로 걸리지 않는다 */
+  function sNumInText(text, tok){
+    var s = String(text == null ? "" : text);
+    if (!s) return false;
+    var esc = String(tok).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp("(^|[^0-9])" + esc + "(?![0-9])").test(s);
+  }
+
+  /* ── 왼쪽 칸: 주소·물건명·메모·매물번호 (금액은 아예 안 본다) ── */
+  function sTextHit(tok, d){
+    var kind = sKind(tok), i;
     if (kind === "article") return sArticleHit(tok, d.art);
     if (kind === "bunji" || kind === "num"){
       for (i = 0; i < d.addr.length; i++) if (sBunji(d.addr[i], tok)) return true;
-      if (kind === "bunji") return d.text.indexOf(tok) >= 0;
+      /* 229 → 229번지·229-9만, 월세 229만원대는 잡지 않는다 */
+      return sNumInText(d.text, tok);
     }
+    return d.text.indexOf(tok) >= 0;
+  }
+
+  function sMatchText(q, d){
+    var ts = sTokens(q);
+    for (var i = 0; i < ts.length; i++) if (!sTextHit(ts[i], d)) return false;
+    return true;
+  }
+
+  /* ── 오른쪽 칸: 금액만 (주소·글자는 보지 않는다) ── */
+  function sPriceHit(tok, p){
+    var kind = sKind(tok), parts, dep, mon, amt, lo, hi, tmp;
+    if (kind !== "range" && kind !== "pair" && kind !== "money" && kind !== "num") return false;
+    if (!p) return false;
     if (kind === "range"){
       parts = String(tok).split(/[~～〜]/);
       lo = sMoney(parts[0]);
       hi = sMoney(parts[1] == null ? "" : parts[1]);
-      if (lo == null || hi == null) return d.text.indexOf(tok) >= 0;
+      if (lo == null || hi == null) return false;
       if (lo > hi){ tmp = lo; lo = hi; hi = tmp; }
-      if (!p) return d.text.indexOf(tok) >= 0;
       return sBetween(p.dep, lo, hi) || sBetween(p.mon, lo, hi) || sBetween(p.one, lo, hi);
     }
     if (kind === "pair"){
       parts = String(tok).split("/");
       dep = sMoney(parts[0]);
       mon = parts.length > 1 ? sMoney(parts[1]) : null;
-      if (dep != null && mon != null) return !!(p && sNear(p.dep, dep) && sNear(p.mon, mon));
-      if (dep != null) return !!(p && (sNear(p.dep, dep) || sNear(p.one, dep)));
-      if (mon != null) return !!(p && sNear(p.mon, mon));
-      return d.text.indexOf(tok) >= 0;
-    }
-    if (kind === "money"){
-      amt = sMoney(tok);
-      if (amt == null || !p) return d.text.indexOf(tok) >= 0;
-      big = /억/.test(tok) || amt >= 1000;
-      return big ? (sNear(p.dep, amt) || sNear(p.one, amt)) : sNear(p.mon, amt);
-    }
-    if (kind === "num"){
-      amt = sMoney(tok);
-      if (amt != null && p){
-        if (amt >= 1000){ if (sNear(p.dep, amt) || sNear(p.one, amt)) return true; }
-        else if (sNear(p.mon, amt)) return true;
-      }
+      if (dep != null && mon != null) return sNear(p.dep, dep) && sNear(p.mon, mon);
+      if (dep != null) return sNear(p.dep, dep) || sNear(p.one, dep);
+      if (mon != null) return sNear(p.mon, mon);
       return false;
     }
-    return d.text.indexOf(tok) >= 0;
+    amt = sMoney(tok);
+    if (amt == null) return false;
+    if (kind === "money"){
+      /* 억·1,000 이상은 보증금·매매가, 그 아래는 월세 */
+      return (/억/.test(tok) || amt >= 1000) ? (sNear(p.dep, amt) || sNear(p.one, amt)) : sNear(p.mon, amt);
+    }
+    /* 1~4자리 맨숫자 — 1,000 이상이면 보증금·매매가, 그 아래면 월세 */
+    return amt >= 1000 ? (sNear(p.dep, amt) || sNear(p.one, amt)) : sNear(p.mon, amt);
   }
 
-  function sMatch(q, d){
-    var ts = sTokens(q);
-    for (var i = 0; i < ts.length; i++) if (!sHit(ts[i], d)) return false;
+  /* price 는 "500/65" 같은 가격 문자열 또는 {dep,mon,one} */
+  function sMatchPrice(pq, price){
+    var ts = sTokens(pq);
+    if (!ts.length) return true;
+    var p = (price && typeof price === "object") ? price : sPriceNums(price);
+    for (var i = 0; i < ts.length; i++) if (!sPriceHit(ts[i], p)) return false;
     return true;
   }
   /* SEARCH-CORE-END */
 
   function visibleListings(){
     var q = state.q.trim().toLowerCase();
+    var pq = state.qPrice.trim();
     var arr = (D.listings || []).filter(function(l){
       if (state.status !== "전체" && l.status !== state.status) return false;
       if (state.dong && l.dong !== state.dong) return false;
@@ -2054,14 +2095,15 @@
         var elv = l.elevator || "";
         if (state.elev === "미확인" ? elv !== "" : elv !== state.elev) return false;
       }
-      if (!q) return true;
-      return sMatch(q, sDesc({
+      if (!q && !pq) return true;
+      var d = sDesc({
         text: [l.name, l.memo, l.note, l.dong, l.type, l.trade, l.agent, l.key_money,
                l.landlord, l.landlord_phone, l.tenant, l.tenant_phone],
         addr: [l.addr],
         article: [l.article_no, l.source_url],
         price: l.price
-      }));
+      });
+      return sMatchText(q, d) && sMatchPrice(pq, d.pn);
     });
     arr.sort(function(x, y){
       /* 활성 매물이 먼저, '노출종료'는 목록 맨 아래로 — 그 안에서는 최신 등록 순 */
@@ -2119,7 +2161,7 @@
   var CV = {
     loaded: false, busy: false, data: null, cur: [], sel: null, err: "",
     date: "", picked: false, placeOpen: false, selCard: null,
-    f: { q: "", realtor: "", dong: "", type: "", trade: "", floor: "", pycat: "", elev: "", status: "" }
+    f: { q: "", qPrice: "", realtor: "", dong: "", type: "", trade: "", floor: "", pycat: "", elev: "", status: "" }
   };
 
   function loadPrefsC(){
@@ -2128,6 +2170,7 @@
       if (p && typeof p === "object"){
         // 검색어·부동산 선택은 저장·복원하지 않는다 — 새로 열면 항상 전체 부동산이 보이도록.
         CV.f.q = "";
+        CV.f.qPrice = "";
         CV.f.realtor = "";
         if (typeof p.dong === "string") CV.f.dong = p.dong;
         if (typeof p.type === "string") CV.f.type = p.type;
@@ -2150,7 +2193,7 @@
 
   function anyCompFilter(){
     var f = CV.f;
-    return !!(f.q || f.realtor || f.dong || f.type || f.trade || f.floor || f.pycat || f.elev || f.status ||
+    return !!(f.q || f.qPrice || f.realtor || f.dong || f.type || f.trade || f.floor || f.pycat || f.elev || f.status ||
               (CV.date && CV.date !== "all"));
   }
   function syncCompReset(){
@@ -2159,11 +2202,12 @@
   }
   function resetCompFilters(){
     var needReload = !!(CV.date && CV.date !== "all");
-    CV.f.q = ""; CV.f.realtor = ""; CV.f.dong = ""; CV.f.type = "";
+    CV.f.q = ""; CV.f.qPrice = ""; CV.f.realtor = ""; CV.f.dong = ""; CV.f.type = "";
     CV.f.trade = ""; CV.f.floor = ""; CV.f.pycat = ""; CV.f.elev = ""; CV.f.status = "";
     CV.date = "all";
     CV.sel = null;
     if ($("cq")) $("cq").value = "";
+    if ($("cqPrice")) $("cqPrice").value = "";
     if ($("cStatus")) $("cStatus").value = "";
     savePrefsC();
     renderRealtorChips();
@@ -2377,6 +2421,7 @@
 
   function filteredComps(){
     var q = CV.f.q.trim().toLowerCase();
+    var pq = (CV.f.qPrice || "").trim();
     var out = ((CV.data && CV.data.items) || []).filter(function(x){
       if (CV.f.realtor && x.r !== CV.f.realtor) return false;
       if (CV.f.dong && x.d !== CV.f.dong) return false;
@@ -2392,13 +2437,14 @@
         var st = x.st || "노출중";
         if (CV.f.status === "노출종료" ? st !== "노출종료" : st === "노출종료") return false;
       }
-      if (!q) return true;
-      return sMatch(q, sDesc({
+      if (!q && !pq) return true;
+      var d = sDesc({
         text: [x.r, x.s, x.d, x.t, x.b, x.tr, x.u],
         addr: [x.a],
         article: [x.n, x.u],
         price: x.p
-      }));
+      });
+      return sMatchText(q, d) && sMatchPrice(pq, d.pn);
     });
     /* 계약·종료(노출종료) 매물은 목록 맨 아래로 — 그 안에서는 서버가 준 최신순 그대로 */
     out.sort(function(a, b){
@@ -4812,10 +4858,11 @@
   }
   function hHasFilter(){
     var f = HV.f;
-    return !!(f.q || f.deal || f.htype || f.dong || f.py || f.floor || f.dir);
+    return !!(f.q || f.qPrice || f.deal || f.htype || f.dong || f.py || f.floor || f.dir);
   }
   function filteredHousing(){
     var q = HV.f.q.trim().toLowerCase();
+    var pq = (HV.f.qPrice || "").trim();
     var out = ((HV.data && HV.data.items) || []).filter(function(x){
       if (HV.f.deal && x.deal !== HV.f.deal) return false;
       if (HV.f.htype && x.htype !== HV.f.htype) return false;
@@ -4823,7 +4870,7 @@
       if (HV.f.py && hPyCat(x.py) !== HV.f.py) return false;
       if (HV.f.floor && hFloorCat(x.floor) !== HV.f.floor) return false;
       if (HV.f.dir && hDirKey(x.dir) !== HV.f.dir) return false;
-      if (!q) return true;
+      if (!q && !pq) return true;
       var pn = sPriceNums(x.price);
       if (!pn && (x.deposit != null || x.rent != null)){
         var depN = x.deposit == null ? null : Number(x.deposit),
@@ -4833,13 +4880,14 @@
         pn = { dep: depN, mon: rentN, one: /매매/.test(x.deal || "") ? depN : null };
         if (pn.dep == null && pn.mon == null && pn.one == null) pn = null;
       }
-      return sMatch(q, sDesc({
+      var d = sDesc({
         text: [x.title, x.desc, x.dong, x.htype, x.deal, x.realtor, x.floor, x.dir, x.url],
         addr: [x.addr],
         article: [x.no, x.url],
         price: x.price,
         pn: pn
-      }));
+      });
+      return sMatchText(q, d) && sMatchPrice(pq, d.pn);
     });
     /* 광고가 내려간 주택 매물은 목록 맨 아래로 — 그 안에서는 서버가 준 최신순 그대로 */
     out.sort(function(a, b){
@@ -5692,6 +5740,7 @@
     if ($("awReset")) $("awReset").addEventListener("click", function(){ auraReset("want"); });
     if ($("ahReset")) $("ahReset").addEventListener("click", function(){ auraReset("have"); });
     $("hq").addEventListener("input", function(e){ HV.f.q = e.target.value; renderHousing(); });
+    $("hqPrice").addEventListener("input", function(e){ HV.f.qPrice = e.target.value; renderHousing(); });
     $("hType").addEventListener("change", function(e){ HV.f.htype = e.target.value; renderHousing(); });
     $("hDong").addEventListener("change", function(e){ HV.f.dong = e.target.value; renderHousing(); });
     $("hDeal").addEventListener("change", function(e){ HV.f.deal = e.target.value; renderHousing(); });
@@ -5699,8 +5748,9 @@
     $("hFloor").addEventListener("change", function(e){ HV.f.floor = e.target.value; renderHousing(); });
     $("hDir").addEventListener("change", function(e){ HV.f.dir = e.target.value; renderHousing(); });
     $("hReset").addEventListener("click", function(){
-      HV.f = { q: "", deal: "", htype: "", dong: "", py: "", floor: "", dir: "" };
+      HV.f = { q: "", qPrice: "", deal: "", htype: "", dong: "", py: "", floor: "", dir: "" };
       $("hq").value = "";
+      $("hqPrice").value = "";
       fillHousingFilters();
       renderHousing();
     });
@@ -5720,6 +5770,7 @@
       if (e.key === "Escape" && $("auraPostBack") && !$("auraPostBack").hidden) closeAuraPost();
     });
     $("q").addEventListener("input", function(e){ state.q = e.target.value; savePrefs(); renderBoard(); });
+    $("qPrice").addEventListener("input", function(e){ state.qPrice = e.target.value; savePrefs(); renderBoard(); });
     if ($("btnArt")){
       $("btnArt").addEventListener("click", lookupAny);
       $("artQ").addEventListener("keydown", function(e){
@@ -5759,6 +5810,7 @@
     $("addr").addEventListener("keydown", function(e){ if (e.key === "Enter"){ e.preventDefault(); doLookup($("addr").value, false); } });
 
     $("cq").addEventListener("input", function(e){ CV.f.q = e.target.value; savePrefsC(); renderCompList(); });
+    $("cqPrice").addEventListener("input", function(e){ CV.f.qPrice = e.target.value; savePrefsC(); renderCompList(); });
     if ($("cReset")) $("cReset").addEventListener("click", resetCompFilters);
     $("cRealtor").addEventListener("change", function(e){ pickRealtor(e.target.value); });
     $("cDong").addEventListener("change", function(e){ CV.f.dong = e.target.value; savePrefsC(); renderCompList(); });
@@ -5789,8 +5841,9 @@
         var se = e.target.closest ? e.target.closest("[data-addr]") : null;
         var saddr = se ? se.getAttribute("data-addr") : "";
         if (saddr){
-          CV.f.q = saddr; CV.f.realtor = ""; CV.f.status = "";
+          CV.f.q = saddr; CV.f.qPrice = ""; CV.f.realtor = ""; CV.f.status = "";
           if ($("cq")) $("cq").value = saddr;
+          if ($("cqPrice")) $("cqPrice").value = "";
           if ($("cStatus")) $("cStatus").value = "";
           savePrefsC();
           renderRealtorChips();
@@ -6514,6 +6567,7 @@
   renderCompBadge();
   renderLookup(null);
   $("cq").value = CV.f.q || "";
+  $("cqPrice").value = CV.f.qPrice || "";
   /* /?tab=aura 처럼 들어오면 그 탭을 바로 연다(원문 페이지의 ‘목록으로’ 등). */
   (function(){
     var m = String(location.search || "").match(/[?&]tab=([a-z]+)/);
