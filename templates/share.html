@@ -356,9 +356,56 @@
     cursor:pointer; color:inherit; -webkit-appearance:none; appearance:none;
   }
   .cthumb{
-    flex:0 0 auto; width:34px; height:34px; border-radius:9px; background:var(--navy); color:var(--gold-soft);
-    display:inline-flex; align-items:center; justify-content:center; font-size:14px; font-weight:800;
-    border:1px solid rgba(200,164,93,.45);
+    flex:0 0 auto; width:64px; height:64px; border-radius:10px; background:var(--navy); color:var(--gold-soft);
+    display:inline-flex; align-items:center; justify-content:center; font-size:15px; font-weight:800;
+    border:1px solid rgba(200,164,93,.45); overflow:hidden; position:relative;
+  }
+  .cthumb img{width:100%; height:100%; object-fit:cover; display:block}
+  .cthumb .n{
+    position:absolute; left:2px; bottom:2px; min-width:17px; height:17px; padding:0 4px;
+    border-radius:5px; background:rgba(30,36,51,.84); color:var(--gold-soft);
+    font-size:13px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; line-height:1;
+  }
+  /* 썸네일 왼쪽 위 대각선 리본 — 추천·급매·강추·최상·무권리·계약완료 */
+  .cthumb .rb{
+    position:absolute; left:-24px; top:13px; width:94px; height:18px; line-height:18px;
+    transform:rotate(-45deg); transform-origin:50% 50%;
+    font-size:13px; font-weight:800; letter-spacing:-.4px; text-align:center;
+    color:#fff; background:#0E8C8C; box-shadow:0 1px 4px rgba(0,0,0,.3);
+    white-space:nowrap; overflow:hidden;
+  }
+  .btag{
+    flex:0 0 auto; font-size:13.5px; font-weight:800; color:#fff; background:#0E8C8C;
+    border-radius:999px; padding:4px 11px; white-space:nowrap;
+  }
+  .cthumb .rb[data-badge="급매"], .btag[data-badge="급매"]{background:#C0421C; color:#fff}
+  .cthumb .rb[data-badge="강추"], .btag[data-badge="강추"]{background:#B8934A; color:#1E2433}
+  .cthumb .rb[data-badge="최상"], .btag[data-badge="최상"]{background:#2E3446; color:#E3CD9B}
+  .cthumb .rb[data-badge="무권리"], .btag[data-badge="무권리"]{background:#2F6F4F; color:#fff}
+  .cthumb .rb[data-badge="계약완료"], .btag[data-badge="계약완료"]{background:#9AA1AF; color:#1E2433}
+
+  /* 매물 사진 — 펼쳤을 때 크게 보기 */
+  .cph{margin:11px 0 0}
+  .cph .cap{margin:0 0 6px; font-size:13px; font-weight:800; color:var(--muted)}
+  .cphs{display:flex; gap:6px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:2px}
+  .cphb{
+    flex:0 0 auto; width:82px; height:82px; padding:0; border:1px solid var(--line); border-radius:10px;
+    overflow:hidden; background:#fff; cursor:pointer; -webkit-appearance:none; appearance:none;
+  }
+  .cphb img{width:100%; height:100%; object-fit:cover; display:block}
+  .cbody .cphs .cphb{width:78px; height:78px}
+  .lgph{margin-top:12px}
+  .lgph .cphb{width:96px; height:96px}
+  .lightbox{
+    position:fixed; inset:0; z-index:1400; background:rgba(12,16,24,.94);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px;
+  }
+  .lightbox[hidden]{display:none}
+  .lightbox img{max-width:100%; max-height:80vh; border-radius:10px; background:#fff}
+  .lightbox button{
+    margin-top:14px; font-family:inherit; font-size:15px; font-weight:800; color:var(--gold-soft);
+    background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.35);
+    border-radius:999px; padding:10px 22px; cursor:pointer;
   }
   .clines{flex:1; min-width:0; display:block}
   .cl1{display:flex; align-items:center; gap:6px; min-width:0; line-height:1.3}
@@ -585,7 +632,13 @@
           </label>
           <button class="cmain" type="button" data-open="{{ it.idx }}"
                   aria-expanded="false" aria-controls="body{{ it.idx }}">
-            <span class="cthumb">{{ it.idx }}</span>
+            <span class="cthumb">
+              {% if it.photos %}
+              <img src="{{ it.photos[0] }}" alt="{{ (it.name or it.addr or '매물') }} 사진" loading="lazy">
+              <span class="n">{{ it.idx }}</span>
+              {% else %}{{ it.idx }}{% endif %}
+              {% if it.badge %}<span class="rb" data-badge="{{ it.badge }}">{{ it.badge }}</span>{% endif %}
+            </span>
             <span class="clines">
               <span class="cl1">
                 <b class="cprice">{{ it.trade ~ ' ' if it.trade else '' }}{{ it.price or '-' }}</b>
@@ -604,6 +657,18 @@
 
         <div class="cbody" id="body{{ it.idx }}" hidden>
           {% if it.memo %}<p class="cmemo">{{ it.memo }}</p>{% endif %}
+          {% if it.photos %}
+          <div class="cph">
+            <div class="cap">매물 사진 {{ it.photos|length }}장 — 누르면 크게 보입니다</div>
+            <div class="cphs">
+              {% for p in it.photos %}
+              <button type="button" class="cphb" data-src="{{ p }}" aria-label="{{ (it.name or it.addr or '매물') }} 사진 {{ loop.index }} 크게 보기">
+                <img src="{{ p }}" alt="{{ (it.name or it.addr or '매물') }} 사진 {{ loop.index }}" loading="lazy">
+              </button>
+              {% endfor %}
+            </div>
+          </div>
+          {% endif %}
           {% if it.lat and it.lng %}
           <div class="cmapbox">
             <div class="cap">위치 {% if hide_exact_addr %}<span>반경 50m 대략 위치</span>{% else %}<span>건물 위치</span>{% endif %}</div>
@@ -670,6 +735,7 @@
           {% if it.type or it.trade %}
           <span class="tag">{{ [it.type, it.trade]|select|join(' · ') }}</span>
           {% endif %}
+          {% if it.badge %}<span class="btag" data-badge="{{ it.badge }}">{{ it.badge }}</span>{% endif %}
         </div>
         {% if it.addr %}
         <p class="addr">{{ it.addr }}</p>
@@ -703,6 +769,15 @@
         {% endif %}
         {% if it.memo %}
         <p class="memo">{{ it.memo }}</p>
+        {% endif %}
+        {% if it.photos %}
+        <div class="cphs lgph">
+          {% for p in it.photos %}
+          <button type="button" class="cphb" data-src="{{ p }}" aria-label="{{ (it.name or it.addr or '매물') }} 사진 {{ loop.index }} 크게 보기">
+            <img src="{{ p }}" alt="{{ (it.name or it.addr or '매물') }} 사진 {{ loop.index }}" loading="lazy">
+          </button>
+          {% endfor %}
+        </div>
         {% endif %}
         <div class="actions">
           {% if it.lat and it.lng %}
@@ -1004,6 +1079,11 @@
 {% endif %}
 
 <div class="toast" id="toast"></div>
+
+<div class="lightbox" id="lightbox" hidden>
+  <img id="lightImg" alt="매물 사진 크게 보기">
+  <button type="button" id="lightClose">닫기</button>
+</div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -1337,6 +1417,28 @@
     if (!menu) return;
     menu.hidden = !menu.hidden;
     vcfOpen.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
+  });
+
+  /* ── 매물 사진 크게 보기 ── */
+  function closeLight(){
+    var box = document.getElementById("lightbox");
+    var img = document.getElementById("lightImg");
+    if (img) img.removeAttribute("src");
+    if (box) box.hidden = true;
+  }
+  document.addEventListener("click", function(ev){
+    var b = ev.target.closest ? ev.target.closest(".cphb") : null;
+    if (b) {
+      var box = document.getElementById("lightbox");
+      var img = document.getElementById("lightImg");
+      if (!box || !img) return;
+      img.src = b.getAttribute("data-src") || "";
+      box.hidden = false;
+      ev.preventDefault();
+      return;
+    }
+    var box2 = document.getElementById("lightbox");
+    if (box2 && (ev.target === box2 || (ev.target && ev.target.id === "lightClose"))) closeLight();
   });
 
   /* ── 손님 반응 저장(보고싶어요·패스·메모) ── */

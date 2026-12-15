@@ -12,6 +12,7 @@
 """
 
 import io
+import base64
 import hashlib
 import hmac
 import json
@@ -1166,6 +1167,35 @@ SHARE_VIEW_DEDUPE_SEC = 1800   # 같은 손님이 30분 안에 새로고침해�
 SHARE_OFFSET_M = 22.0          # 상세 번지를 가릴 때 원 중심을 옮기는 거리(대략)
 SHARE_RADIUS_M = 50.0          # 가린 매물을 지도에 보여 줄 원의 반경(m)
 
+# 손님이 목록에서 한눈에 보는 매물 사진 — 대표 1장 + 상세에 몇 장.
+# 화면에서 400px 긴 변 JPEG로 줄여 보내지만, 서버에서도 크기를 다시 확인한다.
+SHARE_MAX_PHOTOS = 4
+SHARE_PHOTO_MAX_BYTES = 220_000     # 한 장(디코딩 후 바이트) 상한 ≈ 400px JPEG 3~4장분
+SHARE_PAYLOAD_MAX_BYTES = 6_000_000  # 한 링크의 매물·사진 전체 상한
+# 썸네일 왼쪽 위 대각선 리본 — 화면(share.html)이 값에 따라 색을 달리한다.
+SHARE_BADGES = ("추천", "급매", "강추", "최상", "무권리", "계약완료")
+_PHOTO_DATA_RE = re.compile(r"^data:image/(?:jpeg|jpg|png|webp);base64,", re.I)
+
+
+def clean_share_photo(data):
+    """손님 화면에 넣을 매물 사진 한 장(data URL)을 검사해 다듬는다.
+
+    이미지 data URL만 받고, base64가 깨졌거나 한 장 상한(약 220KB)을 넘으면 버린다.
+    화면에서 canvas 로 400px JPEG 를 만들기 때문에 보통은 30~60KB 안에 들어온다.
+    """
+    s = str(data or "").strip()
+    if not s or len(s) > SHARE_PHOTO_MAX_BYTES * 2 or not _PHOTO_DATA_RE.match(s):
+        return ""
+    head, _, b64 = s.partition(",")
+    b64 = re.sub(r"\s+", "", b64)
+    try:
+        raw = base64.b64decode(b64, validate=True)
+    except Exception:
+        return ""
+    if not raw or len(raw) > SHARE_PHOTO_MAX_BYTES:
+        return ""
+    return f"{head},{b64}"
+
 
 # ---------------------------------------------------------------- 리더스 명함 3종
 # 2026-12-14 대표님이 주신 실제 명함 그대로. 손님 브리핑과 연락처(.vcf)에 골라 넣는다.
@@ -1487,6 +1517,9 @@ def _share_view_items(items, sid, hide):
             "source_url": url,
             "lat": lat,
             "lng": lng,
+            "photos": [p for p in (it.get("photos") or [])
+                       if isinstance(p, str)][:SHARE_MAX_PHOTOS],
+            "badge": str(it.get("badge") or "") if str(it.get("badge") or "") in SHARE_BADGES else "",
         })
     return out
 
@@ -1580,6 +1613,14 @@ def _count_share_view(row):
     return True
 
 
+@app.errorhandler(413)
+def too_large(e):
+    """사진이 너무 많아 요청 자체가 큰 경우 — 화면에 읽을 수 있는 안내를 준다."""
+    if _wants_json():
+        return jsonify(ok=False, error="보내는 사진이 너무 많습니다. 사진을 1~2장으로 줄이거나 매물 수를 줄여 주세요."), 413
+    return "보내는 자료가 너무 큽니다.", 413
+
+
 @app.post("/api/shares")
 def create_share():
     init_db()
@@ -1598,6 +1639,20 @@ def create_share():
         raw_url = clean(it.get("source_url"), 400) if it.get("mine") else ""
         if raw_url and not re.match(r"^https?://", raw_url, re.I):
             raw_url = ""
+        raw_photos = it.get("photos") or it.get("thumb") or []
+        if isinstance(raw_photos, str):
+            raw_photos = [raw_photos]
+        photos = []
+        if isinstance(raw_photos, (list, tuple)):
+            for p in list(raw_photos)[:SHARE_MAX_PHOTOS * 3]:
+                if len(photos) >= SHARE_MAX_PHOTOS:
+                    break
+                one = clean_share_photo(p)
+                if one:
+                    photos.append(one)
+        badge = clean(it.get("badge"), 10)
+        if badge not in SHARE_BADGES:
+            badge = ""
         items.append({
             "mine": bool(it.get("mine")),
             "name": clean(it.get("name"), 80),
@@ -1615,9 +1670,13 @@ def create_share():
             "source_url": raw_url,
             "lat": lat if lat else None,
             "lng": lng if lng else None,
+            "photos": photos,
+            "badge": badge,
         })
     if not items:
         return jsonify(ok=False, error="유효한 매물이 없습니다."), 400
+    if len(json.dumps(items, ensure_ascii=False)) > SHARE_PAYLOAD_MAX_BYTES:
+        return jsonify(ok=False, error="사진이 너무 많습니다. 매물 수를 줄이거나 사진을 1~2장으로 줄여 주세요."), 400
 
     # 고객명·비밀번호·유효기간·번지 가리기 (모두 선택. 예전처럼 {title, items}만 보내도 된다)
     client_name = clean(d.get("client_name"), 40)

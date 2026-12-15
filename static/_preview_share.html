@@ -1,0 +1,1523 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#2E3446">
+<title>석촌동·잠실 추천 상가 5건 · 리더스부동산 · 리더스행정사</title>
+
+
+
+<meta name="description" content="리더스부동산 대표 공인중개사 주현지가 직접 확인하고, 리더스행정사 행정사 황재현이 인허가·권리를 함께 검토한 매물 브리핑 · 예시 손님님">
+<!-- 카카오톡·문자·SNS 미리보기 카드(OG) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="리더스부동산 · 리더스행정사">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="석촌동·잠실 추천 상가 5건 · 리더스부동산 · 리더스행정사">
+<meta property="og:description" content="리더스부동산 대표 공인중개사 주현지가 직접 확인하고, 리더스행정사 행정사 황재현이 인허가·권리를 함께 검토한 매물 브리핑 · 예시 손님님">
+<meta property="og:url" content="http://localhost/s/gN37bIs0">
+<meta property="og:image" content="http://localhost/static/leaders_og.png">
+<meta property="og:image:secure_url" content="http://localhost/static/leaders_og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="리더스부동산 · 리더스행정사 매물 브리핑">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="석촌동·잠실 추천 상가 5건 · 리더스부동산 · 리더스행정사">
+<meta name="twitter:description" content="리더스부동산 대표 공인중개사 주현지가 직접 확인하고, 리더스행정사 행정사 황재현이 인허가·권리를 함께 검토한 매물 브리핑 · 예시 손님님">
+<meta name="twitter:image" content="http://localhost/static/leaders_og.png">
+<meta name="twitter:image:alt" content="리더스부동산 · 리더스행정사 매물 브리핑">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  /* 어르신 손님도 한눈에 읽도록: 본문·연락처 16px 이상, 가장 작은 라벨도 13px 이상,
+     회색 글씨는 진하게(명도 대비 확보). */
+  :root{
+    --navy:#2E3446; --navy-deep:#1E2433; --ink:#1E2433;
+    --gold:#C8A45D; --gold-deep:#8A6A24; --gold-soft:#E3CD9B;
+    --ivory:#F7F8FA; --card:#ffffff; --muted:#4A5263; --line:#E0E3EA; --chip:#F2F4F8;
+    --shadow:0 12px 28px rgba(30,36,51,.08);
+    --shadow-sm:0 3px 10px rgba(30,36,51,.06);
+    --r:16px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0}
+  body{
+    background:var(--ivory); color:var(--ink);
+    font-family:Pretendard,"Noto Sans KR",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Nanum Gothic",sans-serif;
+    font-size:16px; line-height:1.62; letter-spacing:-.2px;
+    word-break:keep-all; overflow-wrap:break-word;
+    padding-bottom:calc(108px + env(safe-area-inset-bottom));
+  }
+  .wrap{max-width:760px; margin:0 auto}
+
+  /* ── 머리글 ── */
+  .top{
+    background:linear-gradient(135deg,#343B4C 0%,#1E2433 100%);
+    padding:17px 16px 16px; display:flex; align-items:center; gap:11px;
+    border-bottom:2px solid var(--gold);
+  }
+  .top .logo{flex:0 0 auto; color:#fff}
+  .brand{display:flex; flex-direction:column; min-width:0; flex:1}
+  .brand b{font-size:19px; font-weight:800; color:#fff; letter-spacing:-.5px; line-height:1.25}
+  .brand span.sub{
+    font-size:13px; letter-spacing:.5px; color:var(--gold-soft);
+    margin-top:6px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .badge{
+    flex:0 0 auto; font-size:13.5px; font-weight:800; color:var(--gold-soft);
+    border:1px solid rgba(200,164,93,.55); border-radius:999px; padding:5px 11px;
+    background:rgba(200,164,93,.12); white-space:nowrap;
+  }
+  .trust{
+    display:flex; align-items:center; gap:9px; margin:0; padding:11px 16px;
+    background:#FBF7EE; border-bottom:1px solid #EFE4CC; color:#5E4B22;
+    font-size:15px; font-weight:800; line-height:1.5;
+  }
+  .trust svg{flex:0 0 auto; color:var(--gold-deep)}
+
+  .main{padding:20px 16px 0}
+  .summary{margin:0 0 16px; display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap}
+  .summary h1{margin:3px 0 5px; font-size:26px; font-weight:800; letter-spacing:-.7px; color:var(--navy); line-height:1.3}
+  .summary .meta{font-size:14.5px; color:var(--muted); font-weight:700}
+  .summary .hello{
+    display:inline-block; margin:0 0 3px; font-size:15px; color:var(--gold-deep);
+    font-weight:800; letter-spacing:0;
+  }
+  .pdfbtn{
+    flex:0 0 auto; text-decoration:none; color:var(--gold-deep); background:#fff;
+    border:1.5px solid var(--gold); border-radius:999px; padding:9px 16px;
+    font-size:15px; font-weight:800; box-shadow:var(--shadow-sm);
+  }
+
+  /* ── 매물 카드 ── */
+  .list{display:grid; grid-template-columns:1fr; gap:14px}
+  .card{
+    position:relative; background:var(--card); border:1px solid var(--line); border-radius:var(--r);
+    box-shadow:var(--shadow); padding:18px; display:flex; flex-direction:column; gap:10px;
+    scroll-margin-top:14px; transition:box-shadow .2s, border-color .2s;
+  }
+  .card.flash{border-color:var(--gold); box-shadow:0 0 0 3px rgba(200,164,93,.28), var(--shadow)}
+  .head{display:flex; align-items:flex-start; justify-content:space-between; gap:9px}
+  .title{margin:0; font-size:19px; font-weight:800; color:var(--navy); line-height:1.38; display:flex; gap:9px; align-items:flex-start; letter-spacing:-.4px}
+  .idx{
+    flex:0 0 auto; width:30px; height:30px; border-radius:9px; background:var(--navy); color:var(--gold-soft);
+    font-size:14.5px; font-weight:800; display:inline-flex; align-items:center; justify-content:center;
+    margin-top:-1px; border:1px solid rgba(200,164,93,.45); letter-spacing:0;
+  }
+  .tag{
+    flex:0 0 auto; font-size:13.5px; font-weight:800; color:#39404F;
+    background:var(--chip); border:1px solid var(--line); border-radius:999px; padding:4px 11px;
+    white-space:nowrap;
+  }
+  .addr{margin:0; font-size:16px; color:var(--muted); font-weight:700}
+  .price{display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; margin-top:1px}
+  .price .num{font-size:27px; font-weight:800; color:var(--navy); letter-spacing:-.7px}
+  .price .unit{font-size:14px; color:var(--muted); font-weight:700; letter-spacing:0}
+  .chips{display:flex; gap:6px; flex-wrap:wrap; margin-top:2px}
+  .chip{
+    font-size:14.5px; font-weight:700; color:#333A48; background:var(--chip);
+    border:1px solid var(--line); border-radius:8px; padding:5px 10px;
+  }
+  .memo{
+    margin:2px 0 0; font-size:16px; color:#333A48; line-height:1.62;
+    background:#FBFBFD; border-left:3px solid var(--gold-soft); border-radius:0 8px 8px 0; padding:11px 13px;
+  }
+  .actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:2px}
+  .btn{
+    display:inline-flex; align-items:center; gap:6px; text-decoration:none;
+    font-family:inherit; font-size:15px; font-weight:800; cursor:pointer;
+    color:#2E3446; background:#fff; border:1.25px solid var(--line);
+    border-radius:10px; padding:9px 13px;
+  }
+  .btn:active{transform:translateY(1px)}
+
+  /* ── 손님 반응(보고싶어요·패스·메모) ── */
+  .react{margin-top:10px; padding-top:12px; border-top:1 dashed var(--line); border-top:1px dashed var(--line); display:grid; gap:10px}
+  .rrow{display:flex; gap:8px}
+  .rbtn{
+    flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    font-family:inherit; font-size:17px; font-weight:800; cursor:pointer; letter-spacing:-.3px;
+    color:var(--navy); background:#fff; border:1.5px solid var(--line);
+    border-radius:11px; padding:12px 8px; transition:background .15s, color .15s, border-color .15s;
+  }
+  .rbtn.want.on{
+    background:linear-gradient(135deg,#D9BA77,#B8934A); border-color:#B8934A; color:#1E2433;
+    box-shadow:0 4px 12px rgba(200,164,93,.35);
+  }
+  .rbtn.pass.on{background:var(--navy); border-color:var(--navy); color:#fff}
+  .rbtn:disabled{opacity:.55; cursor:default}
+  .rnote{
+    width:100%; font-family:inherit; font-size:16.5px; color:var(--ink);
+    background:var(--ivory); border:1.5px solid var(--line); border-radius:11px; padding:12px;
+  }
+  .rnote::placeholder{color:#6B7280; font-size:15px}
+  .rstat{font-size:14px; color:var(--gold-deep); font-weight:800; min-height:0}
+
+  /* ── 지도 ── */
+  .mapsec{margin:0 0 16px; border:1px solid var(--line); border-radius:var(--r); overflow:hidden; background:#fff; box-shadow:var(--shadow-sm)}
+  #briefMap{height:270px; width:100%; background:#EDEFF2}
+  .maphead{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 15px; border-bottom:1px solid var(--line); flex-wrap:wrap}
+  .maphead b{font-size:17px; color:var(--navy); letter-spacing:-.2px}
+  .maphead span{font-size:13.5px; color:var(--muted); font-weight:700}
+  .mapnote{padding:10px 14px; font-size:14.5px; color:#5E4B22; background:#FBF7EE; border-top:1px solid #EFE4CC; font-weight:700; line-height:1.55}
+  .mapnote[hidden]{display:none}
+  .mapfallback{padding:28px 16px; text-align:center; font-size:15px; color:var(--muted); background:var(--chip)}
+  .pinmark{
+    width:32px; height:32px; border-radius:50%; background:var(--navy); color:var(--gold-soft);
+    display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:800;
+    border:2px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,.35);
+  }
+  /* 번지 가리기 링크: 정확한 점이 아니라 '대략 위치'라는 것을 모양으로도 알린다 */
+  .pinmark.approx{
+    background:rgba(37,99,235,.92); border:2px dashed #fff; color:#fff;
+    box-shadow:0 2px 10px rgba(37,99,235,.45);
+  }
+  .aptip{
+    font-size:13.5px; font-weight:800; color:#1e3a8a; background:#fff;
+    border:1px solid #93c5fd; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,.15);
+  }
+  .aptip::before{border-top-color:#93c5fd}
+
+  .empty{
+    border:1px solid var(--line); border-radius:var(--r); padding:32px 18px; text-align:center;
+    color:var(--muted); background:#fff; box-shadow:var(--shadow-sm); font-size:16px; line-height:1.7;
+  }
+  .empty b{display:block; font-size:19px; color:var(--navy); margin-bottom:8px; font-weight:800}
+
+  /* ── 손님 비밀번호 ── */
+  .lockbox{
+    margin:10px 0 0; padding:24px 18px; border:1px solid var(--line); border-radius:var(--r);
+    background:#fff; box-shadow:var(--shadow); text-align:center;
+  }
+  .lockbox .lk{
+    width:48px; height:48px; margin:0 auto 12px; border-radius:14px; background:var(--navy);
+    color:var(--gold-soft); display:flex; align-items:center; justify-content:center;
+    border:1px solid rgba(200,164,93,.45);
+  }
+  .lockbox b{display:block; font-size:19px; color:var(--navy); margin-bottom:7px; letter-spacing:-.3px}
+  .lockbox p{margin:0 0 15px; font-size:15.5px; color:var(--muted)}
+  .lockbox input{
+    width:200px; text-align:center; letter-spacing:11px; font-size:26px; font-weight:800;
+    font-family:inherit; color:var(--navy); background:var(--ivory);
+    border:1.5px solid var(--line); border-radius:12px; padding:12px 8px 12px 19px;
+  }
+  .lockbox input:focus{outline:none; border-color:var(--gold); box-shadow:0 0 0 3px rgba(200,164,93,.2)}
+  .lockbox button{
+    display:block; width:100%; max-width:280px; margin:14px auto 0;
+    font-family:inherit; font-size:17px; font-weight:800; color:var(--gold-soft);
+    background:var(--navy); border:1px solid var(--navy);
+    border-radius:12px; padding:14px; cursor:pointer;
+  }
+  .lockerr{color:#A13A25; font-size:14.5px; font-weight:800; margin:11px 0 0}
+
+  /* ── 리더스 디지털 명함 (큰 글씨·약도 펼침형) ── */
+  .biz{margin:20px 0 0; border-radius:18px; overflow:hidden; border:1px solid var(--line); box-shadow:var(--shadow); background:#fff}
+  /* 고른 명함이 여러 장이면 한 장씩 큰 카드로 나눠 보여 준다 */
+  .biz-card{background:#fff}
+  .biz-card + .biz-card{border-top:10px solid var(--ivory)}
+  .biz-main{padding:20px 17px 17px; display:grid; gap:15px}
+  .biz-head{display:flex; align-items:flex-start; gap:12px}
+  .biz-head svg{flex:0 0 auto; color:var(--navy); margin-top:2px}
+  .biz-who{min-width:0}
+  .biz-org{font-size:14px; font-weight:800; color:#5B6273; letter-spacing:.6px; margin-bottom:2px}
+  .biz-name{font-size:28px; font-weight:800; color:var(--navy); letter-spacing:-.7px; line-height:1.2}
+  .biz-name small{font-size:15px; font-weight:800; color:var(--muted); margin-left:7px; letter-spacing:0}
+  .biz-role{font-size:16.5px; font-weight:800; color:var(--gold-deep); margin-top:4px; letter-spacing:0}
+  .biz-rows{display:grid; gap:9px; border-top:1px solid var(--line); padding-top:14px}
+  .brow{display:flex; align-items:flex-start; gap:10px; text-decoration:none; color:var(--navy)}
+  .brow .k{
+    flex:0 0 20px; font-size:13px; font-weight:800; color:var(--gold-deep);
+    letter-spacing:.2px; text-align:center; line-height:2.05;
+  }
+  .brow .v{font-size:17.5px; font-weight:800; letter-spacing:.2px; line-height:1.45; min-width:0}
+  .brow .v i{display:block; font-style:normal; font-size:14.5px; font-weight:700; color:var(--muted); letter-spacing:0; margin-top:3px; line-height:1.5}
+  .brow.tel .v{font-size:24px; letter-spacing:.6px}
+
+  /* 두 분 이상 명함을 넣을 때도 역할이 섞이지 않게 카드마다 따로 보여 준다 */
+  .biz-foot{background:linear-gradient(135deg,#343B4C 0%,#1E2433 100%); padding:18px 17px}
+  .biz-quote{margin:0 0 13px; font-size:16.5px; line-height:1.68; color:#F2F4F8; letter-spacing:-.1px}
+  .biz-quote b{color:var(--gold-soft); font-weight:800}
+  .biz-tags{display:flex; gap:7px; flex-wrap:wrap}
+  .biz-tags span{
+    font-size:13.5px; font-weight:800; color:var(--gold-soft);
+    border:1px solid rgba(200,164,93,.45); background:rgba(200,164,93,.10);
+    border-radius:999px; padding:5px 11px;
+  }
+  .biz-act{display:flex; gap:8px; flex-wrap:wrap; padding:14px 13px; background:#fff; border-top:1px solid var(--line)}
+  .abtn{
+    flex:1 1 130px; display:inline-flex; align-items:center; justify-content:center; gap:7px;
+    text-decoration:none; font-family:inherit; font-size:15.5px; font-weight:800; letter-spacing:-.1px;
+    padding:13px 10px; border-radius:12px; border:1.25px solid var(--line);
+    color:var(--navy); background:#fff; cursor:pointer; white-space:nowrap;
+  }
+  .abtn svg{flex:0 0 auto}
+  .abtn.primary{background:linear-gradient(135deg,#D9BA77,#B8934A); border-color:#B8934A; color:#1E2433}
+  .abtn:active{transform:translateY(1px)}
+
+  /* ── 오시는 길 · 약도: 접지 않고 처음부터 보이게 ── */
+  .biz-dir{padding:0 13px 18px; background:#fff}
+  .dir-head{
+    display:flex; align-items:center; gap:8px; padding:15px 2px 11px;
+    border-top:1px solid var(--line); font-size:17px; font-weight:800; color:var(--navy); letter-spacing:-.2px;
+  }
+  .dir-head svg{flex:0 0 auto; color:var(--gold-deep)}
+  .dir-addr{margin:0 2px 10px; font-size:16.5px; font-weight:800; color:#333A48; line-height:1.5}
+  .dir-link{display:block; text-decoration:none; color:inherit}
+  .dir-link img{width:100%; height:auto; display:block; border-radius:12px; border:1px solid var(--line); background:#fff}
+  .dir-note{margin:11px 2px 0; font-size:15px; color:#3E4655; font-weight:600; line-height:1.7}
+  .dir-note b{color:var(--navy); font-weight:800}
+  .dir-more{
+    display:inline-flex; align-items:center; gap:6px;
+    font-size:15px; font-weight:800; color:var(--gold-deep); text-decoration:none;
+    border-bottom:2px solid var(--gold-soft); padding-bottom:2px;
+  }
+  .dir-acts{display:flex; align-items:center; gap:20px; flex-wrap:wrap; margin:13px 2px 2px}
+
+  .etiquette{
+    margin:18px 0 0; padding:15px 16px; font-size:14.5px; line-height:1.78; color:#3E4655;
+    background:#fff; border:1px solid var(--line); border-radius:12px;
+  }
+  .etiquette b{display:block; color:var(--navy); font-size:16px; margin-bottom:6px; letter-spacing:.2px}
+  footer{margin:20px 0 0; text-align:center; font-size:14.5px; color:var(--muted); line-height:1.8}
+  footer .tel{margin-top:7px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap}
+  footer .tel a{color:var(--navy); font-weight:800; text-decoration:none; border-bottom:1px solid var(--gold-soft)}
+
+  /* ── 화면 아래 고정 연결 바 ── */
+  .callbar{
+    position:fixed; left:0; right:0; bottom:0; z-index:50;
+    background:rgba(30,36,51,.98); border-top:1px solid rgba(200,164,93,.4);
+    padding:9px 12px calc(9px + env(safe-area-inset-bottom));
+    box-shadow:0 -6px 20px rgba(30,36,51,.18);
+  }
+  .callbar .in{max-width:760px; margin:0 auto; display:flex; gap:8px}
+  .callbtn{
+    flex:1; display:inline-flex; align-items:center; justify-content:center; gap:9px; text-decoration:none;
+    background:linear-gradient(135deg,#D9BA77,#B8934A); color:#1E2433; border-radius:12px;
+    padding:11px 12px; font-size:17px; font-weight:800; letter-spacing:-.3px;
+  }
+  .callbtn svg{flex:0 0 auto}
+  .callbtn .txt{display:inline-flex; flex-direction:column; align-items:flex-start; gap:2px; line-height:1.15}
+  .callbtn .num{font-size:14px; font-weight:800; opacity:.9; letter-spacing:.5px}
+  .callbtn:active{transform:translateY(1px)}
+  .callbar .office{
+    flex:0 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-decoration:none; color:#fff; border:1px solid rgba(255,255,255,.32); border-radius:12px;
+    padding:6px 13px; font-size:15px; font-weight:800; line-height:1.25;
+  }
+  .callbar .office span{font-size:13px; font-weight:700; color:var(--gold-soft); letter-spacing:.4px}
+
+  .toast{
+    position:fixed; left:50%; transform:translateX(-50%) translateY(20px);
+    bottom:calc(96px + env(safe-area-inset-bottom)); z-index:1300;
+    background:var(--navy); color:var(--gold-soft); font-size:15px; font-weight:700; padding:12px 18px;
+    border-radius:999px; opacity:0; pointer-events:none; transition:opacity .18s, transform .18s;
+    border:1px solid rgba(200,164,93,.45);
+    max-width:calc(100vw - 36px); text-align:center;
+  }
+  .toast.show{opacity:.98; transform:translateX(-50%) translateY(0)}
+
+  /* ══ 컴팩트 리스트형 (기본) ══════════════════════════════════════════
+     바쁜 직장인 손님이 한 화면에 3~4건을 보고, 볼 매물만 체크해 한 번에
+     방문 신청하는 화면. 명함·약도·안내는 맨 아래 원스탑 박스 한 칸으로 모았다. */
+  body.mc{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+  body.mc.has-pick{padding-bottom:calc(152px + env(safe-area-inset-bottom))}
+  .mc .main > .empty{margin:16px 13px}
+  .mc .main > .summary{padding:14px 13px 0; margin:0}
+  .mc .main > .lockbox{margin:10px 13px 0}
+  .mc .top{padding:9px 13px; gap:9px; border-bottom-width:1px}
+  .mc .top .logo{width:26px; height:26px}
+  .mc .brand b{font-size:16px; letter-spacing:-.4px; line-height:1.2}
+  .mc .brand span.sub{display:none}
+  .mc .badge{font-size:13px; padding:3px 9px}
+  .mc .main{padding:0}
+  .mc .toast{bottom:calc(152px + env(safe-area-inset-bottom))}
+  .mc footer{margin:14px 0 0; font-size:13px}
+
+  .csum{display:flex; align-items:center; gap:10px; padding:9px 13px 10px; background:#FBF7EE; border-bottom:1px solid #EFE4CC}
+  .csum .l{flex:1; min-width:0}
+  .csum .hello{display:block; font-size:13px; font-weight:800; color:var(--gold-deep); line-height:1.4; letter-spacing:0}
+  .csum h1{margin:0; font-size:16px; font-weight:800; color:var(--navy); letter-spacing:-.4px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .csum .m{display:block; font-size:13px; font-weight:700; color:#5E4B22; line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .csum .pdf{flex:0 0 auto; text-decoration:none; color:var(--gold-deep); background:#fff; border:1.25px solid var(--gold); border-radius:999px; padding:7px 12px; font-size:13px; font-weight:800}
+
+  .chint{padding:8px 13px; font-size:13px; font-weight:700; color:#4A5263; background:#fff; border-bottom:1px solid var(--line); line-height:1.45}
+  .chint b{color:var(--gold-deep); font-weight:800}
+
+  .clist{display:grid; grid-template-columns:minmax(0,1fr)}
+  .crow{background:#fff; border-bottom:1px solid var(--line); transition:background .15s; min-width:0}
+  .crow.open{background:#FCFCFD}
+  .chead{display:flex; align-items:stretch}
+  .cpick{flex:0 0 auto; display:flex; align-items:center; justify-content:center; width:44px; cursor:pointer}
+  .cpick input{width:22px; height:22px; margin:0; accent-color:#B8934A; cursor:pointer}
+  .cmain{
+    flex:1; min-width:0; display:flex; align-items:center; gap:9px;
+    font-family:inherit; text-align:left; background:none; border:0; padding:12px 6px 12px 0;
+    cursor:pointer; color:inherit; -webkit-appearance:none; appearance:none;
+  }
+  .cthumb{
+    flex:0 0 auto; width:64px; height:64px; border-radius:10px; background:var(--navy); color:var(--gold-soft);
+    display:inline-flex; align-items:center; justify-content:center; font-size:15px; font-weight:800;
+    border:1px solid rgba(200,164,93,.45); overflow:hidden; position:relative;
+  }
+  .cthumb img{width:100%; height:100%; object-fit:cover; display:block}
+  .cthumb .n{
+    position:absolute; left:2px; bottom:2px; min-width:17px; height:17px; padding:0 4px;
+    border-radius:5px; background:rgba(30,36,51,.84); color:var(--gold-soft);
+    font-size:13px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; line-height:1;
+  }
+  /* 썸네일 왼쪽 위 대각선 리본 — 추천·급매·강추·최상·무권리·계약완료 */
+  .cthumb .rb{
+    position:absolute; left:-24px; top:13px; width:94px; height:18px; line-height:18px;
+    transform:rotate(-45deg); transform-origin:50% 50%;
+    font-size:13px; font-weight:800; letter-spacing:-.4px; text-align:center;
+    color:#fff; background:#0E8C8C; box-shadow:0 1px 4px rgba(0,0,0,.3);
+    white-space:nowrap; overflow:hidden;
+  }
+  .btag{
+    flex:0 0 auto; font-size:13.5px; font-weight:800; color:#fff; background:#0E8C8C;
+    border-radius:999px; padding:4px 11px; white-space:nowrap;
+  }
+  .cthumb .rb[data-badge="급매"], .btag[data-badge="급매"]{background:#C0421C; color:#fff}
+  .cthumb .rb[data-badge="강추"], .btag[data-badge="강추"]{background:#B8934A; color:#1E2433}
+  .cthumb .rb[data-badge="최상"], .btag[data-badge="최상"]{background:#2E3446; color:#E3CD9B}
+  .cthumb .rb[data-badge="무권리"], .btag[data-badge="무권리"]{background:#2F6F4F; color:#fff}
+  .cthumb .rb[data-badge="계약완료"], .btag[data-badge="계약완료"]{background:#9AA1AF; color:#1E2433}
+
+  /* 매물 사진 — 펼쳤을 때 크게 보기 */
+  .cph{margin:11px 0 0}
+  .cph .cap{margin:0 0 6px; font-size:13px; font-weight:800; color:var(--muted)}
+  .cphs{display:flex; gap:6px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:2px}
+  .cphb{
+    flex:0 0 auto; width:82px; height:82px; padding:0; border:1px solid var(--line); border-radius:10px;
+    overflow:hidden; background:#fff; cursor:pointer; -webkit-appearance:none; appearance:none;
+  }
+  .cphb img{width:100%; height:100%; object-fit:cover; display:block}
+  .cbody .cphs .cphb{width:78px; height:78px}
+  .lgph{margin-top:12px}
+  .lgph .cphb{width:96px; height:96px}
+  .lightbox{
+    position:fixed; inset:0; z-index:1400; background:rgba(12,16,24,.94);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px;
+  }
+  .lightbox[hidden]{display:none}
+  .lightbox img{max-width:100%; max-height:80vh; border-radius:10px; background:#fff}
+  .lightbox button{
+    margin-top:14px; font-family:inherit; font-size:15px; font-weight:800; color:var(--gold-soft);
+    background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.35);
+    border-radius:999px; padding:10px 22px; cursor:pointer;
+  }
+  .clines{flex:1; min-width:0; display:block}
+  .cl1{display:flex; align-items:center; gap:6px; min-width:0; line-height:1.3}
+  .cprice{font-size:16px; font-weight:800; color:var(--navy); letter-spacing:-.3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .ctype{flex:0 0 auto; font-size:13px; font-weight:800; color:#39404F; background:var(--chip); border:1px solid var(--line); border-radius:6px; padding:1px 6px}
+  .cl2{display:block; font-size:14px; font-weight:700; color:#333A48; line-height:1.45; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:3px}
+  .cl3{display:flex; flex-wrap:wrap; align-items:center; gap:3px 5px; min-width:0; margin-top:3px; font-size:13px; font-weight:700; color:var(--muted); line-height:1.4; white-space:nowrap; overflow:hidden}
+  .cl3 i{font-style:normal; color:#B9BFCC}
+  .cchip{flex:0 0 auto; font-size:13px; font-weight:800; color:#5E4B22; background:#FBF7EE; border:1px solid #EFE4CC; border-radius:5px; padding:0 5px}
+  .ccaret{flex:0 0 auto; width:20px; text-align:center; color:#9AA1AF; font-size:13px; transition:transform .15s}
+  .crow.open .ccaret{transform:rotate(180deg)}
+
+  .cbody{padding:2px 13px 14px 44px; background:#FCFCFD; border-top:1px dashed var(--line)}
+  .cbody[hidden]{display:none}
+  .cmemo{margin:10px 0 0; font-size:15px; line-height:1.6; color:#333A48; background:#fff; border-left:3px solid var(--gold-soft); border-radius:0 8px 8px 0; padding:9px 11px}
+  .cmapbox{margin:11px 0 0; border:1px solid var(--line); border-radius:11px; overflow:hidden; background:#fff; isolation:isolate}
+  .cmapbox .cap{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 11px; font-size:13px; font-weight:800; color:var(--navy); border-bottom:1px solid var(--line)}
+  .cmapbox .cap span{font-weight:700; color:var(--muted)}
+  .cmap{height:190px; width:100%; background:#EDEFF2}
+  .cmapfail{padding:16px 12px; font-size:13px; color:var(--muted); background:var(--chip); text-align:center; line-height:1.5}
+  .cacts{display:flex; gap:7px; flex-wrap:wrap; margin-top:11px}
+  .cbody .react{margin-top:11px}
+
+  /* 선택한 매물 방문 신청 바(화면 아래 고정) */
+  .pickbar{
+    position:fixed; left:0; right:0; bottom:calc(78px + env(safe-area-inset-bottom)); z-index:55;
+    background:rgba(30,36,51,.98); border-top:1px solid rgba(200,164,93,.4);
+    padding:8px 12px; box-shadow:0 -6px 20px rgba(30,36,51,.22);
+  }
+  .pickbar[hidden]{display:none}
+  .pickbar .in{max-width:760px; margin:0 auto; display:flex; align-items:center; gap:9px}
+  .pickbar .cnt{flex:0 0 auto; font-size:14px; font-weight:800; color:var(--gold-soft); white-space:nowrap}
+  .pickbar .go{
+    flex:1; font-family:inherit; font-size:16px; font-weight:800; color:#1E2433;
+    background:linear-gradient(135deg,#D9BA77,#B8934A); border:0; border-radius:11px;
+    padding:12px 10px; cursor:pointer; letter-spacing:-.2px;
+  }
+  .pickbar .go:disabled{opacity:.5}
+  .pickbar .go:active{transform:translateY(1px)}
+
+  /* 방문 신청·약도 시트 — Leaflet 지도(z-index 400~1000)보다 위에 뜨게 */
+  .vback{position:fixed; inset:0; z-index:1200; background:rgba(20,25,36,.55); display:flex; align-items:flex-end; justify-content:center}
+  .vback[hidden]{display:none}
+  .vsheet{
+    width:100%; max-width:760px; max-height:88vh; overflow:auto; background:#fff;
+    border-radius:18px 18px 0 0; padding:18px 16px calc(16px + env(safe-area-inset-bottom));
+    box-shadow:0 -10px 30px rgba(0,0,0,.3);
+  }
+  .vsheet h3{margin:0 0 4px; font-size:19px; font-weight:800; color:var(--navy); letter-spacing:-.3px}
+  .vsheet .vsub{margin:0 0 13px; font-size:14px; font-weight:700; color:var(--muted)}
+  .vfield{margin:0 0 11px}
+  .vfield label{display:block; font-size:13px; font-weight:800; color:#5B6273; margin-bottom:5px}
+  .vfield input{
+    width:100%; font-family:inherit; font-size:16px; color:var(--ink);
+    background:var(--ivory); border:1.5px solid var(--line); border-radius:11px; padding:12px;
+  }
+  .vfield input::placeholder{color:#6B7280; font-size:15px}
+  .vacts{display:flex; gap:8px; margin-top:8px}
+  .vacts button{flex:1; font-family:inherit; font-size:16px; font-weight:800; padding:13px 10px; border-radius:12px; cursor:pointer}
+  .vacts .cancel{background:#fff; border:1.5px solid var(--line); color:var(--navy)}
+  .vacts .send{background:linear-gradient(135deg,#D9BA77,#B8934A); border:1.5px solid #B8934A; color:#1E2433}
+  .vacts .send:disabled{opacity:.6}
+  .dsheet .dhead{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px}
+  .dsheet .dhead b{font-size:18px; font-weight:800; color:var(--navy); letter-spacing:-.3px}
+  .dsheet .dclose{font-family:inherit; font-size:14px; font-weight:800; color:var(--muted); background:var(--chip); border:1px solid var(--line); border-radius:999px; padding:7px 12px; cursor:pointer}
+  .dsheet .daddr{margin:0 0 9px; font-size:15px; font-weight:800; color:#333A48}
+  .dsheet img{width:100%; height:auto; display:block; border-radius:12px; border:1px solid var(--line); margin-bottom:9px; background:#fff}
+  .dsheet .dnote{margin:0 0 11px; font-size:14px; line-height:1.65; color:#3E4655; font-weight:600}
+  .dsheet .dnote b{color:var(--navy); font-weight:800}
+  .dsheet .dacts{display:flex; flex-wrap:wrap; gap:14px}
+  .dsheet .dacts a{
+    display:inline-flex; align-items:center; gap:6px; font-size:14px; font-weight:800;
+    color:var(--gold-deep); text-decoration:none; border-bottom:2px solid var(--gold-soft); padding-bottom:2px;
+  }
+
+  /* 리더스 원스탑 박스 — 명함·약도·안내를 한 칸으로 */
+  .os{margin:16px 13px 0; border:1px solid var(--line); border-radius:16px; background:#fff; box-shadow:var(--shadow-sm); overflow:hidden}
+  .os-h{display:flex; align-items:center; gap:8px; padding:11px 14px; background:linear-gradient(135deg,#343B4C 0%,#1E2433 100%); color:#fff}
+  .os-h b{font-size:16px; font-weight:800; letter-spacing:-.3px}
+  .os-h span{font-size:13px; font-weight:700; color:var(--gold-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .os-list{display:grid}
+  .os-row{display:flex; align-items:center; gap:10px; padding:10px 14px; text-decoration:none; color:var(--navy); border-bottom:1px solid var(--line)}
+  .os-row .ic{flex:0 0 auto; width:28px; height:28px; border-radius:9px; background:var(--chip); display:inline-flex; align-items:center; justify-content:center; color:var(--gold-deep)}
+  .os-row .t{flex:1; min-width:0}
+  .os-row b{display:block; font-size:15px; font-weight:800; letter-spacing:-.2px; line-height:1.35}
+  .os-row i{display:block; font-style:normal; font-size:13px; font-weight:700; color:var(--muted); line-height:1.35}
+  .os-row .num{flex:0 0 auto; font-size:16px; font-weight:800; letter-spacing:.2px; white-space:nowrap}
+  .os-who{display:flex; flex-wrap:wrap; gap:4px 10px; padding:9px 14px; background:#FBFBFD; border-bottom:1px solid var(--line)}
+  .os-person{display:inline-flex; align-items:center; gap:5px; font-size:13px; font-weight:700; color:#333A48; line-height:1.5}
+  .os-person b{color:var(--navy); font-weight:800}
+  .os-act{display:flex; gap:7px; padding:11px 12px}
+  .osb{
+    flex:1 1 0; display:inline-flex; align-items:center; justify-content:center; gap:5px;
+    font-family:inherit; font-size:14px; font-weight:800; text-decoration:none; text-align:center;
+    color:var(--navy); background:#fff; border:1.25px solid var(--line); border-radius:11px;
+    padding:11px 6px; cursor:pointer; white-space:nowrap;
+  }
+  .osb.primary{background:linear-gradient(135deg,#D9BA77,#B8934A); border-color:#B8934A; color:#1E2433}
+  .osb:active{transform:translateY(1px)}
+  .os-vcf{flex:1 1 0; position:relative; display:flex}
+  .os-vcf .osb{flex:1}
+  .os-menu{
+    position:absolute; bottom:calc(100% + 6px); left:0; right:0; z-index:5;
+    background:#fff; border:1px solid var(--line); border-radius:11px; box-shadow:var(--shadow); overflow:hidden;
+  }
+  .os-menu[hidden]{display:none}
+  .os-menu a{display:block; padding:11px 12px; font-size:14px; font-weight:800; color:var(--navy); text-decoration:none; border-bottom:1px solid var(--line)}
+  .os-menu a:last-child{border-bottom:0}
+  .os-note{margin:0; padding:0 14px 13px; font-size:13px; line-height:1.6; color:#5B6273; font-weight:600}
+  .os-note b{color:var(--navy); font-weight:800}
+
+  /* 360px 폭에서도 이름·번호가 잘리지 않게 */
+  @media (max-width:400px){
+    .top{padding:15px 13px}
+    .brand b{font-size:18px}
+    .main{padding:18px 13px 0}
+    .summary h1{font-size:24px}
+    .card{padding:16px}
+    .head{flex-wrap:wrap}
+    .tag{margin-left:auto}
+    .biz-name{font-size:26px}
+    .biz-main{padding:18px 15px 15px}
+    .mc .top{padding:9px 11px}
+    .mc .brand b{font-size:15px}
+    .mc .main{padding:0}
+    .cpick{width:40px}
+    .cbody{padding:2px 11px 13px 40px}
+    .os{margin:14px 10px 0}
+    .osb{font-size:13px; padding:10px 4px}
+  }
+</style>
+</head>
+<body class="mc">
+<div class="wrap">
+  <header class="top">
+    <svg class="logo" viewBox="0 0 100 100" width="36" height="36" aria-hidden="true">
+      <polygon points="94,50 72,88 28,88 6,50 28,12 72,12" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linejoin="miter"/>
+      <polygon points="85,50 67.5,80 32.5,80 15,50 32.5,20 67.5,20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="miter"/>
+      <path d="M45 32 V68 H63" fill="none" stroke="currentColor" stroke-width="7.5" stroke-linecap="butt" stroke-linejoin="miter"/>
+    </svg>
+    <div class="brand">
+      <b>리더스부동산 · 리더스행정사</b>
+      <span class="sub">LEADERS REAL ESTATE</span>
+    </div>
+    <span class="badge">추천 매물</span>
+  </header>
+
+  
+
+  <main class="main">
+    
+    <!-- ── 컴팩트 리스트형: 첫 화면부터 매물 3~4건 ── -->
+    <div class="csum">
+      <div class="l">
+        <span class="hello">예시 손님을 위한 브리핑</span>
+        <h1>석촌동·잠실 추천 상가 5건</h1>
+        <span class="m">총 5건 · 2026-12-15 · 2026-12-29까지</span>
+      </div>
+      
+      <a class="pdf" href="/s/gN37bIs0.pdf" download>PDF</a>
+      
+    </div>
+    
+    <div class="chint">☑ 볼 매물을 체크하고 <b>방문 신청</b> — 매물을 누르면 상세 설명과 지도가 펼쳐집니다.</div>
+    
+
+    <div class="clist" id="briefList">
+      
+      
+      
+      
+      
+      
+      
+      <article class="crow" data-idx="1" id="item1">
+        <div class="chead">
+          <label class="cpick" title="이 매물을 방문 희망으로 체크">
+            <input type="checkbox" class="cchk" data-idx="1"
+                   aria-label="매물 1번 방문 희망으로 체크">
+          </label>
+          <button class="cmain" type="button" data-open="1"
+                  aria-expanded="false" aria-controls="body1">
+            <span class="cthumb">
+              
+              <img src="data:image/jpeg;base64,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/wDE0f8ACWa3/wA/v/kFP/iaxaKOSPYOeXc2v+Es1v8A5/f/ACCn/wATR/wlmt/8/v8A5BT/AOJrFoo5I9g55dza/wCEs1v/AJ/f/IKf/E0f8JZrf/P7/wCQU/8AiaxaKOSPYOeXc2v+Es1v/n9/8gp/8TR/wlmt/wDP7/5BT/4msWijkj2Dnl3Nr/hLNb/5/f8AyCn/AMTR/wAJZrf/AD+/+QU/+JrFoo5I9g55dza/4SzW/wDn9/8AIKf/ABNH/CWa3/z+/wDkFP8A4msWijkj2Dnl3Nr/AISzW/8An9/8gp/8TR/wlmt/8/v/AJBT/wCJrFoo5I9g55dza/4SzW/+f3/yCn/xNH/CWa3/AM/v/kFP/iaxaKOSPYOeXc2v+Es1v/n9/wDIKf8AxNH/AAlmt/8AP7/5BT/4msWijkj2Dnl3Nr/hLNb/AOf3/wAgp/8AE0f8JZrf/P7/AOQU/wDiaxaKOSPYOeXc2v8AhLNb/wCf3/yCn/xNH/CWa3/z+/8AkFP/AImsWijkj2Dnl3CiiiqJCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD//2Q==" alt="석촌동 석촌고분역인근 대로 뷰티업종시설 협의 최상 상가 사진" loading="lazy">
+              <span class="n">1</span>
+              
+              <span class="rb" data-badge="추천">추천</span>
+            </span>
+            <span class="clines">
+              <span class="cl1">
+                <b class="cprice">월세 5,000/300</b>
+                <span class="ctype">상가</span>
+              </span>
+              <span class="cl2">석촌동 석촌고분역인근 대로 뷰티업종시설 협의 최상 상가</span>
+              <span class="cl3">
+                <span>2/6층</span><i>·</i><span>전용 39.9평(131.9㎡)</span><i>·</i><span>엘베 있음</span>
+                
+                
+              </span>
+            </span>
+            <span class="ccaret" aria-hidden="true">▾</span>
+          </button>
+        </div>
+
+        <div class="cbody" id="body1" hidden>
+          <p class="cmemo">석촌고분역인근 대로 뷰티업종시설 협의 최상 상가 · 전용 132㎡(39.9평) · 확인 2026-12-14</p>
+          
+          <div class="cph">
+            <div class="cap">매물 사진 3장 — 누르면 크게 보입니다</div>
+            <div class="cphs">
+              
+              <button type="button" class="cphb" data-src="data:image/jpeg;base64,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/wDE0f8ACWa3/wA/v/kFP/iaxaKOSPYOeXc2v+Es1v8A5/f/ACCn/wATR/wlmt/8/v8A5BT/AOJrFoo5I9g55dza/wCEs1v/AJ/f/IKf/E0f8JZrf/P7/wCQU/8AiaxaKOSPYOeXc2v+Es1v/n9/8gp/8TR/wlmt/wDP7/5BT/4msWijkj2Dnl3Nr/hLNb/5/f8AyCn/AMTR/wAJZrf/AD+/+QU/+JrFoo5I9g55dza/4SzW/wDn9/8AIKf/ABNH/CWa3/z+/wDkFP8A4msWijkj2Dnl3Nr/AISzW/8An9/8gp/8TR/wlmt/8/v/AJBT/wCJrFoo5I9g55dza/4SzW/+f3/yCn/xNH/CWa3/AM/v/kFP/iaxaKOSPYOeXc2v+Es1v/n9/wDIKf8AxNH/AAlmt/8AP7/5BT/4msWijkj2Dnl3Nr/hLNb/AOf3/wAgp/8AE0f8JZrf/P7/AOQU/wDiaxaKOSPYOeXc2v8AhLNb/wCf3/yCn/xNH/CWa3/z+/8AkFP/AImsWijkj2Dnl3CiiiqJCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD//2Q==" aria-label="석촌동 석촌고분역인근 대로 뷰티업종시설 협의 최상 상가 사진 1 크게 보기">
+                <img src="data:image/jpeg;base64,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/wDE0f8ACWa3/wA/v/kFP/iaxaKOSPYOeXc2v+Es1v8A5/f/ACCn/wATR/wlmt/8/v8A5BT/AOJrFoo5I9g55dza/wCEs1v/AJ/f/IKf/E0f8JZrf/P7/wCQU/8AiaxaKOSPYOeXc2v+Es1v/n9/8gp/8TR/wlmt/wDP7/5BT/4msWijkj2Dnl3Nr/hLNb/5/f8AyCn/AMTR/wAJZrf/AD+/+QU/+JrFoo5I9g55dza/4SzW/wDn9/8AIKf/ABNH/CWa3/z+/wDkFP8A4msWijkj2Dnl3Nr/AISzW/8An9/8gp/8TR/wlmt/8/v/AJBT/wCJrFoo5I9g55dza/4SzW/+f3/yCn/xNH/CWa3/AM/v/kFP/iaxaKOSPYOeXc2v+Es1v/n9/wDIKf8AxNH/AAlmt/8AP7/5BT/4msWijkj2Dnl3Nr/hLNb/AOf3/wAgp/8AE0f8JZrf/P7/AOQU/wDiaxaKOSPYOeXc2v8AhLNb/wCf3/yCn/xNH/CWa3/z+/8AkFP/AImsWijkj2Dnl3CiiiqJCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD//2Q==" alt="석촌동 석촌고분역인근 대로 뷰티업종시설 협의 최상 상가 사진 1" loading="lazy">
+              </button>
+              
+              <button type="button" class="cphb" data-src="data:image/jpeg;base64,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/n9/8hJ/hR/wlWt/8/v/AJCT/CsWijnl3Dkj2Nr/AISrW/8An9/8hJ/hR/wlWt/8/v8A5CT/AArFoo55dw5I9ja/4SrW/wDn9/8AISf4Uf8ACVa3/wA/v/kJP8KxaKOeXcOSPY2v+Eq1v/n9/wDISf4Uf8JVrf8Az+/+Qk/wrFoo55dw5I9ja/4SrW/+f3/yEn+FH/CVa3/z+/8AkJP8KxaKOeXcOSPY2v8AhKtb/wCf3/yEn+FH/CVa3/z+/wDkJP8ACsWijnl3Dkj2Nr/hKtb/AOf3/wAhJ/hR/wAJVrf/AD+/+Qk/wrFoo55dw5I9ja/4SrW/+f3/AMhJ/hR/wlWt/wDP7/5CT/CsWijnl3Dkj2Nr/hKtb/5/f/ISf4Uf8JVrf/P7/wCQk/wrFoo55dw5I9goooqCgooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//2Q==" aria-label="석촌동 석촌고분역인근 대로 뷰티업종시설 협의 최상 상가 사진 2 크게 보기">
+                <img src="data:image/jpeg;base64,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/n9/8hJ/hR/wlWt/8/v/AJCT/CsWijnl3Dkj2Nr/AISrW/8An9/8hJ/hR/wlWt/8/v8A5CT/AArFoo55dw5I9ja/4SrW/wDn9/8AISf4Uf8ACVa3/wA/v/kJP8KxaKOeXcOSPY2v+Eq1v/n9/wDISf4Uf8JVrf8Az+/+Qk/wrFoo55dw5I9ja/4SrW/+f3/yEn+FH/CVa3/z+/8AkJP8KxaKOeXcOSPY2v8AhKtb/wCf3/yEn+FH/CVa3/z+/wDkJP8ACsWijnl3Dkj2Nr/hKtb/AOf3/wAhJ/hR/wAJVrf/AD+/+Qk/wrFoo55dw5I9ja/4SrW/+f3/AMhJ/hR/wlWt/wDP7/5CT/CsWijnl3Dkj2Nr/hKtb/5/f/ISf4Uf8JVrf/P7/wCQk/wrFoo55dw5I9goooqCgooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//2Q==" alt="석촌동 석촌고분역인근 대로 뷰티업종시설 협의 최상 상가 사진 2" loading="lazy">
+              </button>
+              
+              <button type="button" class="cphb" data-src="data:image/jpeg;base64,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D/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dwooooJCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD//Z" aria-label="석촌동 석촌고분역인근 대로 뷰티업종시설 협의 최상 상가 사진 3 크게 보기">
+                <img src="data:image/jpeg;base64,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D/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dwooooJCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD//Z" alt="석촌동 석촌고분역인근 대로 뷰티업종시설 협의 최상 상가 사진 3" loading="lazy">
+              </button>
+              
+            </div>
+          </div>
+          
+          
+          <div class="cmapbox">
+            <div class="cap">위치 <span>반경 50m 대략 위치</span></div>
+            <div class="cmap" id="map1"></div>
+          </div>
+          
+          <div class="cacts">
+            
+            <a class="btn" href="https://map.naver.com/p/search/%EC%86%A1%ED%8C%8C%EA%B5%AC%20%EC%84%9D%EC%B4%8C%EB%8F%99%20%EC%9D%BC%EB%8C%80" target="_blank" rel="noopener">네이버 지도</a>
+            
+            
+          </div>
+          <div class="react">
+            <div class="rrow">
+              <button type="button" class="rbtn want" data-idx="1" data-act="want"
+                      aria-pressed="false">⭐ 보고싶어요</button>
+              <button type="button" class="rbtn pass" data-idx="1" data-act="pass"
+                      aria-pressed="false">패스</button>
+            </div>
+            <input class="rnote" type="text" data-idx="1" data-last=""
+                   value="" maxlength="200" autocomplete="off"
+                   placeholder="궁금한 점이나 방문 가능 시간을 남겨 주세요" aria-label="매물 1번 메모">
+            <div class="rstat" data-stat="1"></div>
+          </div>
+        </div>
+      </article>
+      
+      
+      
+      
+      
+      
+      <article class="crow" data-idx="2" id="item2">
+        <div class="chead">
+          <label class="cpick" title="이 매물을 방문 희망으로 체크">
+            <input type="checkbox" class="cchk" data-idx="2"
+                   aria-label="매물 2번 방문 희망으로 체크">
+          </label>
+          <button class="cmain" type="button" data-open="2"
+                  aria-expanded="false" aria-controls="body2">
+            <span class="cthumb">
+              
+              <img src="data:image/jpeg;base64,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/n9/8hJ/hR/wlWt/8/v/AJCT/CsWijnl3Dkj2Nr/AISrW/8An9/8hJ/hR/wlWt/8/v8A5CT/AArFoo55dw5I9ja/4SrW/wDn9/8AISf4Uf8ACVa3/wA/v/kJP8KxaKOeXcOSPY2v+Eq1v/n9/wDISf4Uf8JVrf8Az+/+Qk/wrFoo55dw5I9ja/4SrW/+f3/yEn+FH/CVa3/z+/8AkJP8KxaKOeXcOSPY2v8AhKtb/wCf3/yEn+FH/CVa3/z+/wDkJP8ACsWijnl3Dkj2Nr/hKtb/AOf3/wAhJ/hR/wAJVrf/AD+/+Qk/wrFoo55dw5I9ja/4SrW/+f3/AMhJ/hR/wlWt/wDP7/5CT/CsWijnl3Dkj2Nr/hKtb/5/f/ISf4Uf8JVrf/P7/wCQk/wrFoo55dw5I9goooqCgooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//2Q==" alt="잠실동 도로 4번 (잠실동) 사무실 사진" loading="lazy">
+              <span class="n">2</span>
+              
+              <span class="rb" data-badge="급매">급매</span>
+            </span>
+            <span class="clines">
+              <span class="cl1">
+                <b class="cprice">월세 1,000/100</b>
+                <span class="ctype">사무실</span>
+              </span>
+              <span class="cl2">잠실동 도로 4번 (잠실동) 사무실</span>
+              <span class="cl3">
+                <span>3/5층</span><i>·</i><span>전용 20.0평(66.1㎡)</span><i>·</i><span>엘베 있음</span>
+                <i>·</i><span class="cchip">권리금 3,000</span>
+                
+              </span>
+            </span>
+            <span class="ccaret" aria-hidden="true">▾</span>
+          </button>
+        </div>
+
+        <div class="cbody" id="body2" hidden>
+          
+          
+          <div class="cph">
+            <div class="cap">매물 사진 1장 — 누르면 크게 보입니다</div>
+            <div class="cphs">
+              
+              <button type="button" class="cphb" data-src="data:image/jpeg;base64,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/n9/8hJ/hR/wlWt/8/v/AJCT/CsWijnl3Dkj2Nr/AISrW/8An9/8hJ/hR/wlWt/8/v8A5CT/AArFoo55dw5I9ja/4SrW/wDn9/8AISf4Uf8ACVa3/wA/v/kJP8KxaKOeXcOSPY2v+Eq1v/n9/wDISf4Uf8JVrf8Az+/+Qk/wrFoo55dw5I9ja/4SrW/+f3/yEn+FH/CVa3/z+/8AkJP8KxaKOeXcOSPY2v8AhKtb/wCf3/yEn+FH/CVa3/z+/wDkJP8ACsWijnl3Dkj2Nr/hKtb/AOf3/wAhJ/hR/wAJVrf/AD+/+Qk/wrFoo55dw5I9ja/4SrW/+f3/AMhJ/hR/wlWt/wDP7/5CT/CsWijnl3Dkj2Nr/hKtb/5/f/ISf4Uf8JVrf/P7/wCQk/wrFoo55dw5I9goooqCgooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//2Q==" aria-label="잠실동 도로 4번 (잠실동) 사무실 사진 1 크게 보기">
+                <img src="data:image/jpeg;base64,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/n9/8hJ/hR/wlWt/8/v/AJCT/CsWijnl3Dkj2Nr/AISrW/8An9/8hJ/hR/wlWt/8/v8A5CT/AArFoo55dw5I9ja/4SrW/wDn9/8AISf4Uf8ACVa3/wA/v/kJP8KxaKOeXcOSPY2v+Eq1v/n9/wDISf4Uf8JVrf8Az+/+Qk/wrFoo55dw5I9ja/4SrW/+f3/yEn+FH/CVa3/z+/8AkJP8KxaKOeXcOSPY2v8AhKtb/wCf3/yEn+FH/CVa3/z+/wDkJP8ACsWijnl3Dkj2Nr/hKtb/AOf3/wAhJ/hR/wAJVrf/AD+/+Qk/wrFoo55dw5I9ja/4SrW/+f3/AMhJ/hR/wlWt/wDP7/5CT/CsWijnl3Dkj2Nr/hKtb/5/f/ISf4Uf8JVrf/P7/wCQk/wrFoo55dw5I9goooqCgooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//2Q==" alt="잠실동 도로 4번 (잠실동) 사무실 사진 1" loading="lazy">
+              </button>
+              
+            </div>
+          </div>
+          
+          
+          <div class="cmapbox">
+            <div class="cap">위치 <span>반경 50m 대략 위치</span></div>
+            <div class="cmap" id="map2"></div>
+          </div>
+          
+          <div class="cacts">
+            
+            <a class="btn" href="https://map.naver.com/p/search/%EC%86%A1%ED%8C%8C%EA%B5%AC%20%EC%9E%A0%EC%8B%A4%EB%8F%99%20%EC%9D%BC%EB%8C%80" target="_blank" rel="noopener">네이버 지도</a>
+            
+            
+          </div>
+          <div class="react">
+            <div class="rrow">
+              <button type="button" class="rbtn want" data-idx="2" data-act="want"
+                      aria-pressed="false">⭐ 보고싶어요</button>
+              <button type="button" class="rbtn pass" data-idx="2" data-act="pass"
+                      aria-pressed="false">패스</button>
+            </div>
+            <input class="rnote" type="text" data-idx="2" data-last=""
+                   value="" maxlength="200" autocomplete="off"
+                   placeholder="궁금한 점이나 방문 가능 시간을 남겨 주세요" aria-label="매물 2번 메모">
+            <div class="rstat" data-stat="2"></div>
+          </div>
+        </div>
+      </article>
+      
+      
+      
+      
+      
+      
+      <article class="crow" data-idx="3" id="item3">
+        <div class="chead">
+          <label class="cpick" title="이 매물을 방문 희망으로 체크">
+            <input type="checkbox" class="cchk" data-idx="3"
+                   aria-label="매물 3번 방문 희망으로 체크">
+          </label>
+          <button class="cmain" type="button" data-open="3"
+                  aria-expanded="false" aria-controls="body3">
+            <span class="cthumb">
+              3
+              <span class="rb" data-badge="계약완료">계약완료</span>
+            </span>
+            <span class="clines">
+              <span class="cl1">
+                <b class="cprice">매매 12억</b>
+                <span class="ctype">상가</span>
+              </span>
+              <span class="cl2">방이동 먹자골목 1층 코너 상가</span>
+              <span class="cl3">
+                <span>1/5층</span><i>·</i><span>전용 29.9평(99.0㎡)</span><i>·</i><span>엘베 없음</span>
+                
+                
+              </span>
+            </span>
+            <span class="ccaret" aria-hidden="true">▾</span>
+          </button>
+        </div>
+
+        <div class="cbody" id="body3" hidden>
+          
+          
+          
+          <div class="cmapbox">
+            <div class="cap">위치 <span>반경 50m 대략 위치</span></div>
+            <div class="cmap" id="map3"></div>
+          </div>
+          
+          <div class="cacts">
+            
+            <a class="btn" href="https://map.naver.com/p/search/%EC%86%A1%ED%8C%8C%EA%B5%AC%20%EB%B0%A9%EC%9D%B4%EB%8F%99%20%EC%9D%BC%EB%8C%80" target="_blank" rel="noopener">네이버 지도</a>
+            
+            
+          </div>
+          <div class="react">
+            <div class="rrow">
+              <button type="button" class="rbtn want" data-idx="3" data-act="want"
+                      aria-pressed="false">⭐ 보고싶어요</button>
+              <button type="button" class="rbtn pass" data-idx="3" data-act="pass"
+                      aria-pressed="false">패스</button>
+            </div>
+            <input class="rnote" type="text" data-idx="3" data-last=""
+                   value="" maxlength="200" autocomplete="off"
+                   placeholder="궁금한 점이나 방문 가능 시간을 남겨 주세요" aria-label="매물 3번 메모">
+            <div class="rstat" data-stat="3"></div>
+          </div>
+        </div>
+      </article>
+      
+      
+      
+      
+      
+      
+      
+      <article class="crow" data-idx="4" id="item4">
+        <div class="chead">
+          <label class="cpick" title="이 매물을 방문 희망으로 체크">
+            <input type="checkbox" class="cchk" data-idx="4"
+                   aria-label="매물 4번 방문 희망으로 체크">
+          </label>
+          <button class="cmain" type="button" data-open="4"
+                  aria-expanded="false" aria-controls="body4">
+            <span class="cthumb">
+              
+              <img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Ojo6Iys/RD84QzQ5Ojf/2wBDAQoKCg0MDRoPDxo3JR8lNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf/wAARCAEsAZADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD1miiipMAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAoorYplRjcx6K2KKLD5DHorYoosHIY9FbFFFg5DHorYoosHIY9FbFFFg5DHorYoosHIY9FbFFFg5DHorYoosHIY9FbFFFg5DHorYrKm/10n+8f50ClGwyiiikSFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABWxWPWxTRcAooopmgUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABWVN/rpP94/zrVrKm/10n+8f50mRMZRRRSMwooooAKK4D/hZX/UI/wDJn/7Cj/hZX/UI/wDJn/7Cgy9tDud/RXAf8LK/6hH/AJM//YUf8LK/6hH/AJM//YUB7aHc7+iuA/4WV/1CP/Jn/wCwo/4WV/1CP/Jn/wCwoD20O539FcB/wsr/AKhH/kz/APYUf8LK/wCoR/5M/wD2FAe2h3O/orgP+Flf9Qj/AMmf/sKP+Flf9Qj/AMmf/sKA9tDud/RXAf8ACyv+oR/5M/8A2FH/AAsr/qEf+TP/ANhQHtodzv6K4D/hZX/UI/8AJn/7Cj/hZX/UI/8AJn/7CgPbQ7nf0VwH/Cyv+oR/5M//AGFdvp9z9tsLa72bPPiSTbnO3cAcZ/GgqM4y2LFFFFBYUUUUAFFFFABRRRQAVsVj1sU0XAKKKKZoFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAVlTf66T/eP861aypv9dJ/vH+dJkTGUUUUjMKKKKAPAaKKKDzAooooAKKKKACiiigAooooAKKKKACiiigAr27w9/yANM/69Iv/AEAV4jXt3h7/AJAGmf8AXpF/6AKDow+7NCiiig6wooooAKKKKACiiigArYrHrYpouAUUUUzQKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigArKm/10n+8f51q1lTf66T/AHj/ADpMiYyiiikZhRRRQB4DRRRQeYFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFe3eHv+QBpn/XpF/6AK8Rr27w9/wAgDTP+vSL/ANAFB0YfdmhRRRQdYUUUUAFFFFABRRRQAVsVj1sU0XAKKKKZoFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAVlTf66T/AHj/ADrVrKm/10n+8f50mRMZRRRSMwooooA8BooooPMCiiigAooooAKKKKACiiigAooooAKKKKACvbvD3/IA0z/r0i/9AFeI17d4e/5AGmf9ekX/AKAKDow+7NCiiig6wooooAKKKKACiiigArYrHrYpouAUUUUzQKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigArKm/10n+8f51q1lTf66T/eP86TImMooopGYUUUUAeA0UUUHmBRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABXt3h7/kAaZ/16Rf+gCvEa9u8Pf8gDTP+vSL/wBAFB0YfdmhRRRQdYUUUUAFFFFABRRRQAVsVj1f+2x/3X/IU0XBpFmiq322P+6/5Cj7bH/df8hTL5kWaKrfbY/7r/kKPtsf91/yFAcyLNFVvtsf91/yFH22P+6/5CgOZFmiq322P+6/5Cj7bH/df8hQHMizRVb7bH/df8hR9tj/ALr/AJCgOZFmiq322P8Auv8AkKPtsf8Adf8AIUBzIs0VW+2x/wB1/wAhR9tj/uv+QoDmRZoqt9tj/uv+Qo+2x/3X/IUBzIs0VW+2x/3X/IUfbY/7r/kKA5kWaypv9dJ/vH+dXPtsf91/yFUpGDSMw6Ek0mRNpjaKKKRAUUUUAeA0UUUHmBRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABXt3h7/AJAGmf8AXpF/6AK8Rr27w9/yANM/69Iv/QBQdGH3ZoUUUUHWFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFAHgNFFFB5gUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAV7d4e/5AGmf9ekX/oArxGvbvD3/IA0z/r0i/8AQBQdGH3ZoUUUUHWFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFAHgNFFFB5gUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAV7d4e/5AGmf9ekX/oArxGvbvD3/ACANM/69Iv8A0AUHRh92aFFFFB1hRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQB4DRV/8AsPV/+gVff+Az/wCFH9h6v/0Cr7/wGf8AwoPN5X2KFFX/AOw9X/6BV9/4DP8A4Uf2Hq//AECr7/wGf/CgOV9ihRV/+w9X/wCgVff+Az/4Uf2Hq/8A0Cr7/wABn/woDlfYoUVf/sPV/wDoFX3/AIDP/hR/Yer/APQKvv8AwGf/AAoDlfYoUVf/ALD1f/oFX3/gM/8AhR/Yer/9Aq+/8Bn/AMKA5X2KFFX/AOw9X/6BV9/4DP8A4Uf2Hq//AECr7/wGf/CgOV9ihRV/+w9X/wCgVff+Az/4Uf2Hq/8A0Cr7/wABn/woDlfYoV7d4e/5AGmf9ekX/oAryD+w9X/6BV9/4DP/AIV7DoUbxaJp8cqMjpaxqysMFSFGQRQdGHTTZeooooOoKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigDyD/hNPEP/AEEP/IEf/wATR/wmniH/AKCH/kCP/wCJrAooPO55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dwooooJCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD//Z" alt="가락동 1층 코너 상가 (권리금 협의) 사진" loading="lazy">
+              <span class="n">4</span>
+              
+              <span class="rb" data-badge="강추">강추</span>
+            </span>
+            <span class="clines">
+              <span class="cl1">
+                <b class="cprice">월세 3,000/190</b>
+                <span class="ctype">상가</span>
+              </span>
+              <span class="cl2">가락동 1층 코너 상가 (권리금 협의)</span>
+              <span class="cl3">
+                <span>1/4층</span><i>·</i><span>전용 12.0평(39.7㎡)</span><i>·</i><span>엘베 없음</span>
+                
+                
+              </span>
+            </span>
+            <span class="ccaret" aria-hidden="true">▾</span>
+          </button>
+        </div>
+
+        <div class="cbody" id="body4" hidden>
+          
+          
+          <div class="cph">
+            <div class="cap">매물 사진 1장 — 누르면 크게 보입니다</div>
+            <div class="cphs">
+              
+              <button type="button" class="cphb" data-src="data:image/jpeg;base64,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D/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dwooooJCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD//Z" aria-label="가락동 1층 코너 상가 (권리금 협의) 사진 1 크게 보기">
+                <img src="data:image/jpeg;base64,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D/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dzf/AOE08Q/9BD/yBH/8TR/wmniH/oIf+QI//iawKKA55dzf/wCE08Q/9BD/AMgR/wDxNH/CaeIf+gh/5Aj/APiawKKA55dzf/4TTxD/ANBD/wAgR/8AxNH/AAmniH/oIf8AkCP/AOJrAooDnl3N/wD4TTxD/wBBD/yBH/8AE0f8Jp4h/wCgh/5Aj/8AiawKKA55dwooooJCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD//Z" alt="가락동 1층 코너 상가 (권리금 협의) 사진 1" loading="lazy">
+              </button>
+              
+            </div>
+          </div>
+          
+          
+          <div class="cmapbox">
+            <div class="cap">위치 <span>반경 50m 대략 위치</span></div>
+            <div class="cmap" id="map4"></div>
+          </div>
+          
+          <div class="cacts">
+            
+            <a class="btn" href="https://map.naver.com/p/search/%EC%86%A1%ED%8C%8C%EA%B5%AC%20%EA%B0%80%EB%9D%BD%EB%8F%99%20%EC%9D%BC%EB%8C%80" target="_blank" rel="noopener">네이버 지도</a>
+            
+            
+          </div>
+          <div class="react">
+            <div class="rrow">
+              <button type="button" class="rbtn want" data-idx="4" data-act="want"
+                      aria-pressed="false">⭐ 보고싶어요</button>
+              <button type="button" class="rbtn pass" data-idx="4" data-act="pass"
+                      aria-pressed="false">패스</button>
+            </div>
+            <input class="rnote" type="text" data-idx="4" data-last=""
+                   value="" maxlength="200" autocomplete="off"
+                   placeholder="궁금한 점이나 방문 가능 시간을 남겨 주세요" aria-label="매물 4번 메모">
+            <div class="rstat" data-stat="4"></div>
+          </div>
+        </div>
+      </article>
+      
+      
+      
+      
+      
+      
+      <article class="crow" data-idx="5" id="item5">
+        <div class="chead">
+          <label class="cpick" title="이 매물을 방문 희망으로 체크">
+            <input type="checkbox" class="cchk" data-idx="5"
+                   aria-label="매물 5번 방문 희망으로 체크">
+          </label>
+          <button class="cmain" type="button" data-open="5"
+                  aria-expanded="false" aria-controls="body5">
+            <span class="cthumb">
+              5
+              
+            </span>
+            <span class="clines">
+              <span class="cl1">
+                <b class="cprice">전세 2억</b>
+                <span class="ctype">사무실</span>
+              </span>
+              <span class="cl2">송파동 대로변 2층 사무실</span>
+              <span class="cl3">
+                <span>2/5층</span><i>·</i><span>전용 13.6평(45.0㎡)</span><i>·</i><span>엘베 있음</span>
+                
+                
+              </span>
+            </span>
+            <span class="ccaret" aria-hidden="true">▾</span>
+          </button>
+        </div>
+
+        <div class="cbody" id="body5" hidden>
+          
+          
+          
+          <div class="cmapbox">
+            <div class="cap">위치 <span>반경 50m 대략 위치</span></div>
+            <div class="cmap" id="map5"></div>
+          </div>
+          
+          <div class="cacts">
+            
+            <a class="btn" href="https://map.naver.com/p/search/%EC%86%A1%ED%8C%8C%EA%B5%AC%20%EC%86%A1%ED%8C%8C%EB%8F%99%20%EC%9D%BC%EB%8C%80" target="_blank" rel="noopener">네이버 지도</a>
+            
+            
+          </div>
+          <div class="react">
+            <div class="rrow">
+              <button type="button" class="rbtn want" data-idx="5" data-act="want"
+                      aria-pressed="false">⭐ 보고싶어요</button>
+              <button type="button" class="rbtn pass" data-idx="5" data-act="pass"
+                      aria-pressed="false">패스</button>
+            </div>
+            <input class="rnote" type="text" data-idx="5" data-last=""
+                   value="" maxlength="200" autocomplete="off"
+                   placeholder="궁금한 점이나 방문 가능 시간을 남겨 주세요" aria-label="매물 5번 메모">
+            <div class="rstat" data-stat="5"></div>
+          </div>
+        </div>
+      </article>
+      
+    </div>
+
+    
+  </main>
+
+  
+    
+    <!-- ── 리더스 원스탑 박스: 명함·약도·안내를 한 칸에 ── -->
+    <section class="os" aria-label="리더스부동산 · 리더스행정사 연락처와 오시는 길">
+      <div class="os-h">
+        <b>리더스 원스탑</b>
+        <span>중개 · 인허가 · 권리분석</span>
+      </div>
+      <div class="os-list">
+        <a class="os-row" href="tel:01089131255">
+          <span class="ic">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 21V6.5A1.5 1.5 0 0 1 5.5 5h8A1.5 1.5 0 0 1 15 6.5V21"/><path d="M15 10h3.5A1.5 1.5 0 0 1 20 11.5V21"/><path d="M2.5 21h19"/><path d="M8 9h2M8 13h2"/>
+            </svg>
+          </span>
+          <span class="t"><b>리더스부동산</b><i>중개 · 매물 상담 (대표 공인중개사 주현지)</i></span>
+          <span class="num">010-8913-1255</span>
+        </a>
+        
+        <a class="os-row" href="tel:024237797">
+          <span class="ic">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6.5A1.5 1.5 0 0 0 5 3.5v17A1.5 1.5 0 0 0 6.5 22h11a1.5 1.5 0 0 0 1.5-1.5V7z"/><path d="M14 2v5h5"/><path d="M9 13h6M9 17h4"/>
+            </svg>
+          </span>
+          <span class="t"><b>리더스행정사</b><i>인허가 · 권리분석 (황재현 이사)</i></span>
+          <span class="num">02-423-7797</span>
+        </a>
+        
+      </div>
+      <div class="os-who">
+        
+        <span class="os-person" data-card="joo_commercial"><b>주현지 대표</b> 공인중개사 · 010-8913-1255</span>
+        
+      </div>
+      <div class="os-act">
+        <a class="osb primary" href="tel:01089131255">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>
+          </svg>
+          전화
+        </a>
+        <button class="osb" type="button" id="dirOpen">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>
+          </svg>
+          오시는 길
+        </button>
+        
+        <a class="osb" href="/leaders.vcf?card=joo_commercial" download="leaders_joo_hyunji_commercial.vcf"
+           title="연락처 저장 (.vcf)" aria-label="주현지 대표 연락처를 휴대폰에 저장 (.vcf)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v11"/><path d="m7.5 9.5 4.5 4.5 4.5-4.5"/><path d="M4 18v1.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V18"/>
+          </svg>
+          연락처 저장
+        </a>
+        
+      </div>
+      <p class="os-note">
+        리더스부동산 공인중개사 × 리더스행정사 행정사가 함께 확인한 브리핑입니다. 인허가·권리 분석까지 함께 보니, 안내받으신 매물의 계약·조건 문의는 담당 중개사(리더스부동산)를 통해 진행 부탁드립니다.
+      </p>
+    </section>
+
+    <div class="vback" id="dirModal" hidden>
+      <div class="vsheet dsheet">
+        <div class="dhead">
+          <b>오시는 길 · 약도</b>
+          <button class="dclose" type="button" id="dirClose">닫기</button>
+        </div>
+        <p class="daddr">서울시 송파구 가락로 79, 106호</p>
+        <a href="/static/leaders_directions.jpg" target="_blank" rel="noopener" aria-label="약도 사진 크게 보기">
+          <img src="/static/leaders_directions.jpg" loading="lazy"
+               alt="리더스부동산 약도 — 석촌역 5·6번 출구, 송파역 3번 출구, 가락로 79 106호. 지하철과 주차 안내가 그려진 약도">
+        </a>
+        <p class="dnote">
+          <b>지하철</b> 석촌역 5·6번 출구 / 송파역 3번 출구<br>
+          <b>주차</b> 건물 뒤편 주차장 — 도착 전 전화 주시면 차단기를 열어 드립니다.
+        </p>
+        <img src="/static/leaders_card.jpg" loading="lazy" alt="리더스부동산 사무실 안내 사진">
+        <div class="dacts">
+          <a href="https://map.naver.com/p/search/%EC%84%9C%EC%9A%B8%EC%8B%9C%20%EC%86%A1%ED%8C%8C%EA%B5%AC%20%EA%B0%80%EB%9D%BD%EB%A1%9C%2079" target="_blank" rel="noopener">네이버 지도로 길찾기</a>
+          <a href="/static/leaders_directions.jpg" target="_blank" rel="noopener">약도 크게 보기</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="vback" id="visitModal" hidden>
+      <div class="vsheet">
+        <h3>방문 신청</h3>
+        <p class="vsub" id="visitList">선택한 매물</p>
+        <div class="vfield">
+          <label for="visitTime">방문 희망 시간</label>
+          <input id="visitTime" type="text" maxlength="60" autocomplete="off"
+                 placeholder="예) 토요일 오후 2시 / 평일 저녁 7시">
+        </div>
+        <div class="vfield">
+          <label for="visitMemo">남길 메모 (선택)</label>
+          <input id="visitMemo" type="text" maxlength="100" autocomplete="off"
+                 placeholder="예) 주차가 되는지 궁금합니다">
+        </div>
+        <div class="vacts">
+          <button class="cancel" type="button" id="visitClose">취소</button>
+          <button class="send" type="button" id="visitSend">신청 보내기</button>
+        </div>
+      </div>
+    </div>
+
+    
+  
+
+  <footer>
+    리더스공인중개사사무소 · 리더스행정사 · 서울 송파구 가락로 79, 106호
+    <div class="tel">
+      <a href="tel:01089131255">010-8913-1255</a>
+      <a href="tel:024237797">02-423-7797</a>
+    </div>
+  </footer>
+</div>
+
+<div class="callbar" aria-label="리더스부동산 연결">
+  <div class="in">
+    <a class="callbtn" href="tel:01089131255">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>
+      </svg>
+      <span class="txt">리더스부동산 연결<span class="num">010-8913-1255</span></span>
+    </a>
+    <a class="office" href="tel:024237797"><span>사무실</span>02-423-7797</a>
+  </div>
+</div>
+
+
+<div class="pickbar" id="pickbar" hidden>
+  <div class="in">
+    <span class="cnt" id="pickCnt2">선택 0건</span>
+    <button class="go" type="button" id="pickGo">선택한 0건 방문 신청하기</button>
+  </div>
+</div>
+
+
+<div class="toast" id="toast"></div>
+
+<div class="lightbox" id="lightbox" hidden>
+  <img id="lightImg" alt="매물 사진 크게 보기">
+  <button type="button" id="lightClose">닫기</button>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+  "use strict";
+  var SID = "gN37bIs0";
+  var MAP = [{"hide": true, "idx": 1, "lat": 37.501452, "lng": 127.095758, "name": "석촌동 석촌고분역인근 대로 뷰티업종시설 협의 최상 상가", "radius": 50.0}, {"hide": true, "idx": 2, "lat": 37.513195, "lng": 127.099961, "name": "잠실동 도로 4번 (잠실동) 사무실", "radius": 50.0}, {"hide": true, "idx": 3, "lat": 37.510895, "lng": 127.117211, "name": "방이동 먹자골목 1층 코너 상가", "radius": 50.0}, {"hide": true, "idx": 4, "lat": 37.495932, "lng": 127.118234, "name": "가락동 1층 코너 상가 (권리금 협의)", "radius": 50.0}, {"hide": true, "idx": 5, "lat": 37.506021, "lng": 127.112248, "name": "송파동 대로변 2층 사무실", "radius": 50.0}];
+  var COMPACT = true;
+  var toastEl = document.getElementById("toast");
+  var toastTimer = null;
+  function toast(msg){
+    if (!toastEl || !msg) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); }, 2200);
+  }
+
+  /* ── 카드로 이동 + 잠깐 강조 (큰 글씨형) ── */
+  function focusCard(idx){
+    var card = document.querySelector('.card[data-idx="' + idx + '"]');
+    if (!card) return;
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    card.classList.add("flash");
+    setTimeout(function(){ card.classList.remove("flash"); }, 1800);
+    if (window.__briefMapPoint) {
+      try { window.__briefMapPoint(idx); } catch (e) {}
+    }
+  }
+
+  var POINT = {};
+  (MAP || []).forEach(function(p){ POINT[p.idx] = p; });
+
+  /* 반경 원의 범위는 원 객체에 묻지 않고 직접 계산한다.
+     지도에 아직 중심·줌이 없을 때 원의 범위를 물으면 예외가 나서
+     그 뒤의 스크립트(반응 버튼·명함)까지 멈춰 버린다. */
+  function circleBounds(lat, lng, radius){
+    var dLat = (radius / 6371000.0) * (180 / Math.PI);
+    var dLng = dLat / Math.max(0.2, Math.cos(lat * Math.PI / 180));
+    return L.latLngBounds([lat - dLat, lng - dLng], [lat + dLat, lng + dLng]);
+  }
+
+  /* 한 매물을 지도에 찍는다 — 가린 매물은 핀 대신 반경 50m 원으로 '이 근처'만. */
+  function drawPoint(map, p){
+    var hidden = !!p.hide;
+    var radius = Number(p.radius) || 0;
+    if (radius > 0) hidden = true;
+    var icon = L.divIcon({
+      className: "pinwrap",
+      html: '<span class="pinmark' + (hidden ? " approx" : "") + '">' + p.idx + "</span>",
+      iconSize: [32, 32],
+      iconAnchor: [16, 16],
+      popupAnchor: [0, -16]
+    });
+    var m = L.marker([p.lat, p.lng], {
+      icon: icon, title: p.name || "", zIndexOffset: hidden ? 200 : 0
+    }).addTo(map);
+    if (p.name) {
+      m.bindTooltip(hidden ? p.name + " · 대략 위치 (반경 " + Math.round(radius || 50) + "m 이내)" : p.name,
+                    { direction: "top", offset: [0, -14] });
+    }
+    var c = null;
+    if (radius > 0) {
+      /* 번지를 가린 매물: 정확한 점 대신 반경 50m 원으로 '이 근처'만 보여 준다. */
+      c = L.circle([p.lat, p.lng], {
+        radius: radius,
+        color: "#2563eb", fillColor: "#3b82f6",
+        fillOpacity: 0.22, weight: 2
+      }).addTo(map);
+      c.bindTooltip("대략 위치 (반경 " + Math.round(radius) + "m 이내)",
+                    { direction: "center", className: "aptip" });
+    }
+    return { marker: m, circle: c, radius: radius };
+  }
+
+  /* ── 매물별 지도(컴팩트형) — 펼칠 때 처음 그린다 ── */
+  var IMAPS = {};
+  function ensureItemMap(idx){
+    var el = document.getElementById("map" + idx);
+    if (!el) return null;
+    var p = POINT[idx];
+    if (!p) return null;
+    var m = IMAPS[idx];
+    if (m) { try { m.invalidateSize(); } catch (e) {} return m; }
+    if (!window.L) {
+      el.style.display = "none";
+      var box = el.parentNode;
+      if (box && !box.querySelector(".cmapfail")) {
+        var f = document.createElement("div");
+        f.className = "cmapfail";
+        f.textContent = "지도를 불러오지 못했습니다. 위 주소로 위치를 확인해 주세요.";
+        box.appendChild(f);
+      }
+      return null;
+    }
+    m = L.map(el, { scrollWheelZoom: false, zoomControl: false, attributionControl: false });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: "&copy; OpenStreetMap"
+    }).addTo(m);
+    var d = drawPoint(m, p);
+    if (d.circle) {
+      m.fitBounds(circleBounds(p.lat, p.lng, d.radius), { padding: [26, 26], maxZoom: 17 });
+    } else {
+      m.setView([p.lat, p.lng], 16);
+    }
+    IMAPS[idx] = m;
+    /* 아코디언이 닫혀 있는 동안 만들면 크기가 0으로 잡히므로, 펼친 뒤 한 번 더 맞춘다. */
+    setTimeout(function(){ try { m.invalidateSize(); } catch (e) {} }, 80);
+    return m;
+  }
+
+  /* ── 지도 (Leaflet). 스크립트·타일이 안 오면 목록으로 안내만 한다 ── */
+  function initMap(){
+    var el = document.getElementById("briefMap");
+    if (!el) return;   /* 컴팩트형은 매물별 지도만 쓴다(ensureItemMap) */
+    var fallback = document.getElementById("mapFallback");
+    function fallbackNote(msg){
+      if (el && el.parentNode) el.style.display = "none";
+      if (fallback) { fallback.hidden = false; fallback.textContent = msg; }
+    }
+    if (!MAP || !MAP.length) { fallbackNote("좌표가 없어 지도를 표시하지 않습니다. 아래 목록에서 확인해 주세요."); return; }
+    if (!window.L) {
+      fallbackNote("지도를 불러오지 못했습니다. 아래 목록에서 매물 위치를 확인해 주세요.");
+      return;
+    }
+    var map = L.map(el, { scrollWheelZoom: false, zoomControl: true });
+    var tileErr = 0;
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap"
+    }).on("tileerror", function(){
+      tileErr += 1;
+      if (tileErr >= 3) {
+        var n = document.getElementById("mapNote");
+        if (!n) {
+          n = document.createElement("div");
+          n.id = "mapNote";
+          n.className = "mapnote";
+          if (el.parentNode) el.parentNode.appendChild(n);
+        }
+        n.hidden = false;
+        n.textContent = "지도 그림을 불러오지 못했습니다. 지도 위치 대신 아래 목록의 주소로 확인해 주세요.";
+      }
+    }).addTo(map);
+
+    var bounds = L.latLngBounds([]);
+    var markers = {};
+    var circles = {};
+    var radii = {};
+    var anyCircle = false;
+    MAP.forEach(function(p){
+      var d = drawPoint(map, p);
+      d.marker.on("click", function(){ focusCard(p.idx); });
+      markers[p.idx] = d.marker;
+      bounds.extend([p.lat, p.lng]);
+      if (d.circle) {
+        /* 원이나 번호를 누르면 아래 카드로 이동한다. */
+        d.circle.on("click", function(){ focusCard(p.idx); });
+        circles[p.idx] = d.circle;
+        radii[p.idx] = d.radius;
+        anyCircle = true;
+        bounds.extend(circleBounds(p.lat, p.lng, d.radius));
+      }
+    });
+    map.fitBounds(bounds, { padding: [34, 34], maxZoom: anyCircle ? 17 : 16 });
+    window.__briefMarkers = markers;
+    window.__briefCircles = circles;
+    window.__briefMapPoint = function(idx){
+      var m = markers[idx];
+      if (!m || !map) return;
+      var c = circles[idx];
+      /* 반경 원이 있으면 원이 통째로 보이게 맞춘다. 원 한가운데로만 옮기면 50m 원이
+         화면 밖으로 잘리거나 너무 멀리서 보여 어느 블록인지가 안 보인다. */
+      if (c) {
+        var at = m.getLatLng();
+        map.fitBounds(circleBounds(at.lat, at.lng, radii[idx] || 50),
+                      { padding: [28, 28], maxZoom: 17 });
+        return;
+      }
+      map.panTo(m.getLatLng());
+    };
+  }
+
+  /* 카드의 '지도에서 보기' — 지도가 없어도 카드로는 이동한다 */
+  document.querySelectorAll("[data-look]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var idx = Number(b.getAttribute("data-look"));
+      focusCard(idx);
+      if (window.__briefMarkers && window.__briefMarkers[idx]) {
+        try { window.__briefMarkers[idx].openTooltip(); } catch (e) {}
+      }
+    });
+  });
+
+  /* ── 컴팩트형: 매물 줄을 누르면 상세·지도가 펼쳐진다 ── */
+  document.addEventListener("click", function(ev){
+    var b = ev.target.closest ? ev.target.closest(".cmain") : null;
+    if (!b) return;
+    var idx = Number(b.getAttribute("data-open"));
+    var body = document.getElementById("body" + idx);
+    var row = b.closest(".crow");
+    if (!body || !row) return;
+    var open = body.hidden;   /* 지금 닫혀 있으면 이번에 펼친다 */
+    body.hidden = !open;
+    row.classList.toggle("open", open);
+    b.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      setTimeout(function(){
+        var m = ensureItemMap(idx);
+        if (m) { try { m.invalidateSize(); } catch (e) {} }
+      }, 30);
+    }
+  });
+
+  /* ── 컴팩트형: 체크한 매물 N건 방문 신청 ── */
+  function pickBoxes(){
+    return Array.prototype.slice.call(document.querySelectorAll(".cchk"));
+  }
+  function pickedIdx(){
+    return pickBoxes().filter(function(c){ return c.checked; })
+                      .map(function(c){ return Number(c.getAttribute("data-idx")); });
+  }
+  function syncPick(){
+    var bar = document.getElementById("pickbar");
+    if (!bar) return;
+    var ids = pickedIdx();
+    var n = ids.length;
+    bar.hidden = n === 0;
+    document.body.classList.toggle("has-pick", n > 0);
+    var cnt = document.getElementById("pickCnt2");
+    if (cnt) cnt.textContent = "선택 " + n + "건";
+    var go = document.getElementById("pickGo");
+    if (go) { go.disabled = n === 0; go.textContent = "선택한 " + n + "건 방문 신청하기"; }
+  }
+  document.addEventListener("change", function(ev){
+    var t = ev.target;
+    if (t && t.classList && t.classList.contains("cchk")) syncPick();
+  });
+  syncPick();   /* 뒤로 가기·새로고침으로 체크가 남아 있어도 바를 맞춘다 */
+
+  function visitSheet(open){
+    var box = document.getElementById("visitModal");
+    if (!box) return;
+    box.hidden = !open;
+    if (open) {
+      var ids = pickedIdx();
+      var list = document.getElementById("visitList");
+      if (list) list.textContent = ids.map(function(i){ return i + "번"; }).join(" · ") + " 매물 " + ids.length + "건";
+      setTimeout(function(){
+        var t = document.getElementById("visitTime");
+        if (t) t.focus();
+      }, 60);
+    }
+  }
+
+  function visitSend(){
+    var ids = pickedIdx();
+    if (!ids.length) { visitSheet(false); return; }
+    var tEl = document.getElementById("visitTime");
+    var mEl = document.getElementById("visitMemo");
+    var when = tEl ? (tEl.value || "").trim() : "";
+    var memo = mEl ? (mEl.value || "").trim() : "";
+    if (!when && !memo) { toast("방문 희망 시간이나 남길 메모를 적어 주세요."); return; }
+    var head = "방문 희망" + (when ? ": " + when : "") + (memo ? " / " + memo : "");
+    var jobs = ids.map(function(idx){
+      var inp = document.querySelector('.rnote[data-idx="' + idx + '"]');
+      var prev = inp ? (inp.getAttribute("data-last") || "").trim() : "";
+      var note = prev || "";
+      /* 같은 신청을 두 번 눌러도 손님이 쓴 메모를 지우거나 겹쳐 쓰지 않는다. */
+      if (note.indexOf(head) < 0) note = (note ? note + " / " : "") + head;
+      if (note.length > 200) note = note.slice(0, 200);
+      return postReaction({ idx: idx, action: "want", value: true }).then(function(r1){
+        if (!r1.ok) return r1;
+        return postReaction({ idx: idx, action: "note", note: note }).then(function(r2){
+          if (r2.ok) {
+            paint(idx, r2.data.item || { want: true, pass: false, note: note });
+            if (inp) {
+              inp.value = (r2.data.item && r2.data.item.note) || note;
+              inp.setAttribute("data-last", inp.value);
+            }
+            var st = document.querySelector('[data-stat="' + idx + '"]');
+            if (st) st.textContent = "방문 신청을 남기셨습니다.";
+          }
+          return r2;
+        });
+      });
+    });
+    var btn = document.getElementById("visitSend");
+    if (btn) { btn.disabled = true; btn.textContent = "보내는 중…"; }
+    Promise.all(jobs).then(function(res){
+      if (btn) { btn.disabled = false; btn.textContent = "신청 보내기"; }
+      var bad = (res || []).filter(function(r){ return !r || !r.ok; }).length;
+      if (bad) { toast(bad + "건을 남기지 못했습니다. 잠시 뒤 다시 시도해 주세요."); return; }
+      visitSheet(false);
+      if (tEl) tEl.value = "";
+      if (mEl) mEl.value = "";
+      toast("방문 신청을 보냈습니다. " + ids.length + "건 — 곧 연락드리겠습니다.");
+    });
+    return false;
+  }
+
+  var pickGo = document.getElementById("pickGo");
+  if (pickGo) pickGo.addEventListener("click", function(){ visitSheet(true); });
+  var visitCloseBtn = document.getElementById("visitClose");
+  if (visitCloseBtn) visitCloseBtn.addEventListener("click", function(){ visitSheet(false); });
+  var visitSendBtn = document.getElementById("visitSend");
+  if (visitSendBtn) visitSendBtn.addEventListener("click", visitSend);
+  var visitBox = document.getElementById("visitModal");
+  if (visitBox) visitBox.addEventListener("click", function(ev){
+    if (ev.target === visitBox) visitSheet(false);
+  });
+
+  /* ── 오시는 길·약도 시트 / 연락처(.vcf) 고르기 ── */
+  var dirOpen = document.getElementById("dirOpen");
+  if (dirOpen) dirOpen.addEventListener("click", function(){
+    var box = document.getElementById("dirModal");
+    if (box) box.hidden = false;
+  });
+  var dirClose = document.getElementById("dirClose");
+  if (dirClose) dirClose.addEventListener("click", function(){
+    var box = document.getElementById("dirModal");
+    if (box) box.hidden = true;
+  });
+  var dirBox = document.getElementById("dirModal");
+  if (dirBox) dirBox.addEventListener("click", function(ev){
+    if (ev.target === dirBox) dirBox.hidden = true;
+  });
+  var vcfOpen = document.getElementById("vcfOpen");
+  if (vcfOpen) vcfOpen.addEventListener("click", function(){
+    var menu = document.getElementById("vcfMenu");
+    if (!menu) return;
+    menu.hidden = !menu.hidden;
+    vcfOpen.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
+  });
+
+  /* ── 매물 사진 크게 보기 ── */
+  function closeLight(){
+    var box = document.getElementById("lightbox");
+    var img = document.getElementById("lightImg");
+    if (img) img.removeAttribute("src");
+    if (box) box.hidden = true;
+  }
+  document.addEventListener("click", function(ev){
+    var b = ev.target.closest ? ev.target.closest(".cphb") : null;
+    if (b) {
+      var box = document.getElementById("lightbox");
+      var img = document.getElementById("lightImg");
+      if (!box || !img) return;
+      img.src = b.getAttribute("data-src") || "";
+      box.hidden = false;
+      ev.preventDefault();
+      return;
+    }
+    var box2 = document.getElementById("lightbox");
+    if (box2 && (ev.target === box2 || (ev.target && ev.target.id === "lightClose"))) closeLight();
+  });
+
+  /* ── 손님 반응 저장(보고싶어요·패스·메모) ── */
+  function reactURL(){
+    return "/s/" + encodeURIComponent(SID) + "/react";
+  }
+  function postReaction(payload){
+    return fetch(reactURL(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(payload)
+    }).then(function(r){
+      return r.json().then(function(j){ return { ok: r.ok && j && j.ok, data: j || {} }; },
+                           function(){ return { ok: false, data: {} }; });
+    }).catch(function(){ return { ok: false, data: { error: "연결 오류가 발생했습니다." } }; });
+  }
+  function card(idx){
+    return document.querySelector('.card[data-idx="' + idx + '"]');
+  }
+  function paint(idx, item){
+    var c = card(idx) || document.querySelector('.crow[data-idx="' + idx + '"]');
+    if (!c) return;
+    var w = c.querySelector(".rbtn.want"), p = c.querySelector(".rbtn.pass");
+    if (w) { w.classList.toggle("on", !!(item && item.want)); w.setAttribute("aria-pressed", (item && item.want) ? "true" : "false"); }
+    if (p) { p.classList.toggle("on", !!(item && item.pass)); p.setAttribute("aria-pressed", (item && item.pass) ? "true" : "false"); }
+  }
+  if (SID) {
+    document.addEventListener("click", function(ev){
+      var b = ev.target.closest ? ev.target.closest(".rbtn") : null;
+      if (!b) return;
+      var idx = Number(b.getAttribute("data-idx"));
+      var act = b.getAttribute("data-act");
+      var on = !b.classList.contains("on");
+      b.disabled = true;
+      postReaction({ idx: idx, action: act, value: on }).then(function(res){
+        b.disabled = false;
+        if (!res.ok) { toast((res.data && res.data.error) || "남기지 못했습니다."); return; }
+        paint(idx, res.data.item);
+        toast(act === "want" ? (on ? "⭐ 보고싶어요로 남겼습니다." : "보고싶어요를 취소했습니다.")
+                             : (on ? "패스로 남겼습니다." : "패스를 취소했습니다."));
+      });
+    });
+
+    document.querySelectorAll(".rnote").forEach(function(inp){
+      function save(){
+        var v = inp.value.trim();
+        if (v === (inp.getAttribute("data-last") || "")) return;
+        var idx = Number(inp.getAttribute("data-idx"));
+        postReaction({ idx: idx, action: "note", note: v }).then(function(res){
+          if (!res.ok) { toast((res.data && res.data.error) || "메모를 남기지 못했습니다."); return; }
+          inp.setAttribute("data-last", v);
+          var st = document.querySelector('[data-stat="' + idx + '"]');
+          if (st) st.textContent = v ? "메모를 남기셨습니다." : "";
+          toast(v ? "메모를 남겼습니다." : "메모를 지웠습니다.");
+        });
+      }
+      inp.addEventListener("blur", save);
+      inp.addEventListener("keydown", function(e){
+        if (e.key === "Enter") { e.preventDefault(); inp.blur(); }
+      });
+    });
+  }
+
+  /* 지도는 마지막에 그린다. 지도가 실패해도 위의 버튼·메모·명함은 그대로 살아 있게. */
+  try { initMap(); } catch (e) {
+    if (window.console && console.warn) console.warn("지도를 그리지 못했습니다", e);
+    var fb = document.getElementById("mapFallback");
+    if (fb) { fb.hidden = false; fb.textContent = "지도를 표시하지 못했습니다. 아래 목록에서 매물 위치를 확인해 주세요."; }
+  }
+})();
+</script>
+</body>
+</html>

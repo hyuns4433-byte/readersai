@@ -817,6 +817,36 @@
   .cardpicks .chk{font-size:12.5px; line-height:1.35}
   .cardpicks .chk em{color:var(--muted); font-weight:600}
   .hint{font-size:11.5px; color:var(--muted); line-height:1.5; margin:2px 2px 8px}
+  /* ── 브리핑에 붙이는 매물 사진 ── */
+  .photolist{display:grid; gap:8px; margin-top:2px}
+  .phrow{border:1px solid var(--line); border-radius:11px; padding:9px 10px; background:var(--card)}
+  .phrow .phname{display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12.5px; font-weight:700; color:var(--ink); line-height:1.35}
+  .phrow .phname span{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .phrow .phname em{flex:0 0 auto; font-style:normal; font-size:11px; font-weight:700; color:var(--muted)}
+  .phstrip{display:flex; gap:6px; flex-wrap:wrap; margin-top:7px; align-items:center}
+  .phsel{
+    width:106px; height:34px; font-family:inherit; font-size:12px; font-weight:700; color:var(--ink);
+    background:var(--card); border:1.25px solid var(--line); border-radius:9px; padding:0 8px;
+  }
+  .phsel.on{color:#fff; background:#0E8C8C; border-color:#0E8C8C}
+  .phsel.on[data-v="급매"]{background:#C0421C; border-color:#C0421C}
+  .phsel.on[data-v="강추"]{background:#B8934A; border-color:#B8934A; color:#1E2433}
+  .phsel.on[data-v="최상"]{background:#2E3446; border-color:#2E3446; color:#E3CD9B}
+  .phsel.on[data-v="무권리"]{background:#2F6F4F; border-color:#2F6F4F}
+  .phsel.on[data-v="계약완료"]{background:#9AA1AF; border-color:#9AA1AF; color:#1E2433}
+  .pht{position:relative; width:58px; height:58px; border-radius:8px; overflow:hidden; border:1px solid var(--line); background:var(--chip)}
+  .pht img{width:100%; height:100%; object-fit:cover; display:block}
+  .pht button{
+    position:absolute; top:0; right:0; width:20px; height:20px; border:0; border-radius:0 0 0 8px;
+    background:rgba(30,36,51,.78); color:#fff; font-size:12px; line-height:1; cursor:pointer; font-family:inherit;
+  }
+  .phadd{
+    width:58px; height:58px; border:1.25px dashed var(--line); border-radius:8px; background:var(--chip);
+    display:inline-flex; flex-direction:column; align-items:center; justify-content:center; gap:0;
+    font-size:10.5px; font-weight:700; color:var(--muted); cursor:pointer; line-height:1.2;
+  }
+  .phadd input{display:none}
+  .phadd .plus{font-size:16px; font-weight:700; color:var(--muted)}
   #shareKakao{
     width:100%; font-family:inherit; font-size:12.5px; line-height:1.55; color:var(--ink);
     background:var(--chip); border:1.25px solid var(--line); border-radius:10px; padding:10px;
@@ -1334,6 +1364,11 @@
         <label class="chk"><input type="checkbox" class="shareCard" value="hwang"> 황재현 이사 <em>행정사·상업용</em></label>
       </div>
       <div class="hint" style="margin:5px 2px 0">주택 손님께는 주택용 명함만 고르시면 상단 안내문·카톡 문구도 주택에 맞게 나갑니다.</div>
+    </div>
+    <div class="fld">
+      <label>매물 사진 <span style="font-weight:500;color:var(--muted)">(선택 · 내·외부 사진)</span></label>
+      <div class="photolist" id="sharePhotos"></div>
+      <div class="hint" style="margin:6px 2px 0">휴대폰 갤러리에서 바로 고르시면 400px JPEG로 줄여 담습니다(위치정보 EXIF 삭제). 첫 사진이 손님 목록의 썸네일로 보입니다. 매물마다 최대 4장.</div>
     </div>
     <div class="fld">
       <label>손님 화면 모드</label>
@@ -5655,6 +5690,175 @@
   }
   /* 손님 화면 모드 — 기본은 컴팩트 리스트형(직장인), 어르신 손님은 큰 글씨·약도 펼침형 */
   var SHARE_LAYOUT_DEFAULT = "compact";
+
+  /* ── 브리핑에 붙이는 매물 사진 ─────────────────────────────────────────
+     고른 매물(pkey)마다 최대 4장. 고르는 즉시 canvas 로 400px 긴 변 JPEG 로 줄여
+     담으므로 payload 가 가볍고, 다시 그릴 때 휴대폰 사진의 EXIF(위치정보)도 사라진다. */
+  var SHARE_PHOTO_MAX = 4;
+  var SHARE_PHOTOS = {};
+  var SHARE_BADGES = {};
+  var SHARE_BADGE_OPTIONS = ["", "추천", "급매", "강추", "최상", "무권리", "계약완료"];
+  function sharePhotosFor(key){ return SHARE_PHOTOS[key] || []; }
+
+  function resizePhoto(file){
+    return new Promise(function(resolve, reject){
+      if (!file || !/^image\//.test(file.type || "")){
+        reject(new Error("사진 파일이 아닙니다.")); return;
+      }
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function(){
+        try {
+          var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          if (!w || !h) throw new Error("사진 크기를 읽지 못했습니다.");
+          var scale = Math.min(1, 400 / Math.max(w, h));
+          var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+          var cv = document.createElement("canvas");
+          cv.width = cw; cv.height = ch;
+          var ctx = cv.getContext("2d");
+          ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cw, ch);
+          ctx.drawImage(img, 0, 0, cw, ch);
+          resolve(cv.toDataURL("image/jpeg", 0.72));
+        } catch(e){ reject(e); }
+        finally { URL.revokeObjectURL(url); }
+      };
+      img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error("사진을 열지 못했습니다.")); };
+      img.src = url;
+    });
+  }
+
+  function addSharePhotos(key, files){
+    var list = files ? Array.prototype.slice.call(files) : [];
+    if (!list.length) return;
+    var arr = SHARE_PHOTOS[key] || [];
+    var room = SHARE_PHOTO_MAX - arr.length;
+    if (room <= 0){ toast("사진은 매물마다 " + SHARE_PHOTO_MAX + "장까지 넣을 수 있습니다."); return; }
+    toast("사진을 줄이는 중…");
+    var jobs = list.slice(0, room).map(function(f){
+      return resizePhoto(f).then(function(src){ return src; }, function(e){
+        toast((e && e.message) || "사진을 넣지 못했습니다.");
+        return "";
+      });
+    });
+    Promise.all(jobs).then(function(srcs){
+      var cur = SHARE_PHOTOS[key] || [];
+      srcs.forEach(function(s){ if (s && cur.length < SHARE_PHOTO_MAX) cur.push(s); });
+      SHARE_PHOTOS[key] = cur;
+      renderSharePhotos();
+      if (cur.length) toast("사진 " + cur.length + "장을 담았습니다. (400px JPEG)");
+    });
+  }
+
+  function renderSharePhotos(){
+    var box = $("sharePhotos");
+    if (!box) return;
+    box.textContent = "";
+    if (!PICKED.size){
+      var none = document.createElement("div");
+      none.className = "hint";
+      none.textContent = "먼저 매물을 체크해 주세요.";
+      box.appendChild(none);
+      return;
+    }
+    PICKED.forEach(function(item, key){
+      var row = document.createElement("div");
+      row.className = "phrow";
+      row.setAttribute("data-key", key);
+      var nm = document.createElement("div");
+      nm.className = "phname";
+      var t = document.createElement("span");
+      t.textContent = item.name || item.addr || "매물";
+      var c = document.createElement("em");
+      var have = sharePhotosFor(key).length;
+      c.textContent = have ? have + "장 담김" : "사진 없음";
+      nm.appendChild(t); nm.appendChild(c);
+      row.appendChild(nm);
+
+      var strip = document.createElement("div");
+      strip.className = "phstrip";
+      /* 매물 배지 — 손님 목록 썸네일 왼쪽 위 대각선 리본 */
+      var sel = document.createElement("select");
+      sel.className = "phsel";
+      sel.setAttribute("data-key", key);
+      sel.setAttribute("aria-label", "매물 배지 고르기");
+      SHARE_BADGE_OPTIONS.forEach(function(o){
+        var op = document.createElement("option");
+        op.value = o;
+        op.textContent = o ? o : "배지 없음";
+        sel.appendChild(op);
+      });
+      var curBadge = SHARE_BADGES[key] || "";
+      sel.value = curBadge;
+      sel.setAttribute("data-v", curBadge);
+      if (curBadge) sel.classList.add("on");
+      strip.appendChild(sel);
+      sharePhotosFor(key).forEach(function(src, i){
+        var cell = document.createElement("span");
+        cell.className = "pht";
+        var im = document.createElement("img");
+        im.src = src;
+        im.alt = "매물 사진 " + (i + 1);
+        im.loading = "lazy";
+        var x = document.createElement("button");
+        x.type = "button";
+        x.className = "phrm";
+        x.textContent = "×";
+        x.title = "이 사진 빼기";
+        x.setAttribute("data-key", key);
+        x.setAttribute("data-i", String(i));
+        cell.appendChild(im); cell.appendChild(x);
+        strip.appendChild(cell);
+      });
+      if (have < SHARE_PHOTO_MAX){
+        var lab = document.createElement("label");
+        lab.className = "phadd";
+        lab.title = "휴대폰 갤러리에서 사진 고르기";
+        var plus = document.createElement("span");
+        plus.className = "plus";
+        plus.textContent = "＋";
+        var cap = document.createElement("span");
+        cap.textContent = "사진";
+        var inp = document.createElement("input");
+        inp.type = "file";
+        inp.accept = "image/*";
+        inp.multiple = true;
+        inp.setAttribute("data-key", key);
+        lab.appendChild(plus); lab.appendChild(cap); lab.appendChild(inp);
+        strip.appendChild(lab);
+      }
+      row.appendChild(strip);
+      box.appendChild(row);
+    });
+  }
+
+  var sharePhotoBox = $("sharePhotos");
+  if (sharePhotoBox){
+    sharePhotoBox.addEventListener("change", function(ev){
+      var inp = ev.target;
+      if (!inp) return;
+      if (inp.classList && inp.classList.contains("phsel")){
+        var k = inp.getAttribute("data-key");
+        SHARE_BADGES[k] = inp.value || "";
+        inp.setAttribute("data-v", inp.value || "");
+        inp.classList.toggle("on", !!inp.value);
+        return;
+      }
+      if (inp.type !== "file") return;
+      addSharePhotos(inp.getAttribute("data-key"), inp.files);
+      inp.value = "";
+    });
+    sharePhotoBox.addEventListener("click", function(ev){
+      var rm = ev.target.closest ? ev.target.closest(".phrm") : null;
+      if (!rm) return;
+      var key = rm.getAttribute("data-key");
+      var i = Number(rm.getAttribute("data-i"));
+      var arr = SHARE_PHOTOS[key] || [];
+      arr.splice(i, 1);
+      SHARE_PHOTOS[key] = arr;
+      renderSharePhotos();
+    });
+  }
+
   function shareLayoutInputs(){
     return Array.prototype.slice.call(document.querySelectorAll(".shareLayout"));
   }
@@ -5697,6 +5901,7 @@
     if ($("shareHide")) $("shareHide").checked = true;
     resetShareCards();
     resetShareLayout();
+    renderSharePhotos();
     $("shareResult").hidden = true;
     $("shareUrlBox").textContent = "";
     if ($("shareKakao")) $("shareKakao").value = "";
@@ -5719,7 +5924,14 @@
       hide_exact_addr: $("shareHide") ? $("shareHide").checked : true,
       cards: selectedShareCards(),
       layout: selectedShareLayout(),
-      items: Array.from(PICKED.values())
+      items: Array.from(PICKED.entries()).map(function(e){
+        var it = e[1], key = e[0];
+        var copy = {};
+        Object.keys(it).forEach(function(k){ copy[k] = it[k]; });
+        copy.photos = sharePhotosFor(key).slice(0, SHARE_PHOTO_MAX);
+        copy.badge = SHARE_BADGES[key] || "";
+        return copy;
+      })
     };
   }
   function fillShareResult(j){

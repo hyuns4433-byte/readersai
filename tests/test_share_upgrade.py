@@ -4,6 +4,7 @@
 실행: python3 tests/test_share_upgrade.py
 """
 
+import base64
 import json
 import math
 import os
@@ -43,6 +44,9 @@ ITEMS = [
     },
 ]
 
+
+# 손님 브리핑에 붙이는 매물 사진 시험용 — 120×90 JPEG 한 장(1.2KB)을 data URL 로.
+TINY_JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCABaAHgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD0GiivOvFXirWtN8R3VpaXvlwx7Nq+UhxlFJ5Iz1JroSuZN2PRaK8k/wCE48R/9BH/AMgR/wDxNH/CceI/+gj/AOQI/wD4mq5GTzI9boryT/hOPEf/AEEf/IEf/wATR/wnHiP/AKCP/kCP/wCJo5GHMj1uivJP+E48R/8AQR/8gR//ABNdF4I8R6tq+szW9/d+dEtuzhfLRedyjPAHqaTi0O53NFFFSMKKKKACiiigAooooAK8k8cf8jfff9s//Ra163Xknjj/AJG++/7Z/wDotauG5MtjAooorQgKKKKACuu+G3/Iwz/9ejf+hpXI113w2/5GGf8A69G/9DSlLYa3PTKKKKxNAooooAKKKKACiiigAryTxx/yN99/2z/9FrXrdeSeOP8Akb77/tn/AOi1q4bky2MCiiitCAooooAK674bf8jDP/16N/6GlcjXXfDb/kYZ/wDr0b/0NKUthrc9MooorE0CiiigAooooAKKKKACvJPHH/I333/bP/0Wtet1w3iPwRqer67c39vParFLt2iR2DcKBzhT6VUXZiZ59RXXf8K21n/n5sf+/j//ABNH/CttZ/5+bH/v4/8A8TWnMiLM5Giuu/4VtrP/AD82P/fx/wD4mj/hW2s/8/Nj/wB/H/8AiaOZBZnI113w2/5GGf8A69G/9DSj/hW2s/8APzY/9/H/APia3PCXhLUNB1WW6uprZ0eAxgRMxOSynuB6Um1YaTudhRRRWRYUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAf//Z"
 
 def check(cond, msg):
     if not cond:
@@ -569,6 +573,121 @@ def main():
     check("담당 중개사" in kt, "계약 문의 안내 유지")
 
     check(leaders.app.test_client().get(f"/s/{sid13}.pdf").status_code == 200, "컴팩트 링크도 PDF 200")
+
+
+    print("[14] 매물 사진 — 목록 썸네일·펼친 사진·검사(형식·장수·크기)·payload 상한")
+    ITEMS14 = [
+        dict(ITEMS13[0], photos=[TINY_JPEG, TINY_JPEG]),
+        dict(ITEMS13[1]),                                     # 사진 없음 → 번호 배지
+        dict(ITEMS13[2], photos=[TINY_JPEG] * 6),             # 6장 → 4장까지만
+    ]
+    j14 = make_share(admin, title="사진 시험", items=ITEMS14)
+    code14, body14 = page(leaders.app.test_client(), j14["id"])
+    check(code14 == 200, f"사진 브리핑 화면 {code14}")
+    check(body14.count('data:image/jpeg;base64,') >= 4, "매물 사진이 화면에 실려 온다")
+    check('class="cthumb"' in body14 and '<img src="data:image/jpeg;base64,' in body14,
+          "컴팩트 목록 왼쪽 네모 칸에 대표 사진")
+    thumb1 = body14.split('<article class="crow" data-idx="1"')[1].split("</article>")[0]
+    check('data:image/jpeg;base64,' in thumb1 and 'class="cthumb"' in thumb1,
+          "1번 매물 줄에 사진 썸네일")
+    check('class="n">1<' in thumb1, "사진 위에 번호 배지")
+    thumb2 = body14.split('<article class="crow" data-idx="2"')[1].split("</article>")[0]
+    check(re.search(r'class="cthumb">\s*2\s*</span>', thumb2) is not None,
+          "사진 없는 매물은 번호 배지")
+    check("매물 사진 4장" in body14, "사진이 많으면 4장까지만 담긴다")
+    check('class="cphb"' in body14 and "크게 보입니다" in body14, "펼치면 사진을 크게 볼 수 있다")
+    check('id="lightbox"' in body14 and "lightImg" in body14, "사진 크게 보기(라이트박스)")
+
+    j14L = make_share(admin, title="사진 큰글씨", items=[dict(ITEMS13[0], photos=[TINY_JPEG])],
+                      layout="large")
+    code14L, body14L = page(leaders.app.test_client(), j14L["id"])
+    check(code14L == 200 and "lgph" in body14L and "data:image/jpeg;base64," in body14L,
+          "큰 글씨형에서도 사진이 보인다")
+
+    bad = make_share(admin, title="사진 검사", items=[dict(
+        ITEMS13[0],
+        photos=["https://example.com/x.jpg", "data:text/plain;base64,aGk=",
+                "data:image/jpeg;base64,@@not-base64@@",
+                "data:image/jpeg;base64," + base64.b64encode(b"x" * 230000).decode(),
+                TINY_JPEG],
+    )])
+    codeb, bodyb = page(leaders.app.test_client(), bad["id"])
+    check(codeb == 200, f"검사 브리핑 {codeb}")
+    check("data:text/plain" not in bodyb and "example.com/x.jpg" not in bodyb,
+          "사진이 아닌 값은 버린다")
+    check(bodyb.count("data:image/jpeg;base64,") >= 1, "정상 사진만 남는다")
+    check("매물 사진 1장" in bodyb, "한 장 상한(220KB)을 넘는 사진은 버린다")
+
+    j14t = make_share(admin, title="사진 thumb", items=[dict(ITEMS13[0], thumb=TINY_JPEG)])
+    codet, bodyt = page(leaders.app.test_client(), j14t["id"])
+    check(codet == 200 and "data:image/jpeg;base64," in bodyt, "thumb 한 장으로 보내도 사진으로 담는다")
+
+    j14h = make_share(admin, title="사진 가림", items=[dict(ITEMS13[0], photos=[TINY_JPEG])])
+    codeh, bodyh = page(leaders.app.test_client(), j14h["id"])
+    check(codeh == 200 and "data:image/jpeg;base64," in bodyh and "274-2" not in bodyh,
+          "번지 가림 링크에서도 사진은 보이고 지번은 그대로 가린다")
+
+    # 너무 큰 payload 는 통째로 거절한다 (사진 6건 × 4장 × 200KB ≈ 6.4MB > 6MB 상한)
+    big = "data:image/jpeg;base64," + base64.b64encode(b"y" * 200000).decode()
+    heavy = [dict(ITEMS13[0], photos=[big] * 4) for _ in range(6)]
+    rheavy = admin.post("/api/shares", json={"title": "무거운 사진", "items": heavy})
+    check(rheavy.status_code == 400, f"사진이 너무 많은 링크는 400 (실제 {rheavy.status_code})")
+    check("사진이 너무 많습니다" in (rheavy.get_json() or {}).get("error", ""), "400 안내 문구")
+    # 요청 자체가 한도(8MB)를 넘으면 413 + 읽을 수 있는 안내
+    rheavy2 = admin.post("/api/shares", json={"title": "더 무거운 사진",
+                                            "items": [dict(ITEMS13[0], photos=[big] * 4) for _ in range(14)]})
+    check(rheavy2.status_code == 413, f"8MB 넘는 요청은 413 (실제 {rheavy2.status_code})")
+    check("사진을 1~2장으로 줄이거나" in (rheavy2.get_json() or {}).get("error", ""), "413 안내 문구")
+
+    home14 = admin.get("/").get_data(as_text=True)
+    check('id="sharePhotos"' in home14, "링크 만들기 화면에 매물 사진 칸")
+    check('inp.accept = "image/*"' in home14, "휴대폰 갤러리에서 고르는 파일 선택")
+    check('toDataURL("image/jpeg"' in home14, "고를 때 JPEG로 줄인다(canvas)")
+    check("400 / Math.max(w, h)" in home14, "긴 변 400px로 줄인다")
+    check("SHARE_PHOTO_MAX = 4" in home14 and "photos = sharePhotosFor(key)" in home14,
+          "매물마다 최대 4장·payload 에 photos 로 담는다")
+    check("renderSharePhotos()" in home14, "고른 사진을 창에 바로 보여 준다")
+
+
+    print("[15] 매물 배지 — 썸네일 대각선 리본·모르는 값·큰 글씨형")
+    ITEMS15 = [
+        dict(ITEMS13[0], badge="추천"),
+        dict(ITEMS13[1], badge="급매"),
+        dict(ITEMS13[2], badge="계약완료"),
+    ]
+    j15 = make_share(admin, title="배지 시험", items=ITEMS15)
+    code15, body15 = page(leaders.app.test_client(), j15["id"])
+    check(code15 == 200, f"배지 브리핑 화면 {code15}")
+    check(body15.count('class="rb"') == 3, "매물 3건 모두 리본")
+    for b in ("추천", "급매", "계약완료"):
+        check(f'data-badge="{b}"' in body15, f"리본에 '{b}'")
+    check("transform:rotate(-45deg)" in body15, "리본은 45도 대각선")
+    check('.cthumb .rb[data-badge="계약완료"]' in body15 and "background:#9AA1AF" in body15,
+          "계약완료는 차분한 회색 톤")
+    check('.cthumb .rb[data-badge="급매"]' in body15 and "background:#C0421C" in body15,
+          "급매는 포인트 컬러")
+    check('.cthumb .rb[data-badge="강추"]' in body15 and "background:#B8934A" in body15,
+          "강추는 골드 톤")
+
+    j15n = make_share(admin, title="배지 없음", items=[dict(ITEMS13[0])])
+    coden, bodyn = page(leaders.app.test_client(), j15n["id"])
+    check(coden == 200 and 'class="rb"' not in bodyn, "배지를 고르지 않으면 리본이 없다")
+
+    j15x = make_share(admin, title="배지 이상값", items=[dict(ITEMS13[0], badge="광고")])
+    codex, bodyx = page(leaders.app.test_client(), j15x["id"])
+    check(codex == 200 and 'class="rb"' not in bodyx and "광고" not in bodyx.split("</style>")[1][:4000],
+          "정해진 배지가 아니면 표시하지 않는다")
+
+    j15L = make_share(admin, title="배지 큰글씨", items=[dict(ITEMS13[0], badge="최상")], layout="large")
+    codeL, bodyL = page(leaders.app.test_client(), j15L["id"])
+    check(codeL == 200 and 'class="btag" data-badge="최상"' in bodyL, "큰 글씨형에는 배지 칩으로")
+
+    home15 = admin.get("/").get_data(as_text=True)
+    for opt in ("추천", "급매", "강추", "최상", "무권리", "계약완료"):
+        check(f'"{opt}"' in home15.split("SHARE_BADGE_OPTIONS")[1][:200], f"배지 선택지 '{opt}'")
+    check("배지 없음" in home15, "'배지 없음'(빈 값) 선택지")
+    check('sel.className = "phsel"' in home15, "매물마다 배지 셀렉트")
+    check("copy.badge = SHARE_BADGES[key]" in home15, "고른 배지를 item.badge 로 보낸다")
 
     print("\n모두 통과")
 
