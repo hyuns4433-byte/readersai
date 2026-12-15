@@ -557,7 +557,7 @@
     <!-- ── 컴팩트 리스트형: 첫 화면부터 매물 3~4건 ── -->
     <div class="csum">
       <div class="l">
-        {% if client_name %}<span class="hello">{{ client_name }}님을 위한 브리핑</span>{% endif %}
+        {% if client_name %}<span class="hello">{{ client_name if client_name.endswith('님') else client_name ~ '님' }}을 위한 브리핑</span>{% endif %}
         <h1>{{ title }}</h1>
         <span class="m">총 {{ count }}건{% if created_at %} · {{ created_at }}{% endif %}{% if expires_at %} · {{ expires_at[:10] }}까지{% endif %}</span>
       </div>
@@ -638,7 +638,7 @@
     {% else %}
     <div class="summary">
       <div>
-        {% if client_name %}<span class="hello">{{ client_name }}님을 위한 브리핑</span>{% endif %}
+        {% if client_name %}<span class="hello">{{ client_name if client_name.endswith('님') else client_name ~ '님' }}을 위한 브리핑</span>{% endif %}
         <h1>{{ title }}</h1>
         <span class="meta">총 {{ count }}건{% if created_at %} · {{ created_at }}{% endif %}{% if expires_at %} · {{ expires_at[:10] }}까지 열람{% endif %}</span>
       </div>
