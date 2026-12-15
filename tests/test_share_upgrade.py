@@ -760,6 +760,10 @@ def main():
           "번지 가리기 링크에는 우리 매물 광고 링크도 없다")
     home16 = admin.get("/").get_data(as_text=True)
     check("번지 가리기를 끈 링크에서만 나옵니다" in home16, "링크 만들기 창에 광고 버튼 안내")
+    j16L = make_share(admin, title="광고 링크 큰글씨", items=ITEMS16, hide_exact_addr=False, layout="large")
+    _, body16L = page(leaders.app.test_client(), j16L["id"])
+    check(body16L.count("네이버 광고 보기") == 1 and "2667402500" not in body16L,
+          "큰 글씨형도 우리 매물 광고만 보여 준다")
 
     print("[17] 매물사진첩(property_photos) — 공유 때 자동 저장·다음에 자동 채움")
     KEY = "mine:777"

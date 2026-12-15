@@ -793,10 +793,10 @@
           {% if it.lat and it.lng %}
           <button type="button" class="btn" data-look="{{ it.idx }}">지도에서 보기</button>
           {% endif %}
-          {% if it.addr %}
+          {% if it.mine and it.addr and not hide_exact_addr %}
           <a class="btn" href="https://map.naver.com/p/search/{{ it.addr|urlencode }}" target="_blank" rel="noopener">네이버 지도</a>
           {% endif %}
-          {% if it.source_url %}
+          {% if it.mine and it.source_url %}
           <a class="btn" href="{{ it.source_url }}" target="_blank" rel="noopener">네이버 광고 보기</a>
           {% endif %}
         </div>
