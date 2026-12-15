@@ -16,7 +16,7 @@
 <meta property="og:locale" content="ko_KR">
 <meta property="og:title" content="석촌동·잠실 추천 상가 5건 · 리더스부동산 · 리더스행정사">
 <meta property="og:description" content="리더스부동산 대표 공인중개사 주현지가 직접 확인하고, 리더스행정사 행정사 황재현이 인허가·권리를 함께 검토한 매물 브리핑 · 예시 손님님">
-<meta property="og:url" content="http://localhost/s/ZyaePCPj">
+<meta property="og:url" content="http://localhost/s/wWVaQHgN">
 <meta property="og:image" content="http://localhost/static/leaders_og.png">
 <meta property="og:image:secure_url" content="http://localhost/static/leaders_og.png">
 <meta property="og:image:type" content="image/png">
@@ -309,7 +309,7 @@
 
   .toast{
     position:fixed; left:50%; transform:translateX(-50%) translateY(20px);
-    bottom:calc(96px + env(safe-area-inset-bottom)); z-index:60;
+    bottom:calc(96px + env(safe-area-inset-bottom)); z-index:1300;
     background:var(--navy); color:var(--gold-soft); font-size:15px; font-weight:700; padding:12px 18px;
     border-radius:999px; opacity:0; pointer-events:none; transition:opacity .18s, transform .18s;
     border:1px solid rgba(200,164,93,.45);
@@ -365,7 +365,7 @@
   .cprice{font-size:16px; font-weight:800; color:var(--navy); letter-spacing:-.3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .ctype{flex:0 0 auto; font-size:13px; font-weight:800; color:#39404F; background:var(--chip); border:1px solid var(--line); border-radius:6px; padding:1px 6px}
   .cl2{display:block; font-size:14px; font-weight:700; color:#333A48; line-height:1.45; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:3px}
-  .cl3{display:flex; align-items:center; gap:5px; min-width:0; margin-top:3px; font-size:13px; font-weight:700; color:var(--muted); line-height:1.4; white-space:nowrap; overflow:hidden}
+  .cl3{display:flex; flex-wrap:wrap; align-items:center; gap:3px 5px; min-width:0; margin-top:3px; font-size:13px; font-weight:700; color:var(--muted); line-height:1.4; white-space:nowrap; overflow:hidden}
   .cl3 i{font-style:normal; color:#B9BFCC}
   .cchip{flex:0 0 auto; font-size:13px; font-weight:800; color:#5E4B22; background:#FBF7EE; border:1px solid #EFE4CC; border-radius:5px; padding:0 5px}
   .ccaret{flex:0 0 auto; width:20px; text-align:center; color:#9AA1AF; font-size:13px; transition:transform .15s}
@@ -374,7 +374,7 @@
   .cbody{padding:2px 13px 14px 44px; background:#FCFCFD; border-top:1px dashed var(--line)}
   .cbody[hidden]{display:none}
   .cmemo{margin:10px 0 0; font-size:15px; line-height:1.6; color:#333A48; background:#fff; border-left:3px solid var(--gold-soft); border-radius:0 8px 8px 0; padding:9px 11px}
-  .cmapbox{margin:11px 0 0; border:1px solid var(--line); border-radius:11px; overflow:hidden; background:#fff}
+  .cmapbox{margin:11px 0 0; border:1px solid var(--line); border-radius:11px; overflow:hidden; background:#fff; isolation:isolate}
   .cmapbox .cap{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 11px; font-size:13px; font-weight:800; color:var(--navy); border-bottom:1px solid var(--line)}
   .cmapbox .cap span{font-weight:700; color:var(--muted)}
   .cmap{height:190px; width:100%; background:#EDEFF2}
@@ -399,8 +399,8 @@
   .pickbar .go:disabled{opacity:.5}
   .pickbar .go:active{transform:translateY(1px)}
 
-  /* 방문 신청·약도 시트 */
-  .vback{position:fixed; inset:0; z-index:70; background:rgba(20,25,36,.55); display:flex; align-items:flex-end; justify-content:center}
+  /* 방문 신청·약도 시트 — Leaflet 지도(z-index 400~1000)보다 위에 뜨게 */
+  .vback{position:fixed; inset:0; z-index:1200; background:rgba(20,25,36,.55); display:flex; align-items:flex-end; justify-content:center}
   .vback[hidden]{display:none}
   .vsheet{
     width:100%; max-width:760px; max-height:88vh; overflow:auto; background:#fff;
@@ -518,7 +518,7 @@
         <span class="m">총 5건 · 2026-12-15 · 2026-12-29까지</span>
       </div>
       
-      <a class="pdf" href="/s/ZyaePCPj.pdf" download>PDF</a>
+      <a class="pdf" href="/s/wWVaQHgN.pdf" download>PDF</a>
       
     </div>
     
@@ -975,8 +975,8 @@
 <script>
 (function(){
   "use strict";
-  var SID = "ZyaePCPj";
-  var MAP = [{"hide": true, "idx": 1, "lat": 37.501475, "lng": 127.096247, "name": "석촌동 석촌고분역인근 대로 뷰티업종시설 협의 최상 상가", "radius": 50.0}, {"hide": true, "idx": 2, "lat": 37.51297, "lng": 127.099754, "name": "잠실동 도로 4번 (잠실동) 사무실", "radius": 50.0}, {"hide": true, "idx": 3, "lat": 37.510804, "lng": 127.116964, "name": "방이동 먹자골목 1층 코너 상가", "radius": 50.0}, {"hide": true, "idx": 4, "lat": 37.495813, "lng": 127.11808, "name": "가락동 1층 코너 상가 (권리금 협의)", "radius": 50.0}, {"hide": true, "idx": 5, "lat": 37.505803, "lng": 127.111982, "name": "송파동 대로변 2층 사무실", "radius": 50.0}];
+  var SID = "wWVaQHgN";
+  var MAP = [{"hide": true, "idx": 1, "lat": 37.501632, "lng": 127.095815, "name": "석촌동 석촌고분역인근 대로 뷰티업종시설 협의 최상 상가", "radius": 50.0}, {"hide": true, "idx": 2, "lat": 37.513131, "lng": 127.100187, "name": "잠실동 도로 4번 (잠실동) 사무실", "radius": 50.0}, {"hide": true, "idx": 3, "lat": 37.511198, "lng": 127.117005, "name": "방이동 먹자골목 1층 코너 상가", "radius": 50.0}, {"hide": true, "idx": 4, "lat": 37.49601, "lng": 127.117751, "name": "가락동 1층 코너 상가 (권리금 협의)", "radius": 50.0}, {"hide": true, "idx": 5, "lat": 37.506067, "lng": 127.112234, "name": "송파동 대로변 2층 사무실", "radius": 50.0}];
   var COMPACT = true;
   var toastEl = document.getElementById("toast");
   var toastTimer = null;

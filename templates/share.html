@@ -309,7 +309,7 @@
 
   .toast{
     position:fixed; left:50%; transform:translateX(-50%) translateY(20px);
-    bottom:calc(96px + env(safe-area-inset-bottom)); z-index:60;
+    bottom:calc(96px + env(safe-area-inset-bottom)); z-index:1300;
     background:var(--navy); color:var(--gold-soft); font-size:15px; font-weight:700; padding:12px 18px;
     border-radius:999px; opacity:0; pointer-events:none; transition:opacity .18s, transform .18s;
     border:1px solid rgba(200,164,93,.45);
@@ -365,7 +365,7 @@
   .cprice{font-size:16px; font-weight:800; color:var(--navy); letter-spacing:-.3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .ctype{flex:0 0 auto; font-size:13px; font-weight:800; color:#39404F; background:var(--chip); border:1px solid var(--line); border-radius:6px; padding:1px 6px}
   .cl2{display:block; font-size:14px; font-weight:700; color:#333A48; line-height:1.45; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:3px}
-  .cl3{display:flex; align-items:center; gap:5px; min-width:0; margin-top:3px; font-size:13px; font-weight:700; color:var(--muted); line-height:1.4; white-space:nowrap; overflow:hidden}
+  .cl3{display:flex; flex-wrap:wrap; align-items:center; gap:3px 5px; min-width:0; margin-top:3px; font-size:13px; font-weight:700; color:var(--muted); line-height:1.4; white-space:nowrap; overflow:hidden}
   .cl3 i{font-style:normal; color:#B9BFCC}
   .cchip{flex:0 0 auto; font-size:13px; font-weight:800; color:#5E4B22; background:#FBF7EE; border:1px solid #EFE4CC; border-radius:5px; padding:0 5px}
   .ccaret{flex:0 0 auto; width:20px; text-align:center; color:#9AA1AF; font-size:13px; transition:transform .15s}
@@ -374,7 +374,7 @@
   .cbody{padding:2px 13px 14px 44px; background:#FCFCFD; border-top:1px dashed var(--line)}
   .cbody[hidden]{display:none}
   .cmemo{margin:10px 0 0; font-size:15px; line-height:1.6; color:#333A48; background:#fff; border-left:3px solid var(--gold-soft); border-radius:0 8px 8px 0; padding:9px 11px}
-  .cmapbox{margin:11px 0 0; border:1px solid var(--line); border-radius:11px; overflow:hidden; background:#fff}
+  .cmapbox{margin:11px 0 0; border:1px solid var(--line); border-radius:11px; overflow:hidden; background:#fff; isolation:isolate}
   .cmapbox .cap{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 11px; font-size:13px; font-weight:800; color:var(--navy); border-bottom:1px solid var(--line)}
   .cmapbox .cap span{font-weight:700; color:var(--muted)}
   .cmap{height:190px; width:100%; background:#EDEFF2}
@@ -399,8 +399,8 @@
   .pickbar .go:disabled{opacity:.5}
   .pickbar .go:active{transform:translateY(1px)}
 
-  /* 방문 신청·약도 시트 */
-  .vback{position:fixed; inset:0; z-index:70; background:rgba(20,25,36,.55); display:flex; align-items:flex-end; justify-content:center}
+  /* 방문 신청·약도 시트 — Leaflet 지도(z-index 400~1000)보다 위에 뜨게 */
+  .vback{position:fixed; inset:0; z-index:1200; background:rgba(20,25,36,.55); display:flex; align-items:flex-end; justify-content:center}
   .vback[hidden]{display:none}
   .vsheet{
     width:100%; max-width:760px; max-height:88vh; overflow:auto; background:#fff;
