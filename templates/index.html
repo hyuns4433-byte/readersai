@@ -5714,6 +5714,7 @@
   /* 사진첩에서 이미 불러온 매물, 손님이 방금 직접 고친 매물은 다시 덮어쓰지 않는다. */
   var PROP_PHOTOS_LOADED = {};
   var PROP_PHOTOS_TOUCHED = {};
+  var PROP_PHOTOS_FROM = {};
   var PROP_PHOTOS_FETCHING = false;
   var PROP_PHOTOS_AGAIN = false;
 
@@ -5740,7 +5741,10 @@
           if (!pk || !(pk in j.items)) return;
           if (PROP_PHOTOS_TOUCHED[key]) return;
           var got = (j.items[pk] || []).slice(0, SHARE_PHOTO_MAX);
-          if (got.length && !(SHARE_PHOTOS[key] || []).length) SHARE_PHOTOS[key] = got;
+          if (got.length && !(SHARE_PHOTOS[key] || []).length) {
+            SHARE_PHOTOS[key] = got;
+            PROP_PHOTOS_FROM[key] = 1;   /* 사진첩에서 불러온 사진이라고 표시 */
+          }
           PROP_PHOTOS_LOADED[key] = 1;
         });
         renderSharePhotos();
@@ -5794,6 +5798,7 @@
       srcs.forEach(function(s){ if (s && cur.length < SHARE_PHOTO_MAX) cur.push(s); });
       SHARE_PHOTOS[key] = cur;
       PROP_PHOTOS_TOUCHED[key] = 1;
+      PROP_PHOTOS_FROM[key] = 0;
       renderSharePhotos();
       if (cur.length) toast("사진 " + cur.length + "장을 담았습니다. (400px JPEG)");
     });
@@ -5820,7 +5825,8 @@
       t.textContent = item.name || item.addr || "매물";
       var c = document.createElement("em");
       var have = sharePhotosFor(key).length;
-      c.textContent = have ? have + "장 담김" : "사진 없음";
+      c.textContent = have ? (PROP_PHOTOS_FROM[key] ? "사진첩 " + have + "장" : have + "장 담김") : "사진 없음";
+      if (have && PROP_PHOTOS_FROM[key]) c.title = "지난번에 이 매물에 붙여 둔 사진을 매물사진첩에서 불러왔습니다";
       nm.appendChild(t); nm.appendChild(c);
       row.appendChild(nm);
 
@@ -5906,6 +5912,7 @@
       arr.splice(i, 1);
       SHARE_PHOTOS[key] = arr;
       PROP_PHOTOS_TOUCHED[key] = 1;
+      PROP_PHOTOS_FROM[key] = 0;
       renderSharePhotos();
     });
   }

@@ -991,7 +991,7 @@ def _safe_next(nxt):
 # 로그인 없이 열어 두는 곳: 상태확인, 로그인/로그아웃, 손님 추천 링크, 정적 파일.
 PUBLIC_ENDPOINTS = {
     "healthz", "login", "do_login", "logout",
-    "view_share", "view_share_pdf", "share_unlock", "share_react", "static", "share_preview",
+    "view_share", "view_share_pdf", "share_unlock", "share_react", "static",
     "view_building_share", "view_building_share_pdf", "leaders_vcard",
 }
 
@@ -1946,40 +1946,6 @@ def _share_page(sid, row):
          "hide": bool(hide), "radius": SHARE_RADIUS_M if hide else 0}
         for it in view_items if it.get("lat") and it.get("lng")
     ]
-    return render_template("share.html", **ctx)
-
-
-@app.get("/s/_preview")
-def share_preview():
-    """(임시) 화면 확인용 — 실제 고객 자료 없이 가짜 매물 3건만 보여 준다."""
-    photo = "data:image/jpeg;base64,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"
-    items = [
-        {"mine": True, "name": "석촌동 274-2 1층 상가", "addr": "송파구 석촌동 274-2",
-         "dong": "석촌동", "type": "상가", "trade": "월세", "price": "2,000/150",
-         "pyeong": 15.0, "floor": "1/4", "elevator": "있음", "key_money": "3,000",
-         "memo": "대로변 코너. 주차 1대. 권리금 협의 가능.", "badge": "추천",
-         "source_url": "https://fin.land.naver.com/articles/2667892878",
-         "lat": 37.5015, "lng": 127.0960, "photos": [photo, photo]},
-        {"mine": False, "name": "방이동 122-17 3룸", "addr": "송파구 방이동 122-17",
-         "dong": "방이동", "type": "사무실", "trade": "매매", "price": "12억",
-         "area_excl": 99.0, "floor": "3/5", "memo": "역 3분. 즉시 입주.",
-         "lat": 37.5110, "lng": 127.1170, "photos": [photo], "badge": "급매"},
-        {"mine": False, "name": "잠실동 12-3 코너 상가", "addr": "송파구 잠실동 12-3",
-         "dong": "잠실동", "type": "상가", "trade": "월세", "price": "1,000/100",
-         "area_excl": 66.1, "floor": "1/5", "elevator": "없음",
-         "lat": 37.5130, "lng": 127.1000, "badge": "계약완료"},
-    ]
-    preview_items = _share_view_items(items, "preview", False)
-    ctx = {
-        "not_found": False, "expired": False, "locked": False, "pin_error": False,
-        "sid": "", "title": "미리보기 — 컴팩트 리스트", "created_at": "2026-12-15",
-        "client_name": "김 사장", "hide_exact_addr": False, "has_pin": False,
-        "expires_at": "2026-12-29T00:00:00", "count": len(preview_items),
-        "cards": _share_card_views(["joo_commercial", "hwang"]), "housing_only": False,
-        "layout": "compact", "items": preview_items, "reactions": {},
-        "map_items": [{"idx": it["idx"], "name": it["name"], "lat": it["lat"], "lng": it["lng"],
-                       "hide": False, "radius": 0} for it in preview_items],
-    }
     return render_template("share.html", **ctx)
 
 
