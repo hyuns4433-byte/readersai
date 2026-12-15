@@ -149,10 +149,10 @@ def main():
     for pid in ("q", "cq", "hq"):
         seg = html.split('id="%s"' % pid, 1)[1].split(">", 1)[0]
         check("매물번호" in seg, f"검색창 {pid} 안내에 매물번호")
-    check("l.article_no, l.source_url]" in html,
+    check("article: [l.article_no, l.source_url]" in html,
           "내 매물 검색 대상에 article_no·source_url")
-    check("x.tr, x.p, x.u]" in html, "경쟁 매물 검색 대상에 원본 주소")
-    check("x.dir, x.no, x.url]" in html, "주택 검색 대상에 매물번호·원본 주소")
+    check("article: [x.n, x.u]" in html, "경쟁 매물 검색 대상에 원본 주소")
+    check("article: [x.no, x.url]" in html, "주택 검색 대상에 매물번호·원본 주소")
 
     print("\n모두 통과")
 
