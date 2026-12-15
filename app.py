@@ -657,6 +657,7 @@ def init_db():
         migrate_housing()
         migrate_aura()
         migrate_shares()
+        migrate_building_shares()
         _schema_ready["done"] = True
     seed_if_empty()
 
@@ -1125,6 +1126,19 @@ def share_columns():
         return set()
 
 
+def building_share_columns():
+    """building_shares 테이블에 실제로 있는 칸 이름(건축물대장 공유 끔/켬 칸 점검용)."""
+    try:
+        if USE_PG:
+            rows = q("SELECT column_name AS name FROM information_schema.columns "
+                     "WHERE table_name='building_shares'")
+        else:
+            rows = q("PRAGMA table_info(building_shares)")
+        return {r["name"] for r in rows}
+    except Exception:
+        return set()
+
+
 def table_exists(name):
     """표가 실제로 있는지(운영 Postgres·시험 SQLite 둘 다). healthz 점검용."""
     try:
@@ -1156,6 +1170,8 @@ def healthz():
         missing = [c for c in LISTING_NEW_COLS if c not in cols]
         missing += [c for c in COMP_NEW_COLS if c not in ccols]
         missing += [f"shares.{c}" for c in SHARE_NEW_COLS if c not in share_columns()]
+        missing += [f"building_shares.{c}" for c in BUILDING_SHARE_NEW_COLS
+                    if c not in building_share_columns()]
         missing += [f"housing.{c}" for c in HOUSING_NEW_COLS if c not in hcols]
         missing += [f"table.{t}" for t in ("property_photos",) if not table_exists(t)]
         return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"), seed=_seed_status,
@@ -1179,10 +1195,14 @@ def healthz():
 
 SHARE_COLS = ("id", "title", "payload", "created_at", "client_name", "pin",
               "expires_at", "hide_exact_addr", "view_count", "last_viewed_at",
-              "reactions_json", "cards", "layout")
+              "reactions_json", "cards", "layout", "is_active")
 # healthz가 운영 DB에서 확인하는 칸 — 앱을 올렸는데 마이그레이션이 빠지면 바로 보이게.
 SHARE_NEW_COLS = ("client_name", "pin", "expires_at", "hide_exact_addr", "view_count",
-                  "last_viewed_at", "reactions_json", "cards", "layout")
+                  "last_viewed_at", "reactions_json", "cards", "layout", "is_active")
+
+# 건축물대장 공유(/b/)도 대표님이 직접 끄고 켤 수 있게 같은 방식(끔/켬 칸)을 쓴다.
+BUILDING_SHARE_COLS = ("id", "payload", "created_at", "is_active")
+BUILDING_SHARE_NEW_COLS = ("is_active",)
 # 손님 화면 모드 — 기본은 '컴팩트 리스트형'(바쁜 직장인 손님), 'large'는 어르신용 큰 글씨·약도 펼침형.
 SHARE_LAYOUTS = ("compact", "large")
 SHARE_LAYOUT_DEFAULT = "compact"
@@ -1480,6 +1500,8 @@ def migrate_shares():
         ("cards", "TEXT", "'[\"joo_commercial\"]'"),
         # 화면 모드. 2026-12-15 개편 전에 만든 링크는 새 기본값(컴팩트 리스트형)으로 연다.
         ("layout", "TEXT", "'compact'"),
+        # 끔/켬. 대표님이 버튼으로 직접 끄기 전까지 예전에 보낸 링크는 모두 열린 상태(1)다.
+        ("is_active", "INTEGER", "1"),
     )
     try:
         if USE_PG:
@@ -1492,6 +1514,24 @@ def migrate_shares():
                     x(f"ALTER TABLE shares ADD COLUMN {name} {typ} NOT NULL DEFAULT {dflt}")
     except Exception as e:  # 칸을 못 붙여도 예전처럼 링크는 열리게 둔다
         app.logger.warning("shares 새 칸 마이그레이션 건너뜀: %s", e)
+
+
+def migrate_building_shares():
+    """건축물대장 공유(/b/) 표에도 끔/켬 칸(is_active)을 붙인다.
+
+    기본값을 1로 잡아야 이미 보낸 링크가 그대로 열린다. 칸을 못 붙여도
+    (_share_active가 기본을 '켜짐'으로 읽으므로) 링크는 계속 열린다.
+    """
+    try:
+        if USE_PG:
+            x("ALTER TABLE building_shares ADD COLUMN IF NOT EXISTS is_active INTEGER NOT NULL DEFAULT 1")
+        else:
+            have = {r["name"] for r in q("PRAGMA table_info(building_shares)")}
+            if "is_active" not in have:
+                x("ALTER TABLE building_shares ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1")
+        x("UPDATE building_shares SET is_active=1 WHERE is_active IS NULL")
+    except Exception as e:
+        app.logger.warning("building_shares.is_active 마이그레이션 건너뜀: %s", e)
 
 
 # 상세 번지수 가리기: '석촌동 274-2' → '석촌동 일대', '방이동 122-17 3룸' → '방이동 일대 3룸'
@@ -1572,6 +1612,27 @@ def _share_hide(row):
 def _share_expired(row):
     exp = str(row.get("expires_at") or "").strip()
     return bool(exp) and now_iso() > exp
+
+
+# 대표님이 '끄기'를 누를 때 손님이 보는 안내. 매물·주소·PDF는 한 글자도 보이지 않는다.
+SHARE_REVOKED_MESSAGE = "만료된 공유 링크입니다. 리더스부동산에 문의해 주세요."
+
+
+def _flag_on(v, default=True):
+    """DB의 0/1 칸을 불리언으로. 값이 없으면 default(모르면 '켜짐'으로 둔다)."""
+    if v is None or v == "":
+        return default
+    if isinstance(v, bool):
+        return v
+    try:
+        return bool(int(v))
+    except (TypeError, ValueError):
+        return str(v).strip().lower() not in ("", "0", "false", "no", "off", "n", "nil", "none")
+
+
+def _share_active(row):
+    """매물 브리핑 링크가 켜져 있는가(칸이 없는 옛 표는 켜짐)."""
+    return _flag_on(row.get("is_active") if hasattr(row, "get") else None, True)
 
 
 def _share_unlocked(sid):
@@ -1874,6 +1935,7 @@ def list_shares():
         url = f"{base}/s/{r.get('id')}"
         cards = _share_cards(r)
         out.append({
+            "kind": "s",
             "id": r.get("id"),
             "url": url,
             "title": title,
@@ -1884,6 +1946,7 @@ def list_shares():
             "last_viewed_at": str(r.get("last_viewed_at") or ""),
             "expires_at": expires_at,
             "expired": _share_expired(r),
+            "active": _share_active(r),
             "has_pin": bool(pin),
             "hide_exact_addr": _share_hide(r),
             "cards": cards,
@@ -1892,7 +1955,39 @@ def list_shares():
             "kakao_text": _share_kakao_text(title, url, len(items),
                                             str(r.get("client_name") or ""), pin, expires_at, cards),
         })
-    return jsonify(ok=True, items=out, count=len(out))
+    # 건축물대장 공유(/b/)도 같은 화면에서 끄고 켤 수 있게 함께 돌려준다.
+    building = []
+    try:
+        brows = q(f"SELECT {', '.join(BUILDING_SHARE_COLS)} FROM building_shares"
+                  " ORDER BY created_at DESC, id DESC LIMIT 60")
+    except Exception:
+        app.logger.exception("building_shares 목록 조회 실패 — 예전 칸만으로 다시 읽습니다")
+        brows = q("SELECT id, payload, created_at FROM building_shares"
+                  " ORDER BY created_at DESC, id DESC LIMIT 60")
+    for r in brows:
+        try:
+            payload = json.loads(r.get("payload") or "{}")
+        except Exception:
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        label, addr, unit_n, floor_n = _building_share_label(payload)
+        base_b = f"{base}/b/{r.get('id')}"
+        building.append({
+            "kind": "b",
+            "id": r.get("id"),
+            "url": base_b,
+            "pdf_url": base_b + ".pdf",
+            "title": label,
+            "address": addr,
+            "created_at": str(r.get("created_at") or ""),
+            "count": unit_n,
+            "floor_count": floor_n,
+            "active": _flag_on(r.get("is_active"), True),
+            "expired": False,
+        })
+    return jsonify(ok=True, items=out, building=building, count=len(out),
+                   building_count=len(building))
 
 
 @app.delete("/api/shares/<sid>")
@@ -1906,12 +2001,77 @@ def delete_share(sid):
     return jsonify(ok=True, id=sid)
 
 
+# 손님 링크 종류 — 화면에서는 s(매물 브리핑) / b(건축물대장).
+SHARE_KIND_ALIASES = {
+    "s": "s", "share": "s", "listing": "s", "listing-share": "s", "listing_share": "s",
+    "b": "b", "building": "b", "building-share": "b", "building_share": "b",
+}
+
+
+def _share_wanted_active(raw, current):
+    """요청 값 → 바꿀 상태. active를 안 보내면 지금 상태를 뒤집는다(끄기/다시 켜기)."""
+    if raw is None:
+        return not current
+    return _flag_on(raw, True)
+
+
+@app.post("/api/shares/<kind>/<share_id>/status")
+def set_share_status(kind, share_id):
+    """손님 링크를 끄거나 다시 켠다(대표님이 직접 버튼으로만 바꾼다).
+
+    매물 상태가 '완료'·'노출종료'로 바뀐다 해도 링크는 자동으로 꺼지지 않는다.
+    body: {"active": true|false} — 없으면 지금 상태의 반대로 바꾼다.
+    """
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+    k = SHARE_KIND_ALIASES.get(str(kind or "").strip().lower())
+    if not k:
+        return jsonify(ok=False, error="알 수 없는 링크 종류입니다."), 400
+    share_id = clean(share_id, 32)
+    d = request.get_json(silent=True) or {}
+    raw = d.get("active", request.form.get("active"))
+    if not share_id:
+        return jsonify(ok=False, error="링크 주소가 맞지 않습니다."), 400
+    base = _share_base_url()
+    try:
+        if k == "s":
+            row = _share_row(share_id)
+            if not row:
+                return jsonify(ok=False, error="이미 없거나 닫힌 링크입니다."), 404
+            active = _share_wanted_active(raw, _share_active(row))
+            x("UPDATE shares SET is_active=? WHERE id=?", (1 if active else 0, share_id))
+            return jsonify(ok=True, kind="s", id=share_id, active=active,
+                           url=f"{base}/s/{share_id}")
+        p = _get_building_share(share_id)
+        if not p:
+            return jsonify(ok=False, error="이미 없거나 닫힌 링크입니다."), 404
+        active = _share_wanted_active(raw, _building_active(p))
+        x("UPDATE building_shares SET is_active=? WHERE id=?", (1 if active else 0, share_id))
+        return jsonify(ok=True, kind="b", id=share_id, active=active,
+                       url=f"{base}/b/{share_id}", pdf_url=f"{base}/b/{share_id}.pdf")
+    except Exception:
+        app.logger.exception("공유 링크 상태 바꾸기 실패: %s/%s", k, share_id)
+        return jsonify(ok=False, error="링크 상태를 바꾸지 못했습니다. 잠시 뒤 다시 시도해 주세요."), 500
+
+
+@app.delete("/api/shares/building/<bid>")
+def delete_building_share(bid):
+    """건축물대장 공유 링크를 지운다(테스트·잘못 만든 링크 정리용)."""
+    init_db()
+    bid = clean(bid, 16)
+    if not _get_building_share(bid):
+        return jsonify(ok=False, error="이미 없거나 닫힌 링크입니다."), 404
+    x("DELETE FROM building_shares WHERE id=?", (bid,))
+    return jsonify(ok=True, id=bid)
+
+
 def _share_page(sid, row):
     """공유 링크 화면을 상태(만료·비밀번호·정상)에 맞춰 그린다."""
     items = _share_items(row)
     card_keys = _share_cards(row)
     ctx = {
-        "not_found": False, "expired": False, "locked": False,
+        "not_found": False, "expired": False, "revoked": False, "locked": False,
         "pin_error": False,
         "sid": sid,
         "title": row.get("title") or f"추천 매물 {len(items)}건",
@@ -1926,6 +2086,12 @@ def _share_page(sid, row):
         "layout": _share_layout(row),
         "items": [], "reactions": {}, "map_items": [],
     }
+    if not _share_active(row):
+        # 대표님이 손님 링크를 꺼 둠 — 주소·매물·사진·PDF 무엇도 내보내지 않고 안내만 한다.
+        ctx.update({"revoked": True, "title": "리더스 홈", "client_name": "",
+                    "count": 0, "items": [], "reactions": {}, "map_items": [],
+                    "has_pin": False, "expires_at": ""})
+        return render_template("share.html", **ctx), 410
     if _share_expired(row):
         ctx["expired"] = True
         return render_template("share.html", **ctx), 410
@@ -1956,7 +2122,8 @@ def view_share(sid):
     row = _share_row(sid)
     if not row:
         return render_template(
-            "share.html", not_found=True, expired=False, locked=False, pin_error=False,
+            "share.html", not_found=True, expired=False, revoked=False, locked=False,
+            pin_error=False,
             sid="", title="리더스 홈", created_at="", client_name="", hide_exact_addr=True,
             has_pin=False, expires_at="", count=0, items=[], reactions={}, map_items=[],
             cards=[], housing_only=False, layout=SHARE_LAYOUT_DEFAULT,
@@ -1970,7 +2137,7 @@ def share_unlock(sid):
     init_db()
     sid = clean(sid, 32)
     row = _share_row(sid)
-    if not row or _share_expired(row):
+    if not row or not _share_active(row) or _share_expired(row):
         return redirect(url_for("view_share", sid=sid))
     pin = _share_pin(row)
     if not pin:
@@ -1999,6 +2166,8 @@ def share_react(sid):
     row = _share_row(sid)
     if not row:
         return jsonify(ok=False, error="링크를 찾을 수 없습니다."), 404
+    if not _share_active(row):
+        return jsonify(ok=False, error=SHARE_REVOKED_MESSAGE), 410
     if _share_expired(row):
         return jsonify(ok=False, error="열람 기간이 끝난 링크입니다."), 410
     if _share_pin(row) and not _share_unlocked(sid):
@@ -2278,6 +2447,8 @@ def view_share_pdf(sid):
     row = _share_row(sid)
     if not row:
         abort(404)
+    if not _share_active(row):
+        abort(410)
     if _share_expired(row):
         abort(410)
     if _share_pin(row) and not _share_unlocked(sid):
@@ -3264,11 +3435,18 @@ def _building_file_name(dong, jibun, title, address):
 
 
 def _get_building_share(bid):
-    """건축물대장 공유 자료 1건(없으면 None)."""
+    """건축물대장 공유 자료 1건(없으면 None).
+
+    is_active(끔/켬) 칸이 아직 없는 표에서는 예전처럼 세 칸만 읽고 '켜짐'으로 본다.
+    """
     bid = clean(bid, 16)
     if not bid:
         return None
-    rows = q("SELECT id, payload, created_at FROM building_shares WHERE id=?", (bid,))
+    try:
+        rows = q(f"SELECT {', '.join(BUILDING_SHARE_COLS)} FROM building_shares WHERE id=?", (bid,))
+    except Exception:
+        app.logger.exception("building_shares 조회 실패 — 예전 칸만으로 다시 읽습니다")
+        rows = q("SELECT id, payload, created_at FROM building_shares WHERE id=?", (bid,))
     if not rows:
         return None
     r = rows[0]
@@ -3280,7 +3458,28 @@ def _get_building_share(bid):
         return None
     payload["id"] = r["id"]
     payload["created_at"] = r["created_at"] or ""
+    payload["is_active"] = r.get("is_active")
     return payload
+
+
+def _building_active(p):
+    """건축물대장 공유 링크가 켜져 있는가(칸이 없는 옛 자료는 켜짐)."""
+    return _flag_on((p or {}).get("is_active") if isinstance(p, dict) else None, True)
+
+
+def _building_share_label(payload):
+    """공유 링크 관리 목록에 보일 건축물대장 한 줄 — 건물명 · 대지위치, 호실·층 수."""
+    payload = payload if isinstance(payload, dict) else {}
+    b = payload.get("building") if isinstance(payload.get("building"), dict) else {}
+    title = b.get("title") if isinstance(b.get("title"), dict) else {}
+    name = str(title.get("bldNm") or "").strip()
+    addr = (str(payload.get("address") or "").strip()
+            or str(title.get("platPlc") or "").strip())
+    label = f"{name} · {addr}" if (name and addr) else (name or addr or "건축물대장")
+    expos = b.get("expos") if isinstance(b.get("expos"), dict) else {}
+    units = expos.get("units") if isinstance(expos.get("units"), list) else []
+    floors = b.get("floors") if isinstance(b.get("floors"), list) else []
+    return label, addr, len(units), len(floors)
 
 
 @app.post("/api/building/shares")
@@ -3492,11 +3691,18 @@ def view_building_share(bid):
     init_db()
     p = _get_building_share(bid)
     if not p:
-        return render_template("building_share.html", not_found=True, bid="",
+        return render_template("building_share.html", not_found=True, revoked=False, bid="",
                                address="", jibun="", road="", issued="",
                                title_rows=[], floors=[], floor_count=0, pdf_url="",
                                expos_units=[], expos_count=0, expos_filter="",
                                expos_sum={}), 404
+    if not _building_active(p):
+        # 대표님이 꺼 둔 링크 — 대장·주소·PDF를 한 줄도 보여 주지 않고 안내만 한다.
+        return render_template("building_share.html", not_found=False, revoked=True, bid="",
+                               address="", jibun="", road="", issued="",
+                               title_rows=[], floors=[], floor_count=0, pdf_url="",
+                               expos_units=[], expos_count=0, expos_filter="",
+                               expos_sum={}), 410
 
     b = p.get("building") or {}
     title = b.get("title") if isinstance(b.get("title"), dict) else {}
@@ -3541,6 +3747,8 @@ def view_building_share_pdf(bid):
     p = _get_building_share(bid)
     if not p:
         abort(404)
+    if not _building_active(p):
+        abort(410)
     b = p.get("building") or {}
     title = b.get("title") if isinstance(b.get("title"), dict) else {}
     floors = b.get("floors") if isinstance(b.get("floors"), list) else []

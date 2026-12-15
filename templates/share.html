@@ -555,7 +555,7 @@
       <b>리더스부동산 · 리더스행정사</b>
       <span class="sub">LEADERS REAL ESTATE</span>
     </div>
-    <span class="badge">{% if not_found %}안내{% elif expired %}기간 만료{% elif locked %}비밀번호{% else %}추천 매물{% endif %}</span>
+    <span class="badge">{% if not_found %}안내{% elif revoked %}기간 만료{% elif expired %}기간 만료{% elif locked %}비밀번호{% else %}추천 매물{% endif %}</span>
   </header>
 
   {% if not compact %}
@@ -572,6 +572,13 @@
     <div class="empty">
       <b>찾을 수 없는 추천 링크입니다.</b>
       링크 주소를 다시 확인해 주세요.
+    </div>
+
+    {% elif revoked %}
+    <div class="empty">
+      <b>만료된 공유 링크입니다. 리더스부동산에 문의해 주세요.</b>
+      새 링크가 필요하시면 아래 번호로 연락 주세요.<br>
+      <a href="tel:01089131255">010-8913-1255</a> · <a href="tel:024237797">02-423-7797</a>
     </div>
 
     {% elif expired %}
@@ -801,7 +808,7 @@
     {% endif %}
   </main>
 
-  {% if not not_found and not expired and not locked %}
+  {% if not not_found and not expired and not revoked and not locked %}
     {% if compact %}
     <!-- ── 리더스 원스탑 박스: 명함·약도·안내를 한 칸에 ── -->
     <section class="os" aria-label="리더스부동산 · 리더스행정사 연락처와 오시는 길">
@@ -1065,7 +1072,7 @@
 </div>
 {% endif %}
 
-{% if compact and not not_found and not expired and not locked %}
+{% if compact and not not_found and not expired and not revoked and not locked %}
 <div class="pickbar" id="pickbar" hidden>
   <div class="in">
     <span class="cnt" id="pickCnt2">선택 0건</span>

@@ -886,6 +886,14 @@
     padding:6px 9px;
   }
   .shacts button.del{color:#b3452f}
+  .shacts button.off{color:#b3452f; border-color:#e5b6ab}
+  .shacts button.on2{color:var(--green2); border-color:var(--green2); font-weight:800}
+  .shmgr-h{
+    font-size:11.5px; font-weight:800; color:var(--muted); letter-spacing:.3px;
+    margin:14px 0 6px;
+  }
+  .shmgr-h:first-child{margin-top:0}
+  .shmgr-h em{font-style:normal; font-weight:700; margin-left:3px}
   .shnone{font-size:12.5px; color:var(--muted); padding:16px 4px; text-align:center}
 </style>
 </head>
@@ -902,6 +910,7 @@
       <span>readers Real Estate / Administrative Agent</span>
     </div>
     {% if admin %}
+    <button class="ico-btn" id="btnShareMgr" type="button" title="손님에게 보낸 매물·건축물대장 링크를 끄거나 다시 켭니다">공유 링크 관리</button>
     <button class="ico-btn" id="btnKey" type="button">인증키 설정</button>
     <a class="ico-btn" href="/logout">로그아웃</a>
     {% else %}
@@ -1433,6 +1442,19 @@
     <div class="err" id="sharesErr"></div>
     <div class="bs-acts">
       <button class="wide" id="sharesClose" type="button">닫기</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-back" id="shmgrModal" hidden>
+  <div class="sheet">
+    <div class="grip"></div>
+    <h2>공유 링크 관리</h2>
+    <p class="sub">손님에게 보낸 매물 브리핑(/s/)과 건축물대장(/b/) 링크입니다. <b>끄기</b>를 누르면 손님 화면에는 만료 안내만 보이고, <b>다시 켜기</b>를 누르면 바로 원래대로 열립니다. 내 매물 상태를 바꿔도 링크는 자동으로 꺼지지 않습니다.</p>
+    <div class="shlist" id="shmgrList"></div>
+    <div class="err" id="shmgrErr"></div>
+    <div class="bs-acts">
+      <button class="wide" id="shmgrClose" type="button">닫기</button>
     </div>
   </div>
 </div>
@@ -6379,9 +6401,10 @@
     var t = document.createElement("b");
     t.textContent = it.title || "추천 매물";
     top.appendChild(t);
+    var off = it.active === false;
     var st = document.createElement("span");
-    st.className = "shstat " + (it.expired ? "gone" : "live");
-    st.textContent = it.expired ? "기간 만료" : "열람 가능";
+    st.className = "shstat " + ((it.expired || off) ? "gone" : "live");
+    st.textContent = off ? "꺼짐" : (it.expired ? "기간 만료" : "열람 가능");
     top.appendChild(st);
     row.appendChild(top);
 
@@ -6442,6 +6465,10 @@
     acts.appendChild(open);
     acts.appendChild(smallBtn("링크 복사", null, function(){ copyText(it.url, "링크가 복사되었습니다."); }));
     if (it.kakao_text) acts.appendChild(smallBtn("카톡 문구", null, function(){ copyText(it.kakao_text, "카톡 브리핑 문구가 복사되었습니다."); }));
+    acts.appendChild(smallBtn(off ? "다시 켜기" : "끄기", off ? "on2" : "off", function(){
+      if (!off && !confirm("이 링크를 끌까요?\n손님에게는 '만료된 공유 링크입니다' 안내만 보이고, 다시 켜면 바로 원래대로 열립니다.")) return;
+      setShareActive(it, off, loadShares);
+    }));
     acts.appendChild(smallBtn("삭제", "del", function(){
       if (!confirm("이 브리핑 링크를 닫을까요? 손님이 링크를 열 수 없게 됩니다.")) return;
       fetch("/api/shares/" + encodeURIComponent(it.id), { method: "DELETE" })
@@ -6495,6 +6522,136 @@
   }
   if ($("sharesClose")){
     $("sharesClose").addEventListener("click", function(){ $("sharesModal").hidden = true; });
+  }
+
+  /* ── 공유 링크 관리: 매물 브리핑·건축물대장 링크를 직접 끄고 다시 켠다 ──
+     내 매물 상태(완료·노출종료)가 바뀌어도 링크는 여기서 누를 때만 꺼진다. */
+  function setShareActive(it, want, done){
+    fetch("/api/shares/" + it.kind + "/" + encodeURIComponent(it.id) + "/status", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active: !!want })
+    }).then(function(r){
+      return r.json().then(function(j){ return { ok: r.ok && j && j.ok, j: j || {} }; });
+    }).then(function(res){
+      if (!res.ok){ toast((res.j && res.j.error) || "링크 상태를 바꾸지 못했습니다."); return; }
+      it.active = !!res.j.active;
+      toast(it.active ? "손님 링크를 다시 켰습니다." : "손님 링크를 껐습니다. 손님에게는 만료 안내만 보입니다.");
+      if (done) done();
+    }).catch(function(){ toast("연결 오류가 발생했습니다."); });
+  }
+  var SHMGR = { s: [], b: [] };
+  function shmgrState(it){
+    if (it.kind === "s" && it.expired) return { cls: "gone", text: "기간 만료" };
+    return it.active ? { cls: "live", text: "켜짐" } : { cls: "gone", text: "꺼짐" };
+  }
+  function shmgrRow(it){
+    var row = document.createElement("div");
+    row.className = "shrow";
+    var top = document.createElement("div");
+    top.className = "shtop";
+    var t = document.createElement("b");
+    t.textContent = it.title || (it.kind === "b" ? "건축물대장" : "추천 매물");
+    top.appendChild(t);
+    var state = shmgrState(it);
+    var pill = document.createElement("span");
+    pill.className = "shstat " + state.cls;
+    pill.textContent = state.text;
+    top.appendChild(pill);
+    row.appendChild(top);
+
+    var bits = [it.kind === "b" ? "건축물대장 /b/" : "매물 브리핑 /s/"];
+    if (it.client_name) bits.push(it.client_name);
+    bits.push((it.created_at || "").slice(0, 10).replace(/-/g, "."));
+    if (it.kind === "b"){
+      bits.push("층 " + (it.floor_count || 0) + "개" + (it.count ? " · 호실 " + it.count + "개" : ""));
+    } else {
+      bits.push("매물 " + (it.count || 0) + "건");
+      if (it.expires_at) bits.push(it.expires_at.slice(0, 10).replace(/-/g, ".") + "까지");
+    }
+    var meta = document.createElement("div");
+    meta.className = "shmeta";
+    meta.textContent = bits.join(" · ");
+    row.appendChild(meta);
+
+    var acts = document.createElement("div");
+    acts.className = "shacts";
+    if (it.active){
+      acts.appendChild(smallBtn("끄기", "off", function(){
+        if (!confirm("이 링크를 끌까요?\n손님에게는 '만료된 공유 링크입니다' 안내만 보이고, 다시 켜면 바로 원래대로 열립니다.")) return;
+        setShareActive(it, false, renderShareMgr);
+      }));
+    } else {
+      acts.appendChild(smallBtn("다시 켜기", "on2", function(){ setShareActive(it, true, renderShareMgr); }));
+    }
+    acts.appendChild(smallBtn("링크 복사", null, function(){ copyText(it.url, "링크가 복사되었습니다."); }));
+    var open = document.createElement("a");
+    open.href = it.url; open.target = "_blank"; open.rel = "noopener"; open.textContent = "열기";
+    acts.appendChild(open);
+    if (it.kind === "b" && it.pdf_url){
+      var pdf = document.createElement("a");
+      pdf.href = it.pdf_url; pdf.target = "_blank"; pdf.rel = "noopener"; pdf.textContent = "PDF";
+      acts.appendChild(pdf);
+    }
+    row.appendChild(acts);
+    return row;
+  }
+  function renderShareMgr(){
+    var list = $("shmgrList");
+    if (!list) return;
+    list.innerHTML = "";
+    [["s", "매물 브리핑 (/s/)", SHMGR.s], ["b", "건축물대장 (/b/)", SHMGR.b]].forEach(function(g){
+      var items = g[2] || [];
+      var h = document.createElement("div");
+      h.className = "shmgr-h";
+      h.textContent = g[1];
+      var em = document.createElement("em");
+      em.textContent = " " + items.length + "개";
+      h.appendChild(em);
+      list.appendChild(h);
+      if (!items.length){
+        var none = document.createElement("div");
+        none.className = "shnone";
+        none.textContent = g[0] === "b" ? "아직 건축물대장 공유 링크가 없습니다." : "아직 손님에게 보낸 매물 링크가 없습니다.";
+        list.appendChild(none);
+        return;
+      }
+      items.forEach(function(it){ list.appendChild(shmgrRow(it)); });
+    });
+  }
+  async function loadShareMgr(){
+    var list = $("shmgrList");
+    if (!list) return;
+    $("shmgrErr").textContent = "";
+    list.innerHTML = "";
+    var loading = document.createElement("div");
+    loading.className = "shnone";
+    loading.textContent = "불러오는 중…";
+    list.appendChild(loading);
+    try {
+      var r = await fetch("/api/shares", { credentials: "same-origin" });
+      var j = await r.json();
+      if (!r.ok || !j.ok){
+        list.innerHTML = "";
+        $("shmgrErr").textContent = (j && j.error) || "공유 링크를 불러오지 못했습니다.";
+        return;
+      }
+      SHMGR.s = j.items || [];
+      SHMGR.b = j.building || [];
+      renderShareMgr();
+    } catch(e){
+      list.innerHTML = "";
+      $("shmgrErr").textContent = "연결 오류가 발생했습니다.";
+    }
+  }
+  if ($("btnShareMgr")){
+    $("btnShareMgr").addEventListener("click", function(){
+      $("shmgrModal").hidden = false;
+      loadShareMgr();
+    });
+  }
+  if ($("shmgrClose")){
+    $("shmgrClose").addEventListener("click", function(){ $("shmgrModal").hidden = true; });
   }
 
   if ($("bshareClose")){
