@@ -113,6 +113,26 @@ def main():
     check(items["SOLO0006"]["so"] == "" and items["SOLO0007"]["so"] == "",
           "같은 동·건물명에 둘이면 추정 단독도 아니다")
 
+    print("[5-2] 주소 글자가 같은데 동 칸만 다르면 같은 곳으로 본다")
+    sync(c, [comp("SOLO0011", "테스트공인중개사", "좌표없음", "")])
+    _j, items = comps(c)
+    check(items["SOLO0011"]["so"] == "2", f"한 건뿐이면 추정 단독 ({items['SOLO0011']['so']!r})")
+    sync(c, [comp("SOLO0012", "옆집공인중개사", "좌표없음", "석촌동")])
+    _j, items = comps(c)
+    check(items["SOLO0011"]["so"] == "" and items["SOLO0012"]["so"] == "",
+          "같은 글자인데 동 칸만 다름 → 둘 다 배지 없음")
+
+    print("[5-3] 로마자로 적은 동(Bangi-dong)도 같은 동으로 묶인다")
+    sync(c, [comp("SOLO0013", "테스트공인중개사",
+                  "송파구 Bangi-dong, 9101-4 진양빌딩 지하 1층", "방이동")])
+    _j, items = comps(c)
+    check(items["SOLO0013"]["so"] == "1", "한 건뿐이면 단독")
+    sync(c, [comp("SOLO0014", "옆집공인중개사",
+                  "송파구 Bangi-dong, 9101-4 진양빌딩 지하 1층", "문정동")])
+    _j, items = comps(c)
+    check(items["SOLO0013"]["so"] == "" and items["SOLO0014"]["so"] == "",
+          "로마자 동 + 지번이 같으면 같은 곳 → 둘 다 배지 없음")
+
     print("[6] 계약·종료로 내린 매물은 세지 않고, 배지도 달지 않는다")
     r = c.post("/api/competitors/mark-gone",
                json={"date": "2026-12-16", "article_nos": ["SOLO0002"]}, headers=PIN)

@@ -5433,6 +5433,25 @@ _ROAD_SOLO_RE = re.compile(
 # 동·가·로·길 이름에 붙은 숫자(45길·오금로17길)는 번지가 아니다.
 _LOT_SOLO_RE = re.compile(r"(?<![가-힣\d-])(\d{1,4}(?:-\d{1,4})?)(?![가-힣\d-])")
 _DONG_SOLO_RE = re.compile(r"([가-힣]{2,4}동)")
+# 로마자로 적은 동(Bangi-dong·Jamsil-dong)도 같은 동으로 본다.
+_ROMAN_DONG_RE = re.compile(r"([A-Za-z]{3,12})[\s-]*dong\b", re.I)
+_DONG_ROMAN = {
+    "jamsil": "잠실동", "sincheon": "신천동", "pungnap": "풍납동", "songpa": "송파동",
+    "seokchon": "석촌동", "samjeon": "삼전동", "garak": "가락동", "munjeong": "문정동",
+    "jangji": "장지동", "bangi": "방이동", "ogeum": "오금동", "geoyeo": "거여동",
+    "macheon": "마천동",
+}
+
+
+def _solo_text_dong(a):
+    """주소 글자에 적힌 동 — 한글(석촌동) 또는 로마자(Bangi-dong)."""
+    m = _DONG_SOLO_RE.search(a)
+    if m:
+        return m.group(1)
+    m = _ROMAN_DONG_RE.search(a)
+    if m:
+        return _DONG_ROMAN.get(m.group(1).lower(), "")
+    return ""
 
 
 def _solo_norm(addr):
@@ -5451,27 +5470,27 @@ def _solo_keys(dong, addr):
     - 도로명+건물번호(백제고분로7길 53) → ['A:백제고분로7길 53']
     - 동+지번(잠실동 242-9) → 주소에 적힌 동·자료의 동 두 가지를 모두 열쇠로 준다
       (자료의 동 칸이 틀리게 들어온 매물도 같은 집으로 묶이도록).
-    - 번지가 없으면 동+위치 글자 → ['B:동|오금로17길'] (추정)
+    - 번지가 없으면 주소에 적힌 글자 그대로(오금로17길·좌표없음) → ['B:오금로17길'] (추정)
     """
     a = _solo_norm(addr)
     if not a:
         return []
     field_dong = str(dong or "").strip()
-    dm = _DONG_SOLO_RE.search(a)
-    text_dong = dm.group(1) if dm else ""
+    text_dong = _solo_text_dong(a)
     m = _ROAD_SOLO_RE.search(a)
     if m:
         road = re.sub(r"\s+", "", m.group(1))
         return ["A:%s %s" % (road, m.group(2))]
     m = _LOT_SOLO_RE.search(a)
     if m:
-        keys = []
+        dongs = []
         for d in (text_dong, field_dong):
-            if d and d not in keys:
-                keys.append(d)
-        if keys:
-            return ["A:%s %s" % (d, m.group(1)) for d in keys]
-    return ["B:%s|%s" % (text_dong or field_dong, a)]
+            if d and d not in dongs:
+                dongs.append(d)
+        if dongs:
+            return ["A:%s %s" % (d, m.group(1)) for d in dongs]
+    # 번지도 동도 없는 주소(위치 미확인·도로명만) — 적힌 글자가 같으면 같은 곳으로 본다.
+    return ["B:" + a]
 
 
 def _solo_key(dong, addr):
