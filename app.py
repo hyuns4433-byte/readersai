@@ -5464,33 +5464,55 @@ def _solo_norm(addr):
     return re.sub(r"\s+", " ", s).strip()
 
 
-def _solo_keys(dong, addr):
+def _solo_coord_key(lat, lng):
+    """좌표 열쇠 — 송파구 일대의 유효한 위경도만 약 1m 격자(소수 5자리)로 묶는다.
+
+    같은 집을 어떤 매물은 지번(삼전동 39-14), 어떤 매물은 도로명(백제고분로31길 41)으로
+    적어도 좌표가 같으면 한 묶음이 되도록 하는 연결 열쇠다. 송파구 밖(0·0 포함)은 쓰지 않는다.
+    """
+    la, ln = as_float(lat), as_float(lng)
+    if la is None or ln is None:
+        return ""
+    if not (37.4 <= la <= 37.6 and 127.0 <= ln <= 127.2):
+        return ""
+    return "C:%s,%s" % (round(la, 5), round(ln, 5))
+
+
+def _solo_keys(dong, addr, lat=None, lng=None):
     """이 매물이 가리킬 수 있는 주소 열쇠들(동 표기가 서로 달라도 같은 집으로 엮이게).
 
     - 도로명+건물번호(백제고분로7길 53) → ['A:백제고분로7길 53']
     - 동+지번(잠실동 242-9) → 주소에 적힌 동·자료의 동 두 가지를 모두 열쇠로 준다
       (자료의 동 칸이 틀리게 들어온 매물도 같은 집으로 묶이도록).
     - 번지가 없으면 주소에 적힌 글자 그대로(오금로17길·좌표없음) → ['B:오금로17길'] (추정)
+    - 좌표가 송파구 일대 유효 범위면 `C:위도,경도`(소수 5자리) 열쇠를 맨 뒤에 더한다 —
+      지번·도로명 표기가 달라도 같은 좌표면 한 묶음으로 엮인다. 주소가 비어도 좌표 열쇠는 남는다.
     """
     a = _solo_norm(addr)
-    if not a:
-        return []
-    field_dong = str(dong or "").strip()
-    text_dong = _solo_text_dong(a)
-    m = _ROAD_SOLO_RE.search(a)
-    if m:
-        road = re.sub(r"\s+", "", m.group(1))
-        return ["A:%s %s" % (road, m.group(2))]
-    m = _LOT_SOLO_RE.search(a)
-    if m:
-        dongs = []
-        for d in (text_dong, field_dong):
-            if d and d not in dongs:
-                dongs.append(d)
-        if dongs:
-            return ["A:%s %s" % (d, m.group(1)) for d in dongs]
-    # 번지도 동도 없는 주소(위치 미확인·도로명만) — 적힌 글자가 같으면 같은 곳으로 본다.
-    return ["B:" + a]
+    keys = []
+    if a:
+        field_dong = str(dong or "").strip()
+        text_dong = _solo_text_dong(a)
+        m = _ROAD_SOLO_RE.search(a)
+        if m:
+            road = re.sub(r"\s+", "", m.group(1))
+            keys = ["A:%s %s" % (road, m.group(2))]
+        else:
+            m = _LOT_SOLO_RE.search(a)
+            if m:
+                dongs = []
+                for d in (text_dong, field_dong):
+                    if d and d not in dongs:
+                        dongs.append(d)
+                if dongs:
+                    keys = ["A:%s %s" % (d, m.group(1)) for d in dongs]
+            if not keys:
+                # 번지도 동도 없는 주소(위치 미확인·도로명만) — 적힌 글자가 같으면 같은 곳으로 본다.
+                keys = ["B:" + a]
+    ck = _solo_coord_key(lat, lng)
+    if ck and ck not in keys:
+        keys.append(ck)
+    return keys
 
 
 def _solo_key(dong, addr):
@@ -5529,7 +5551,7 @@ def solo_counts():
     try:
         cte, cparams, _cutoff = _comp_recent_cte()
         if cte:
-            rows = [r for r in q(cte + "SELECT dong, addr, status FROM dedup WHERE rn=1", cparams)
+            rows = [r for r in q(cte + "SELECT dong, addr, lat, lng, status FROM dedup WHERE rn=1", cparams)
                     if str(r["status"] or COMP_STATUS_ON) != COMP_STATUS_GONE]
     except Exception:
         rows = []
@@ -5551,7 +5573,7 @@ def solo_counts():
     size = {}
     seen = []
     for r in rows:
-        keys = _solo_keys(r["dong"], r["addr"])
+        keys = _solo_keys(r["dong"], r["addr"], r.get("lat"), r.get("lng"))
         if not keys:
             continue
         seen.append(keys)
@@ -5574,11 +5596,11 @@ def solo_counts():
     return counts
 
 
-def comp_solo(addr, dong, status="", counts=None):
+def comp_solo(addr, dong, status="", counts=None, lat=None, lng=None):
     """이 매물의 단독 표시 — '' 없음 · '1' 단독 · '2' 단독(추정)."""
     if str(status or COMP_STATUS_ON) == COMP_STATUS_GONE:
         return ""
-    keys = _solo_keys(dong, addr)
+    keys = _solo_keys(dong, addr, lat, lng)
     if not keys:
         return ""
     counts = solo_counts() if counts is None else counts
@@ -5640,7 +5662,7 @@ def comp_payload(day="", limit=2500, offset=0):
     items_out = []
     for r in rows:
         it = comp_item(r)
-        it["so"] = comp_solo(r["addr"], r["dong"], r["status"], scounts)
+        it["so"] = comp_solo(r["addr"], r["dong"], r["status"], scounts, r["lat"], r["lng"])
         items_out.append([it[k] for k in COMP_COLS])
     by_realtor = [
         {"name": r["realtor"], "n": r["n"]}
