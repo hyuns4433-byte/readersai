@@ -1,0 +1,657 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>매물사진 주소정리함 · 리더스부동산</title>
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --card: #ffffff;
+    --ink: #1b2230;
+    --muted: #646b78;
+    --line: #e4dfd4;
+    --navy: #1d2638;
+    --gold: #c9a66b;
+    --gold-bg: #f7f0e2;
+    --accent: #224488;
+    --danger: #b9382c;
+    --ok: #0f766e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161f;
+      --card: #1b2230;
+      --ink: #f2efe9;
+      --muted: #a0a8b8;
+      --line: #2a3346;
+      --navy: #0e131d;
+      --gold: #d4b47c;
+      --gold-bg: #27231b;
+      --accent: #7da8ff;
+      --danger: #ff7a6b;
+      --ok: #2dd4bf;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: "Pretendard", -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 1.45;
+    padding-bottom: calc(30px + env(safe-area-inset-bottom));
+  }
+  /* ── 리더스 홈 도구 줄 (매물판·수지분석과 같은 자리·같은 이름) ── */
+  .tooldock{
+    display:flex; align-items:center; gap:6px; padding:8px 12px;
+    background:var(--navy); border-bottom:1px solid rgba(255,255,255,.12);
+    overflow-x:auto; scrollbar-width:none;
+  }
+  .tooldock::-webkit-scrollbar{display:none}
+  .tooldock a{
+    flex:0 0 auto; font-size:12.5px; font-weight:700; text-decoration:none;
+    color:#cfd8ea; border:1px solid rgba(255,255,255,.2); border-radius:999px;
+    padding:6px 11px; white-space:nowrap;
+  }
+  .tooldock a.on{background:var(--gold); color:#16202f; border-color:var(--gold)}
+  .tooldock a.back{border-color:transparent; color:#9fb0cc; padding-left:4px}
+
+  header {
+    background: var(--navy);
+    color: #fff;
+    padding: 16px 18px 14px;
+    border-bottom: 2px solid var(--gold);
+  }
+  .brand { font-size: 11px; letter-spacing: .14em; color: var(--gold); font-weight: 700; }
+  h1 { margin: 4px 0 2px; font-size: 20px; font-weight: 700; }
+  .sub { font-size: 12.5px; color: #cbd2df; }
+  main { max-width: 900px; margin: 0 auto; padding: 14px; }
+
+  .upload-box {
+    display: block; background: var(--card); border: 2px dashed var(--gold);
+    border-radius: 14px; padding: 18px 14px; text-align: center; cursor: pointer;
+  }
+  .upload-box:active { transform: scale(.995); }
+  .upload-btn {
+    display: inline-flex; align-items: center; gap: 8px; background: var(--navy);
+    color: #fff; padding: 11px 18px; border-radius: 10px; font-size: 15px;
+    font-weight: 700; border: 1px solid var(--gold);
+  }
+  .tip { margin-top: 9px; font-size: 12px; color: var(--muted); }
+  #fileInput { display: none; }
+  .status { margin-top: 10px; font-size: 13px; color: var(--accent); font-weight: 700; min-height: 18px; }
+  .notice {
+    margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+    background: var(--gold-bg); border: 1px solid var(--line);
+    font-size: 12px; color: var(--muted); line-height: 1.55;
+  }
+  .notice b { color: var(--ink); }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px; margin-top: 12px;
+  }
+  .card-title {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    font-size: 14px; font-weight: 700; margin-bottom: 10px;
+  }
+  .card-title .meta { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+
+  .filter-bar { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+  .filter-bar::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: 0 0 auto; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--card); color: var(--ink); font-size: 12.5px; font-weight: 700; cursor: pointer;
+  }
+  .chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .chip em { font-style: normal; font-weight: 600; opacity: .8; margin-left: 3px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }
+  .ph { position: relative; border: 2px solid transparent; border-radius: 10px; overflow: hidden; cursor: pointer; }
+  .ph img { display: block; width: 100%; aspect-ratio: 1/1; object-fit: cover; background: var(--bg); }
+  .ph.on { border-color: var(--gold); }
+  .ph .chk {
+    position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 50%;
+    background: rgba(13,20,32,.55); color: #fff; font-size: 12px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; border: 1.5px solid #fff;
+    opacity: 0;
+  }
+  .ph.on .chk { opacity: 1; background: var(--gold); color: #16202f; border-color: var(--gold); }
+  .ph .cap {
+    font-size: 10px; color: var(--muted); padding: 3px 2px 1px; line-height: 1.25;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .empty { font-size: 12.5px; color: var(--muted); text-align: center; padding: 18px 4px; }
+
+  .addr-edit { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 2px; }
+  .addr-edit[hidden] { display: none; }
+  .addr-edit input {
+    flex: 1 1 180px; min-width: 0; padding: 9px 10px; border: 1px solid var(--line);
+    border-radius: 9px; font-family: inherit; font-size: 13.5px; background: var(--bg); color: var(--ink);
+  }
+  button {
+    font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    border-radius: 9px; padding: 9px 12px;
+  }
+  button.primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+  button.ghost { background: transparent; }
+  button.del { color: var(--danger); }
+  button:disabled { opacity: .5; }
+
+  .search-row { display: flex; gap: 6px; }
+  .search-row input {
+    flex: 1; min-width: 0; padding: 10px 11px; border: 1px solid var(--line);
+    border-radius: 9px; font-family: inherit; font-size: 13.5px; background: var(--bg); color: var(--ink);
+  }
+  .results { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .res {
+    display: flex; gap: 8px; align-items: flex-start; padding: 9px 10px;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: pointer;
+  }
+  .res.on { border-color: var(--gold); background: var(--gold-bg); }
+  .res .t { flex: 1; min-width: 0; }
+  .res .t b { font-size: 13.5px; }
+  .res .t .l2 { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .res .badge {
+    flex: 0 0 auto; font-size: 10.5px; font-weight: 800; padding: 3px 7px; border-radius: 99px;
+    background: var(--navy); color: #fff;
+  }
+  .res .badge.mine { background: var(--gold); color: #16202f; }
+  .res .album { flex: 0 0 auto; font-size: 10.5px; font-weight: 700; color: var(--ok); }
+
+  .picked-head {
+    margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+    background: var(--navy); color: #fff; font-size: 12.5px; line-height: 1.5;
+  }
+  .picked-head b { font-size: 14px; }
+  .grid.small { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+  .hint { font-size: 11.5px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+  .act-row { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
+  .act-row button { flex: 1 1 150px; }
+  .album-title { font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 12px; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+    background: var(--navy); color: #fff; font-size: 12.5px; font-weight: 700;
+    padding: 10px 16px; border-radius: 99px; max-width: 88vw; text-align: center;
+    transition: opacity .2s, transform .2s; z-index: 80;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<nav class="tooldock" aria-label="리더스 홈 도구">
+  <a class="back" href="/">← 매물판</a>
+  <a href="/calc">🧮 수지분석</a>
+  <a class="on" href="/photo" aria-current="page">📸 사진정리함</a>
+</nav>
+
+<header>
+  <div class="brand">LEADERS REALTY · PHOTO ORGANIZER</div>
+  <h1>📸 매물사진 주소정리함</h1>
+  <div class="sub">사진 GPS로 주소별 폴더를 만들고, 고른 {{ photos_max }}컷만 매물사진첩에 붙입니다</div>
+</header>
+
+<main>
+  <label class="upload-box" for="fileInput">
+    <div class="upload-btn">📷 현장 사진 고르기</div>
+    <div class="tip">카톡으로 주고받은 사진은 GPS가 지워져 있어요.<br><b>폰 카메라로 찍은 원본</b>을 골라 주세요.</div>
+    <input id="fileInput" type="file" accept="image/*" multiple>
+  </label>
+  <div class="status" id="status"></div>
+
+  <div class="notice">
+    <b>서버에는 원본 사진을 올리지 않습니다.</b> 사진은 이 폰(브라우저)에만 있고, 매물에 붙일 때 고른
+    {{ photos_max }}컷만 400px JPEG(장당 약 {{ photo_max_kb }}KB 이하)로 줄여 <b>매물사진첩</b>에 저장합니다.
+    거기 붙여 둔 사진은 손님에게 브리핑을 보낼 때 공유 화면에 자동으로 채워집니다.
+  </div>
+
+  <section class="card">
+    <div class="card-title">
+      <span>1 · 주소별 폴더</span>
+      <span class="meta" id="photoCount"></span>
+    </div>
+    <div class="filter-bar" id="folderBar"></div>
+    <div class="addr-edit" id="addrEdit" hidden>
+      <input id="addrInput" placeholder="이 사진들의 주소 (예: 송파구 삼전동 180-22)" autocomplete="off">
+      <button id="btnApplyAddr">주소 바꾸기</button>
+      <button id="btnDeletePhotos" class="del">선택 삭제</button>
+    </div>
+    <div class="grid" id="photoGrid"></div>
+    <div class="empty" id="photoEmpty">아직 사진이 없습니다. 위에서 현장 사진을 골라 주세요.</div>
+  </section>
+
+  <section class="card">
+    <div class="card-title">
+      <span>2 · 매물에 붙이기</span>
+      <span class="meta">사진 최대 {{ photos_max }}컷</span>
+    </div>
+    <div class="search-row">
+      <input id="listQ" placeholder="매물번호·주소·물건명 (예: 157-4, 삼전, 2667892878)" autocomplete="off" enterkeyhint="search">
+      <button id="btnSearch">찾기</button>
+    </div>
+    <div class="results" id="listResults"></div>
+
+    <div id="pickedBox" hidden>
+      <div class="picked-head" id="pickedHead"></div>
+      <div class="album-title" id="albumTitle">이 매물 사진첩</div>
+      <div id="albumGrid" class="grid small"></div>
+      <div class="hint">위 <b>1번 폴더에서 붙일 사진을 눌러 고른 뒤</b> 아래 단추를 누르세요. 사진첩에는 매물당 {{ photos_max }}컷까지 남습니다.</div>
+      <div class="act-row">
+        <button id="btnAttach" class="primary">선택한 사진 사진첩에 저장</button>
+        <button id="btnAttachAdd" class="ghost">기존 사진에 이어 붙이기</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const PHOTOS_MAX = {{ photos_max }};
+const UNKNOWN_ADDR = '📌 위치 정보 없음 (직접 분류)';
+let photos = [];          // {id, name, taken, lat, lon, dong, address, thumb}
+let selected = new Set();
+let folder = '전체';
+let picked = null;        // 사진을 붙일 매물
+let album = [];           // 그 매물 사진첩에 이미 있는 사진
+
+const $ = (id) => document.getElementById(id);
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(window.__tt);
+  window.__tt = setTimeout(() => t.classList.remove('show'), 2200);
+}
+function setStatus(msg) { $('status').textContent = msg || ''; }
+
+/* ── 이 기기에만 남기는 보관함(IndexedDB) ─────────────────────────────
+   서버 저장이 아니라 브라우저 저장소를 쓴다. 사진 원본은 여기에도 그대로 두지 않고
+   400px로 줄인 사본만 둔다(원본은 화면을 닫으면 사라진다). */
+const DB_NAME = 'leaders_photo_org';
+const STORE = 'photos';
+let memOnly = false;
+
+function dbOpen() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { memOnly = true; reject(new Error('no-idb')); return; }
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => { memOnly = true; reject(req.error); };
+  });
+}
+async function dbAll() {
+  try {
+    const db = await dbOpen();
+    return await new Promise((resolve, reject) => {
+      const t = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
+      t.onsuccess = () => resolve(t.result || []);
+      t.onerror = () => reject(t.error);
+    });
+  } catch (e) { return []; }
+}
+async function dbPut(items) {
+  if (memOnly || !items.length) return;
+  try {
+    const db = await dbOpen();
+    const tx = db.transaction(STORE, 'readwrite');
+    const os = tx.objectStore(STORE);
+    items.forEach((it) => os.put(it));
+    await new Promise((r) => { tx.oncomplete = r; tx.onerror = r; });
+  } catch (e) { memOnly = true; }
+}
+async function dbDel(ids) {
+  if (memOnly || !ids.length) return;
+  try {
+    const db = await dbOpen();
+    const tx = db.transaction(STORE, 'readwrite');
+    const os = tx.objectStore(STORE);
+    ids.forEach((id) => os.delete(id));
+    await new Promise((r) => { tx.oncomplete = r; tx.onerror = r; });
+  } catch (e) { memOnly = true; }
+}
+
+/* ── EXIF GPS 읽기 (JPEG APP1) ─────────────────────────────────────── */
+async function parseExifGps(file) {
+  const buf = await file.slice(0, 131072).arrayBuffer();
+  const view = new DataView(buf);
+  if (view.byteLength < 12 || view.getUint16(0, false) !== 0xFFD8) return null;
+  let offset = 2;
+  while (offset + 4 < view.byteLength) {
+    const marker = view.getUint16(offset, false);
+    offset += 2;
+    if (marker === 0xFFE1) {
+      if (view.getUint32(offset + 2, false) !== 0x45786966) return null;
+      const tiff = offset + 8;
+      const little = view.getUint16(tiff, false) === 0x4949;
+      const firstIfd = view.getUint32(tiff + 4, little);
+      return readGpsIfd(view, tiff, tiff + firstIfd, little);
+    }
+    if ((marker & 0xFF00) !== 0xFF00) break;
+    offset += view.getUint16(offset, false);
+  }
+  return null;
+}
+function readGpsIfd(view, tiff, dirStart, little) {
+  if (dirStart + 2 > view.byteLength) return null;
+  const entries = view.getUint16(dirStart, little);
+  let gpsOffset = null;
+  for (let i = 0; i < entries; i++) {
+    const e = dirStart + 2 + i * 12;
+    if (e + 12 > view.byteLength) break;
+    if (view.getUint16(e, little) === 0x8825) {
+      gpsOffset = tiff + view.getUint32(e + 8, little);
+      break;
+    }
+  }
+  if (!gpsOffset || gpsOffset + 2 > view.byteLength) return null;
+  const gEntries = view.getUint16(gpsOffset, little);
+  let latRef = 'N', lonRef = 'E', latArr = null, lonArr = null;
+  const rationals = (off) => {
+    const arr = [];
+    for (let k = 0; k < 3; k++) {
+      const num = view.getUint32(off + k * 8, little);
+      const den = view.getUint32(off + k * 8 + 4, little) || 1;
+      arr.push(num / den);
+    }
+    return arr;
+  };
+  for (let i = 0; i < gEntries; i++) {
+    const e = gpsOffset + 2 + i * 12;
+    if (e + 12 > view.byteLength) break;
+    const tag = view.getUint16(e, little);
+    const count = view.getUint32(e + 4, little);
+    if (tag === 1) latRef = String.fromCharCode(view.getUint8(e + 8));
+    else if (tag === 3) lonRef = String.fromCharCode(view.getUint8(e + 8));
+    else if (tag === 2 && count === 3) latArr = rationals(tiff + view.getUint32(e + 8, little));
+    else if (tag === 4 && count === 3) lonArr = rationals(tiff + view.getUint32(e + 8, little));
+  }
+  if (!latArr || !lonArr) return null;
+  let lat = latArr[0] + latArr[1] / 60 + latArr[2] / 3600;
+  let lon = lonArr[0] + lonArr[1] / 60 + lonArr[2] / 3600;
+  if (latRef === 'S') lat = -lat;
+  if (lonRef === 'W') lon = -lon;
+  if (!isFinite(lat) || !isFinite(lon) || (lat === 0 && lon === 0)) return null;
+  return { lat: lat, lon: lon };
+}
+
+/* ── 400px JPEG로 줄이기(원본·EXIF는 여기서 사라진다) ───────────────── */
+function makeThumb(file, maxDim) {
+  maxDim = maxDim || 400;
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      let w = img.width, h = img.height;
+      if (!w || !h) { URL.revokeObjectURL(url); resolve(''); return; }
+      if (w > maxDim || h > maxDim) {
+        if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
+        else { w = Math.round(w * maxDim / h); h = maxDim; }
+      }
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.72));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
+    img.src = url;
+  });
+}
+
+/* ── 주소별로 묶어 보여 주기 ─────────────────────────────────────────── */
+function folders() {
+  const map = new Map();
+  photos.forEach((p) => {
+    const k = p.address || UNKNOWN_ADDR;
+    map.set(k, (map.get(k) || 0) + 1);
+  });
+  return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+}
+function visible() {
+  if (folder === '전체') return photos;
+  return photos.filter((p) => (p.address || UNKNOWN_ADDR) === folder);
+}
+function renderFolders() {
+  const bar = $('folderBar');
+  const list = [['전체', photos.length]].concat(folders());
+  bar.innerHTML = list.map(([name, n]) => {
+    const label = name === '전체' ? '전체' : name;
+    return `<button class="chip${folder === name ? ' on' : ''}" data-folder="${esc(name)}">${esc(label)}<em>${n}</em></button>`;
+  }).join('');
+  Array.prototype.forEach.call(bar.querySelectorAll('.chip'), (b) => {
+    b.onclick = () => { folder = b.getAttribute('data-folder'); render(); };
+  });
+}
+function render() {
+  renderFolders();
+  const shown = visible();
+  $('photoCount').textContent = photos.length ? `${photos.length}장 · 폴더 ${folders().length}곳` : '';
+  $('photoEmpty').hidden = shown.length > 0;
+  const grid = $('photoGrid');
+  grid.innerHTML = shown.map((p) => {
+    const cap = (p.taken ? p.taken.slice(5) + ' · ' : '') + (p.address || UNKNOWN_ADDR);
+    return `<div class="ph${selected.has(p.id) ? ' on' : ''}" data-id="${esc(p.id)}" title="${esc(p.name || '')}">
+      <img src="${p.thumb}" alt="${esc(p.name || '사진')}" loading="lazy">
+      <span class="chk">✓</span>
+      <div class="cap">${esc(cap)}</div>
+    </div>`;
+  }).join('');
+  Array.prototype.forEach.call(grid.querySelectorAll('.ph'), (el) => {
+    el.onclick = () => {
+      const id = el.getAttribute('data-id');
+      if (selected.has(id)) selected.delete(id); else selected.add(id);
+      render();
+    };
+  });
+  $('addrEdit').hidden = selected.size === 0;
+}
+function updatePickedHead() {
+  if (!picked) { $('pickedBox').hidden = true; return; }
+  $('pickedBox').hidden = false;
+  const it = picked;
+  const where = [it.dong, it.addr].filter(Boolean).join(' ');
+  const money = [it.type, it.trade, it.price].filter(Boolean).join(' · ');
+  $('pickedHead').innerHTML =
+    `<b>${esc(it.name || where || it.key)}</b><br>` +
+    `${esc(where || '-')}${money ? ' · ' + esc(money) : ''}` +
+    `${it.py ? ' · 전용 ' + it.py + '평' : ''}` +
+    `<br><span style="opacity:.75">사진첩 키 ${esc(it.key)}</span>`;
+  $('albumTitle').textContent = `이 매물 사진첩 (${album.length}/${PHOTOS_MAX}장)`;
+  $('albumGrid').innerHTML = album.length
+    ? album.map((src) => `<div class="ph"><img src="${src}" alt="사진첩 사진" loading="lazy"></div>`).join('')
+    : '<div class="empty" style="grid-column:1/-1">아직 붙인 사진이 없습니다.</div>';
+}
+
+/* ── 사진 올리기 ───────────────────────────────────────────────────── */
+$('fileInput').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  setStatus(`사진 ${files.length}장의 GPS와 크기를 읽고 있어요…`);
+  const parsed = [];
+  const pts = new Map();
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    const gps = await parseExifGps(f);
+    const thumb = await makeThumb(f, 400);
+    if (!thumb) continue;
+    const id = `${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`;
+    if (gps) {
+      const k = gps.lat.toFixed(4) + ',' + gps.lon.toFixed(4);
+      if (!pts.has(k)) pts.set(k, gps);
+    }
+    parsed.push({
+      id: id, name: f.name, taken: new Date(f.lastModified).toISOString().slice(0, 10),
+      lat: gps ? gps.lat : null, lon: gps ? gps.lon : null, dong: '',
+      address: UNKNOWN_ADDR, thumb: thumb,
+    });
+  }
+  // 좌표 → 주소 (한 번에 6곳씩)
+  const arr = Array.from(pts.values());
+  const geo = {};
+  for (let i = 0; i < arr.length; i += 6) {
+    setStatus(`주소 확인 중… (${Math.min(i + 6, arr.length)}/${arr.length}곳)`);
+    try {
+      const res = await fetch('/api/photo/geocode', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ points: arr.slice(i, i + 6) }),
+      });
+      if (res.ok) {
+        const j = await res.json();
+        Object.assign(geo, (j && j.results) || {});
+      }
+    } catch (err) { /* 주소를 못 받으면 '위치 정보 없음'으로 두고 직접 분류한다 */ }
+  }
+  parsed.forEach((p) => {
+    if (p.lat == null) return;
+    const g = geo[p.lat.toFixed(4) + ',' + p.lon.toFixed(4)];
+    if (g && g.address) { p.address = g.address; p.dong = g.dong || ''; }
+  });
+  photos = parsed.concat(photos);
+  await dbPut(parsed);
+  const withGps = parsed.filter((p) => p.lat != null).length;
+  const withAddr = parsed.filter((p) => p.address !== UNKNOWN_ADDR).length;
+  setStatus(`✓ ${parsed.length}장 정리 · GPS 있음 ${withGps}장 · 주소 확인 ${withAddr}장`);
+  e.target.value = '';
+  selected.clear();
+  folder = '전체';
+  render();
+});
+
+/* ── 주소 바꾸기 · 선택 삭제 (이 폰에서만) ──────────────────────────── */
+function guessDong(text) {
+  const parts = String(text || '').split(/[\s,]+/);
+  for (const p of parts) {
+    const t = p.replace(/[,.]+$/, '');
+    if (/(동|가|읍|면)$/.test(t)) return t;
+  }
+  return '';
+}
+$('btnApplyAddr').onclick = async () => {
+  const addr = $('addrInput').value.trim();
+  if (!addr) { toast('바꿀 주소를 적어 주세요'); return; }
+  const dong = guessDong(addr);
+  const changed = [];
+  photos.forEach((p) => {
+    if (selected.has(p.id)) { p.address = addr; p.dong = dong; changed.push(p); }
+  });
+  await dbPut(changed);
+  $('addrInput').value = '';
+  folder = addr;
+  selected.clear();
+  render();
+  toast(`${changed.length}장의 주소를 바꿨습니다`);
+};
+$('btnDeletePhotos').onclick = async () => {
+  const ids = Array.from(selected);
+  if (!ids.length) return;
+  if (!confirm(`이 폰의 사진 ${ids.length}장을 지울까요? (서버·매물사진첩은 그대로입니다)`)) return;
+  photos = photos.filter((p) => !selected.has(p.id));
+  await dbDel(ids);
+  selected.clear();
+  render();
+  toast(`${ids.length}장을 이 폰에서 지웠습니다`);
+};
+
+/* ── 매물 찾기 · 사진첩에 붙이기 ───────────────────────────────────── */
+async function searchListings() {
+  const q = $('listQ').value.trim();
+  $('listResults').innerHTML = '<div class="empty">찾는 중…</div>';
+  try {
+    const res = await fetch('/api/photo/listings?q=' + encodeURIComponent(q), { credentials: 'same-origin' });
+    const j = await res.json();
+    const items = (j && j.items) || [];
+    if (!items.length) {
+      $('listResults').innerHTML = '<div class="empty">해당하는 매물이 없습니다. 매물번호나 주소를 다시 확인해 주세요.</div>';
+      return;
+    }
+    $('listResults').innerHTML = items.map((it, i) => {
+      const where = [it.dong, it.addr].filter(Boolean).join(' ');
+      const money = [it.type, it.trade, it.price].filter(Boolean).join(' · ');
+      return `<div class="res${picked && picked.key === it.key ? ' on' : ''}" data-i="${i}">
+        <span class="badge${it.mine ? ' mine' : ''}">${it.mine ? '내 매물' : esc(it.src || '매물')}</span>
+        <div class="t">
+          <b>${esc(it.name || where || it.key)}</b>
+          <div class="l2">${esc(where || '-')}${money ? ' · ' + esc(money) : ''}${it.py ? ' · ' + it.py + '평' : ''}</div>
+        </div>
+        <span class="album">${it.photos ? '사진 ' + it.photos : ''}</span>
+      </div>`;
+    }).join('');
+    Array.prototype.forEach.call($('listResults').querySelectorAll('.res'), (el) => {
+      el.onclick = async () => {
+        const it = items[Number(el.getAttribute('data-i'))];
+        picked = it;
+        await loadAlbum();
+        Array.prototype.forEach.call($('listResults').querySelectorAll('.res'), (x) => x.classList.remove('on'));
+        el.classList.add('on');
+        updatePickedHead();
+        $('pickedBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      };
+    });
+  } catch (err) {
+    $('listResults').innerHTML = '<div class="empty">매물을 불러오지 못했습니다. 잠시 뒤 다시 해 보세요.</div>';
+  }
+}
+async function loadAlbum() {
+  album = [];
+  if (!picked) return;
+  try {
+    const res = await fetch('/api/property-photos?keys=' + encodeURIComponent(picked.key), { credentials: 'same-origin' });
+    const j = await res.json();
+    album = ((j && j.items && j.items[picked.key]) || []).slice(0, PHOTOS_MAX);
+  } catch (err) { album = []; }
+}
+async function attach(mode) {
+  if (!picked) { toast('사진을 붙일 매물을 먼저 골라 주세요'); return; }
+  const chosen = photos.filter((p) => selected.has(p.id)).slice(0, PHOTOS_MAX);
+  if (!chosen.length) { toast('붙일 사진을 1번 폴더에서 먼저 골라 주세요'); return; }
+  const btn = mode === 'append' ? $('btnAttachAdd') : $('btnAttach');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/property-photos', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: picked.key, mode: mode, photos: chosen.map((p) => p.thumb) }),
+    });
+    const j = await res.json();
+    if (!res.ok || !j.ok) throw new Error((j && j.error) || '저장하지 못했습니다');
+    await loadAlbum();
+    updatePickedHead();
+    toast(`${j.stored}컷을 매물사진첩에 저장했습니다`);
+    searchListings();
+  } catch (err) {
+    toast(err.message || '저장하지 못했습니다');
+  } finally {
+    btn.disabled = false;
+  }
+}
+$('btnSearch').onclick = searchListings;
+$('listQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchListings(); } });
+$('btnAttach').onclick = () => attach('replace');
+$('btnAttachAdd').onclick = () => attach('append');
+
+/* ── 처음 열 때: 이 폰에 남아 있는 사진 되살리기 ────────────────────── */
+(async function init() {
+  photos = (await dbAll()).sort((a, b) => String(b.id).localeCompare(String(a.id)));
+  render();
+  await searchListings();          // 최근 내 매물부터 보여 준다
+})();
+</script>
+</body>
+</html>

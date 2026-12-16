@@ -71,6 +71,24 @@
   .tab em{font-style:normal; font-size:11px; color:var(--muted); font-weight:500}
   @media (prefers-color-scheme: dark){ .tab.on{color:#2dd4bf; border-bottom-color:#2dd4bf} }
 
+  /* ── 계산기·사진정리함 줄 ──
+     2026-12-16 새로 넣은 두 도구. 목록 탭(5개)에 끼워 넣으면 좁은 폰에서 글자가
+     잘리므로, 탭 바로 아래에 가로로 넘기는 작은 단추 줄로 따로 두었다. */
+  .tooldock{
+    display:flex; gap:6px; align-items:center; padding:7px 14px;
+    background:var(--chip); border-bottom:1px solid var(--line);
+    overflow-x:auto; scrollbar-width:none;
+  }
+  .tooldock::-webkit-scrollbar{display:none}
+  .tooldock a{
+    flex:0 0 auto; display:inline-flex; align-items:center; gap:5px;
+    font-size:12.5px; font-weight:700; text-decoration:none; color:var(--ink);
+    background:var(--card); border:1px solid var(--line); border-radius:999px;
+    padding:6px 12px; white-space:nowrap;
+  }
+  .tooldock a em{font-style:normal; font-weight:600; font-size:11px; color:var(--muted)}
+  .tooldock a:active{opacity:.8}
+
   section{padding:14px 14px 0}
   .view[hidden]{display:none}
 
@@ -930,6 +948,11 @@
     <button class="tab" type="button" data-tab="housing">주택</button>
     <button class="tab" type="button" data-tab="ledger">공적장부</button>
     <button class="tab" type="button" data-tab="aura">송파아우라</button>
+  </nav>
+
+  <nav class="tooldock" aria-label="계산기·사진정리함">
+    <a href="/calc" title="송파 시세·지번 신축 수지분석 계산기">🧮 수지분석 <em>시세·신축 수지</em></a>
+    <a href="/photo" title="현장 사진을 GPS로 주소별로 묶고 매물에 붙이기">📸 사진정리함 <em>GPS 주소별</em></a>
   </nav>
 
   <div class="artbar" id="artBar"{% if not admin %} hidden{% endif %}>
