@@ -5445,32 +5445,41 @@ def _solo_norm(addr):
     return re.sub(r"\s+", " ", s).strip()
 
 
-def _solo_key(dong, addr):
-    """(열쇠, 번지까지 확인했는지).
+def _solo_keys(dong, addr):
+    """이 매물이 가리킬 수 있는 주소 열쇠들(동 표기가 서로 달라도 같은 집으로 엮이게).
 
-    - 도로명+건물번호(백제고분로7길 53) → 'A:백제고분로7길 53'
-    - 동+지번(잠실동 242-9) → 'A:잠실동 242-9'
-    - 번지가 없으면 동+위치 글자(오금로17길) → 'B:방이동|오금로17길' (추정)
+    - 도로명+건물번호(백제고분로7길 53) → ['A:백제고분로7길 53']
+    - 동+지번(잠실동 242-9) → 주소에 적힌 동·자료의 동 두 가지를 모두 열쇠로 준다
+      (자료의 동 칸이 틀리게 들어온 매물도 같은 집으로 묶이도록).
+    - 번지가 없으면 동+위치 글자 → ['B:동|오금로17길'] (추정)
     """
     a = _solo_norm(addr)
     if not a:
-        return "", False
-    dong = str(dong or "").strip()
+        return []
+    field_dong = str(dong or "").strip()
+    dm = _DONG_SOLO_RE.search(a)
+    text_dong = dm.group(1) if dm else ""
     m = _ROAD_SOLO_RE.search(a)
     if m:
         road = re.sub(r"\s+", "", m.group(1))
-        return "A:%s %s" % (road, m.group(2)), True
+        return ["A:%s %s" % (road, m.group(2))]
     m = _LOT_SOLO_RE.search(a)
     if m:
-        d = dong
-        if not d:
-            dm = _DONG_SOLO_RE.search(a)
-            d = dm.group(1) if dm else ""
-        if d:
-            return "A:%s %s" % (d, m.group(1)), True
-    dm = _DONG_SOLO_RE.search(a)
-    d = dong or (dm.group(1) if dm else "")
-    return "B:%s|%s" % (d, a), False
+        keys = []
+        for d in (text_dong, field_dong):
+            if d and d not in keys:
+                keys.append(d)
+        if keys:
+            return ["A:%s %s" % (d, m.group(1)) for d in keys]
+    return ["B:%s|%s" % (text_dong or field_dong, a)]
+
+
+def _solo_key(dong, addr):
+    """(첫 열쇠, 번지까지 확인했는지) — 한 가지 열쇠만 볼 때 쓴다."""
+    keys = _solo_keys(dong, addr)
+    if not keys:
+        return "", False
+    return keys[0], keys[0].startswith("A:")
 
 
 def _solo_stamp():
@@ -5486,8 +5495,10 @@ def _solo_stamp():
 
 
 def solo_counts():
-    """주소 열쇠별 건수 — 최근 30일 경쟁 매물(매물번호 병합·노출중) + 내 매물(노출종료 제외).
+    """주소별 건수 — 최근 30일 경쟁 매물(매물번호 병합·노출중) + 내 매물(노출종료 제외).
 
+    한 매물이 여러 열쇠를 가질 수 있어(주소에 적힌 동·자료의 동) 열쇠들을 한 묶음으로 엮은 뒤
+    묶음 크기를 센다 — 동 표기가 달라도 같은 집이면 2건으로 잡힌다.
     목록을 그릴 때마다 다시 세지 않도록 자료 지문(_solo_stamp)이 같으면 기억한 값을 쓴다.
     """
     stamp = _solo_stamp()
@@ -5495,27 +5506,48 @@ def solo_counts():
         with _SOLO_LOCK:
             if _SOLO_CACHE["stamp"] == stamp:
                 return _SOLO_CACHE["counts"]
-    counts = {}
+    rows = []
     try:
         cte, cparams, _cutoff = _comp_recent_cte()
-        rows = q(cte + "SELECT dong, addr, status FROM dedup WHERE rn=1", cparams) if cte else []
+        if cte:
+            rows = [r for r in q(cte + "SELECT dong, addr, status FROM dedup WHERE rn=1", cparams)
+                    if str(r["status"] or COMP_STATUS_ON) != COMP_STATUS_GONE]
     except Exception:
         rows = []
-    for r in rows:
-        if str(r["status"] or COMP_STATUS_ON) == COMP_STATUS_GONE:
-            continue
-        key, _sure = _solo_key(r["dong"], r["addr"])
-        if key:
-            counts[key] = counts.get(key, 0) + 1
     try:
-        for r in q("SELECT dong, addr, status FROM listings"):
-            if str(r["status"] or "") == LISTING_STATUS_GONE:
-                continue
-            key, _sure = _solo_key(r["dong"], r["addr"])
-            if key:
-                counts[key] = counts.get(key, 0) + 1
+        rows += [r for r in q("SELECT dong, addr, status FROM listings")
+                 if str(r["status"] or "") != LISTING_STATUS_GONE]
     except Exception:
         pass
+    parent = {}
+
+    def find(k):
+        root = k
+        while parent.get(root, root) != root:
+            root = parent[root]
+        while parent.get(k, k) != k:
+            parent[k], k = root, parent[k]
+        return root
+
+    size = {}
+    seen = []
+    for r in rows:
+        keys = _solo_keys(r["dong"], r["addr"])
+        if not keys:
+            continue
+        seen.append(keys)
+        root = find(keys[0])
+        for k in keys[1:]:
+            rk = find(k)
+            if rk != root:
+                parent[rk] = root
+                size[root] = size.get(root, 0) + size.pop(rk, 0)
+        size[root] = size.get(root, 0) + 1
+    counts = {}
+    for keys in seen:
+        n = size.get(find(keys[0]), 0)
+        for k in keys:
+            counts[k] = n
     if stamp is not None:
         with _SOLO_LOCK:
             _SOLO_CACHE["stamp"] = stamp
@@ -5527,11 +5559,13 @@ def comp_solo(addr, dong, status="", counts=None):
     """이 매물의 단독 표시 — '' 없음 · '1' 단독 · '2' 단독(추정)."""
     if str(status or COMP_STATUS_ON) == COMP_STATUS_GONE:
         return ""
-    counts = solo_counts() if counts is None else counts
-    key, sure = _solo_key(dong, addr)
-    if not key or counts.get(key, 0) != 1:
+    keys = _solo_keys(dong, addr)
+    if not keys:
         return ""
-    return "1" if sure else "2"
+    counts = solo_counts() if counts is None else counts
+    if counts.get(keys[0], 0) != 1:
+        return ""
+    return "1" if keys[0].startswith("A:") else "2"
 
 
 def comp_payload(day="", limit=2500, offset=0):

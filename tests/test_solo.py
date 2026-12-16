@@ -95,6 +95,15 @@ def main():
     check(items["SOLO0004"]["so"] == "" and items["SOLO0005"]["so"] == "",
           "띄어쓰기가 달라도 같은 지번 → 둘 다 배지 없음")
 
+    print("[4-2] 동 칸이 틀리게 들어와도 주소에 적힌 동으로 같은 집을 묶는다")
+    sync(c, [comp("SOLO0008", "테스트공인중개사", "송파구 가락동 9101-1", "석촌동")])
+    _j, items = comps(c)
+    check(items["SOLO0008"]["so"] == "1", "한 건뿐이면 단독")
+    sync(c, [comp("SOLO0009", "옆집공인중개사", "가락동 9101-1", "가락동")])
+    _j, items = comps(c)
+    check(items["SOLO0008"]["so"] == "" and items["SOLO0009"]["so"] == "",
+          "주소는 같은데 동 칸만 다름 → 둘 다 배지 없음")
+
     print("[5] 번지가 없으면 동·건물명 기준 ✨ 단독(추정)")
     sync(c, [comp("SOLO0006", "테스트공인중개사", "송파구 테스트로7길", "장지동")])
     _j, items = comps(c)
