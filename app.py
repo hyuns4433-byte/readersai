@@ -21,6 +21,7 @@ import os
 import re
 import secrets
 import sqlite3
+import statistics
 import threading
 import time
 import urllib.parse
@@ -1338,6 +1339,73 @@ def api_property_photos():
     items = stored_property_photos(keys)
     return jsonify(ok=True, items=items, count=len(items),
                    stored=len([p for v in items.values() for p in v]))
+
+
+def property_key_listed(key):
+    """사진첩 키가 실제로 우리 매물을 가리키는지 확인한다.
+
+    화면이 보낸 키를 그대로 믿으면 엉뚱한 키로 빈 사진첩 행이 계속 쌓인다.
+    mine:{id} 는 내 매물, article:{매물번호} 는 경쟁 매물·주택에서 찾는다.
+    """
+    kind, _, val = str(key or "").partition(":")
+    if kind == "mine":
+        try:
+            lid = int(val)
+        except (TypeError, ValueError):
+            return False
+        try:
+            return bool(q("SELECT id FROM listings WHERE id=?", (lid,)))
+        except Exception:
+            return False
+    if kind == "article":
+        no = re.sub(r"[^0-9A-Za-z_-]", "", val)
+        if not no:
+            return False
+        try:
+            if q("SELECT id FROM competitors WHERE article_no=? LIMIT 1", (no,)):
+                return True
+            return bool(q("SELECT id FROM housing WHERE article_no=? LIMIT 1", (no,)))
+        except Exception:
+            return False
+    return False
+
+
+@app.post("/api/property-photos")
+def api_property_photos_save():
+    """📸 매물사진 정리함에서 고른 사진(최대 4컷)을 그 매물의 사진첩에 붙인다.
+
+    사진은 이미 화면(브라우저)에서 400px JPEG로 줄여 보낸다 — 고화질 원본은 올리지도,
+    쌓지도 않는다. 서버는 형식·크기를 다시 확인하고 매물 하나에 SHARE_MAX_PHOTOS(4)장까지만
+    남긴다. 저장한 사진은 손님 브리핑의 공유 모달이 같은 키로 그대로 불러 쓴다.
+
+    body: {key: "mine:12"|"article:2667892878", photos: ["data:image/jpeg;base64,…"],
+           mode: "replace"(기본) | "append"}
+    """
+    init_db()
+    d = request.get_json(silent=True) or {}
+    key = clean_property_key(d.get("key"))
+    if not key:
+        return jsonify(ok=False, error="사진을 붙일 매물을 먼저 골라 주세요."), 400
+    if not property_key_listed(key):
+        return jsonify(ok=False, error="그 매물을 매물판에서 찾지 못했습니다. 매물을 다시 골라 주세요."), 404
+    raw = d.get("photos")
+    if not isinstance(raw, list) or not raw:
+        return jsonify(ok=False, error="저장할 사진이 없습니다."), 400
+    photos = [p for p in (clean_share_photo(v) for v in raw[:SHARE_MAX_PHOTOS * 3]) if p]
+    if not photos:
+        return jsonify(ok=False, error="사진 형식을 읽지 못했습니다. JPEG·PNG·WebP 사진만 붙일 수 있습니다."), 400
+    photos = photos[:SHARE_MAX_PHOTOS]
+    if (str(d.get("mode") or "").strip().lower()) == "append":
+        keep = stored_property_photos([key]).get(key) or []
+        merged = list(keep)
+        for p in photos:
+            if p not in merged:
+                merged.append(p)
+        photos = merged[:SHARE_MAX_PHOTOS]
+    saved = save_property_photos([{"photo_key": key, "photos": photos}])
+    if not saved:
+        return jsonify(ok=False, error="사진첩에 저장하지 못했습니다. 잠시 뒤 다시 해 주세요."), 500
+    return jsonify(ok=True, key=key, stored=len(photos), photos_max=SHARE_MAX_PHOTOS)
 
 
 # ---------------------------------------------------------------- 리더스 명함 3종
@@ -7116,6 +7184,1050 @@ def smart_match():
         housing=by_kind["housing"][:SMART_TOP],
         note=note,
     )
+
+
+# ---------------------------------------------------------------- 🧮 수지분석 · 📸 사진정리함
+#
+# 2026-12-16 대표님 요청으로 피클 미니앱 두 개를 리더스 홈 안으로 옮겨 왔다.
+#   · 🧮 리더스 상담·수지분석 계산기 — /calc
+#   · 📸 매물사진 주소정리함          — /photo
+#
+# 미니앱은 저마다 자기 파일(parcel_cache.db·photos.db)과 고정 스냅샷(market_data 4,577건)을
+# 들고 있었지만, 여기서는 리더스 홈이 이미 쓰는 표를 그대로 읽는다. 대표님이 방금 넣은
+# 매물이 곧바로 시세에 반영되고, 사진첩은 손님 브리핑의 공유 모달과 같은 표
+# (property_photos)를 함께 쓴다. 사진 원본은 서버로 올리지 않는다 — 화면에서 400px
+# JPEG로 줄인 사진 가운데 고른 최대 4컷만 매물별로 남긴다(용량·속도 보호).
+
+CALC_TYPES = ["빌라·다세대", "다가구·단독", "상가", "사무실", "건물", "오피스텔"]
+CALC_TRADES = ["매매", "전세", "월세"]
+CALC_PY_BANDS = [
+    ("all", "전체", None, None),
+    ("py5", "5평 미만", None, 5),
+    ("py10", "5~10평", 5, 10),
+    ("py15", "10~15평", 10, 15),
+    ("py20", "15~20평", 15, 20),
+    ("py30", "20~30평", 20, 30),
+    ("py99", "30평 이상", 30, None),
+]
+CALC_DIR_BANDS = [
+    ("all", "전체", None),
+    ("south", "남향계열", {"남향", "남동향", "남서향"}),
+    ("ew", "동·서향", {"동향", "서향"}),
+    ("north", "북향계열", {"북향", "북동향", "북서향"}),
+]
+CALC_FLOOR_BANDS = [("전체", "전체 층"), ("지하", "지하"), ("1층", "1층"),
+                    ("2층", "2층"), ("3층↑", "3층↑")]
+CALC_FLOOR_CATS = ("지하", "1층", "2층", "3층↑")
+CALC_PARCEL_TTL_DAYS = 90
+CALC_DONGS = ["송파 전체", "석촌동"] + [d for d in DONG_CD if d != "석촌동"]
+
+
+def calc_in_band(v, lo, hi):
+    """값이 [lo, hi) 구간에 드는가. 값이 없으면 '전체' 구간에서만 참."""
+    if v is None or v == "":
+        return lo is None and hi is None
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return lo is None and hi is None
+    if lo is not None and v < lo:
+        return False
+    if hi is not None and v >= hi:
+        return False
+    return True
+
+
+def calc_median(vals, nd=1):
+    """중위값(없으면 None). 시세는 평균보다 중위가 덜 흔들린다."""
+    nums = []
+    for v in vals:
+        if v in (None, ""):
+            continue
+        try:
+            nums.append(float(v))
+        except (TypeError, ValueError):
+            continue
+    if not nums:
+        return None
+    return round(statistics.median(nums), nd)
+
+
+def calc_type_family(*texts):
+    """매물 유형 글 → 시세 탭의 유형 하나(빌라·다세대·다가구·단독·상가·사무실·건물·오피스텔)."""
+    s = " ".join(re.sub(r"\s+", "", str(t or "")) for t in texts if t)
+    if not s:
+        return ""
+    if "오피스텔" in s:
+        return "오피스텔"
+    if "사무실" in s or "업무시설" in s or "오피스" in s:
+        return "사무실"
+    if "상가" in s or "근생" in s or "근린생활" in s or "점포" in s or "상업" in s:
+        return "상가"
+    if "다가구" in s or "단독" in s:
+        return "다가구·단독"
+    if any(k in s for k in ("빌라", "다세대", "연립", "주택", "아파트")):
+        return "빌라·다세대"
+    if "건물" in s or "빌딩" in s:
+        return "건물"
+    return ""
+
+
+def calc_trade_kind(trade, dep=None, rent=None, sale=None):
+    """거래 글 → 매매·전세·월세 하나('반전세'는 월세)."""
+    s = re.sub(r"\s+", "", str(trade or ""))
+    if "매매" in s:
+        return "매매"
+    if "반전세" in s:
+        return "월세"
+    if "전세" in s:
+        return "전세"
+    if "월세" in s or "임대" in s:
+        return "월세"
+    if sale:
+        return "매매"
+    if rent:
+        return "월세"
+    if dep:
+        return "전세"
+    return ""
+
+
+def calc_floor_cat(fl):
+    """층 글 → 지하·1층·2층·3층↑. 'B1'·'지하1층'·'1/4' 모두 읽는다."""
+    s = str(fl or "").strip().upper()
+    if not s:
+        return ""
+    top = s.split("/")[0].strip()
+    if top.startswith("B") or "지하" in top or top.startswith("-"):
+        return "지하"
+    m = re.match(r"(\d+)", top)
+    if not m:
+        return ""
+    n = int(m.group(1))
+    if n <= 1:
+        return "1층"
+    if n == 2:
+        return "2층"
+    return "3층↑"
+
+
+def calc_rows():
+    """시세 집계용 호가 행 — 내 매물 + 경쟁 매물(최신 스냅샷) + 주택(매물번호 1건).
+
+    경쟁 매물은 날짜별 스냅샷이 쌓이므로 가장 최근 날짜만 보고, 주택은 같은 매물번호가
+    여러 날 들어 있으므로 최신 한 건만 센다. 같은 매물을 여러 번 세면 중위값이 쏠린다.
+    노출이 끝난 매물(노출종료)은 지금 시세가 아니므로 뺀다.
+    화면을 바꿀 때마다 만 건을 다시 훑지 않도록, 표의 건수·최신 날짜가 그대로면 2분 동안
+    계산해 둔 결과를 다시 쓴다(받은 쪽은 고치지 말고 읽기만 한다).
+    """
+    fp = calc_data_fingerprint()
+    now = time.time()
+    if (_calc_cache["rows"] is not None and fp == _calc_cache["fp"]
+            and now - _calc_cache["at"] < CALC_ROWS_TTL):
+        return _calc_cache["rows"]
+    rows = _calc_rows_uncached()
+    if fp is not None:
+        _calc_cache.update(fp=fp, at=now, rows=rows)
+    return rows
+
+
+CALC_ROWS_TTL = 120.0     # 초 — 매물 동기화가 돌면 지문이 바뀌어 바로 다시 센다
+_calc_cache = {"fp": None, "at": 0.0, "rows": None}
+
+
+def calc_data_fingerprint():
+    """시세 자료가 바뀌었는지 가릅니다 — 건수와 최신 날짜만 본다(전수 비교 안 함)."""
+    try:
+        a = q("SELECT COUNT(*) AS n, MAX(updated_at) AS u FROM listings")[0]
+        b = q("SELECT COUNT(*) AS n, MAX(snap_date) AS u FROM competitors")[0]
+        c = q("SELECT COUNT(*) AS n, MAX(collect_date) AS u FROM housing")[0]
+    except Exception:
+        return None
+    return (a.get("n"), a.get("u"), b.get("n"), b.get("u"), c.get("n"), c.get("u"))
+
+
+def _calc_rows_uncached():
+    rows = []
+    try:
+        mine = listing_rows(0)
+    except Exception:
+        mine = []
+    for r in mine:
+        if str(r.get("status") or "") == LISTING_STATUS_GONE:
+            continue
+        dep, rent, sale = _smart_price(r.get("price"), r.get("trade"))
+        py = as_float(r.get("pyeong"))
+        rows.append({
+            "src": "내_매물", "mine": True,
+            "type": calc_type_family(r.get("type")) or calc_type_family(r.get("name"), r.get("memo")),
+            "trade": calc_trade_kind(r.get("trade"), dep, rent, sale),
+            "dong": clean(r.get("dong"), 20), "py": py,
+            "m2": round(py * PYEONG, 1) if py else None,
+            "fl": clean(r.get("floor"), 12), "dir": "",
+            "price": clean(r.get("price"), 40),
+            "dep": dep, "rent": rent, "sale": sale,
+            "addr": clean(r.get("addr"), 120),
+            "desc": clean(r.get("memo"), 120) or clean(r.get("name"), 80),
+            "url": clean(r.get("source_url"), 300), "agent": "",
+            "article_no": article_no_text(r.get("source_url")),
+        })
+
+    try:
+        latest = q("SELECT MAX(snap_date) AS d FROM competitors")
+        day = (latest[0].get("d") if latest else "") or ""
+        comps = q("SELECT * FROM competitors WHERE snap_date=?", (day,)) if day else []
+    except Exception:
+        comps = []
+    for r in comps:
+        if str(r.get("status") or COMP_STATUS_ON) == COMP_STATUS_GONE:
+            continue
+        dep, rent, sale = _smart_price(r.get("price"), r.get("trade"))
+        py = as_float(r.get("pyeong"))
+        rows.append({
+            "src": "경쟁_매물", "mine": False,
+            "type": calc_type_family(r.get("type"), r.get("btype"), r.get("memo")),
+            "trade": calc_trade_kind(r.get("trade"), dep, rent, sale),
+            "dong": clean(r.get("dong"), 20), "py": py,
+            "m2": round(py * PYEONG, 1) if py else None,
+            "fl": clean(r.get("floor"), 12), "dir": clean(r.get("dir"), 12),
+            "price": clean(r.get("price"), 40),
+            "dep": dep, "rent": rent, "sale": sale,
+            "addr": clean(r.get("addr"), 120),
+            "desc": clean(r.get("memo"), 120),
+            "url": naver_article_url(r.get("article_no"), r.get("source_url")),
+            "agent": clean(r.get("realtor"), 40),
+            "article_no": clean(r.get("article_no"), 40),
+        })
+
+    try:
+        houses = q("SELECT * FROM housing ORDER BY collect_date DESC, id DESC LIMIT 12000")
+    except Exception:
+        houses = []
+    seen = set()
+    for r in houses:
+        no = clean(r.get("article_no"), 40)
+        if no:
+            if no in seen:
+                continue
+            seen.add(no)
+        if str(r.get("status") or HOUSE_STATUS_ON) == HOUSE_STATUS_GONE:
+            continue
+        deal = calc_trade_kind(r.get("deal"), r.get("deposit"), r.get("rent"))
+        dep = r.get("deposit") if isinstance(r.get("deposit"), (int, float)) else None
+        rent = r.get("rent") if isinstance(r.get("rent"), (int, float)) else None
+        sale = dep if deal == "매매" else None
+        if deal == "매매":
+            dep = None
+        py = as_float(r.get("area_py"))
+        rows.append({
+            "src": "주택", "mine": False,
+            "type": calc_type_family(r.get("house_type"), r.get("title")),
+            "trade": deal,
+            "dong": clean(r.get("dong"), 20), "py": py,
+            "m2": as_float(r.get("area_m2")),
+            "fl": clean(r.get("floor"), 12), "dir": clean(r.get("direction"), 12),
+            "price": clean(r.get("price_txt"), 40),
+            "dep": int(dep) if dep else None, "rent": int(rent) if rent else None, "sale": sale,
+            "addr": clean(r.get("addr"), 120),
+            "desc": clean(r.get("title"), 80) or clean(r.get("desc_txt"), 120),
+            "url": clean(r.get("source_url"), 300),
+            "agent": clean(r.get("realtor"), 40),
+            "article_no": no,
+        })
+    return rows
+
+
+def calc_per_py(row):
+    """그 매물의 평당 값(만원/평) — 매매는 매매가, 전세·월세는 보증금·월세 기준."""
+    py = row.get("py")
+    if not py or py <= 0:
+        return None
+    kind = row.get("trade")
+    v = row.get("sale") if kind == "매매" else (row.get("rent") if kind == "월세" else row.get("dep"))
+    if not v:
+        return None
+    return v / py
+
+
+def calc_retail_presets(rows):
+    """상가·사무실·건물 '월세' 매물의 층별 평당 월세 중위값 — 빠른 계산 프리셋.
+
+    표본이 3건 미만인 층은 None으로 두고 화면이 기본값을 쓴다(한두 건으로 단가를 만들지 않는다).
+    """
+    buckets = {c: [] for c in CALC_FLOOR_CATS}
+    for x in rows:
+        if x.get("trade") != "월세" or not x.get("rent") or not x.get("py"):
+            continue
+        if x.get("type") not in ("상가", "사무실", "건물"):
+            continue
+        cat = calc_floor_cat(x.get("fl"))
+        if cat in buckets:
+            buckets[cat].append(x["rent"] / x["py"])
+    keys = {"지하": "b1", "1층": "1f", "2층": "2f", "3층↑": "3f"}
+    out = {}
+    for cat, vals in buckets.items():
+        out[keys[cat]] = {"n": len(vals),
+                          "per_py": calc_median(vals, 2) if len(vals) >= 3 else None}
+    return out
+
+
+def calc_sources(rows):
+    counts = {}
+    for r in rows:
+        counts[r["src"]] = counts.get(r["src"], 0) + 1
+    return counts
+
+
+def calc_load_payload():
+    """/calc 첫 화면과 /api/calc/load 가 함께 쓰는 머리말(자료 건수·기준일)."""
+    rows = calc_rows()
+    return dict(
+        as_of=datetime.now(KST).strftime("%Y-%m-%d"),
+        total=len(rows),
+        sources=calc_sources(rows),
+        # 국토부 실거래가는 공공데이터포털 인증키를 넣어야 받아올 수 있어 아직 미연결이다.
+        # 없는 숫자를 만들어 넣지 않고, 화면이 '자료 미연결'로 표시하게 둔다.
+        molit={"available": False, "as_of": None, "count": 0, "from": None, "to": None,
+               "note": "국토부 실거래가 자료는 아직 연결되지 않았습니다(공공데이터포털 인증키 필요)."},
+        retail=calc_retail_presets(rows),
+        dongs=CALC_DONGS,
+    )
+
+
+@app.get("/calc")
+def calc_page():
+    """🧮 리더스 상담·수지분석 계산기 — 로그인한 팀원만( _guard 가 막는다)."""
+    init_db()
+    try:
+        initial = calc_load_payload()
+    except Exception:
+        app.logger.exception("수지분석 첫 자료를 만들지 못했습니다")
+        initial = dict(as_of=datetime.now(KST).strftime("%Y-%m-%d"), total=0, sources={},
+                       molit={"available": False}, retail={}, dongs=CALC_DONGS)
+    return render_template("calc.html", initial=initial, admin=is_admin())
+
+
+@app.get("/api/calc/load")
+def calc_load():
+    init_db()
+    try:
+        return jsonify(ok=True, **calc_load_payload())
+    except Exception:
+        app.logger.exception("수지분석 자료 조회 실패")
+        return jsonify(ok=False, error="시세 자료를 읽지 못했습니다."), 500
+
+
+@app.get("/api/calc/sise")
+def calc_sise():
+    """송파 시세 — 리더스 홈 DB(내 매물·경쟁 매물·주택)의 호가를 그때그때 집계한다.
+
+    미니앱의 고정 스냅샷(market_data)을 걷어내고 실제 표를 읽으므로, 새로 넣은 매물이
+    바로 반영된다. 국토부 실거래(deal) 자리는 비워 두고 n=0 으로 답한다 — 화면이
+    '자료 미연결'로 표시한다.
+    """
+    init_db()
+    dong = clean(request.args.get("dong"), 20) or "송파 전체"
+    tp = clean(request.args.get("type"), 20) or "빌라·다세대"
+    trade = clean(request.args.get("trade"), 10) or "매매"
+    py_key = clean(request.args.get("py"), 10) or "all"
+    dir_key = clean(request.args.get("dir"), 10) or "all"
+    fl_key = clean(request.args.get("fl"), 10) or "전체"
+    try:
+        limit = max(1, min(int(request.args.get("limit") or 30), 60))
+    except ValueError:
+        limit = 30
+
+    py_lo, py_hi = None, None
+    for k, _lbl, lo, hi in CALC_PY_BANDS:
+        if k == py_key:
+            py_lo, py_hi = lo, hi
+            break
+    dir_set = None
+    for k, _lbl, vals in CALC_DIR_BANDS:
+        if k == dir_key:
+            dir_set = vals
+            break
+
+    try:
+        rows = calc_rows()
+    except Exception:
+        app.logger.exception("시세 집계 실패")
+        rows = []
+
+    sel = []
+    for x in rows:
+        if dong != "송파 전체" and x.get("dong") != dong:
+            continue
+        if tp != "전체" and x.get("type") != tp:
+            continue
+        if trade != "전체" and x.get("trade") != trade:
+            continue
+        if not calc_in_band(x.get("py"), py_lo, py_hi):
+            continue
+        if dir_set is not None and str(x.get("dir") or "") not in dir_set:
+            continue
+        if fl_key != "전체" and calc_floor_cat(x.get("fl")) != fl_key:
+            continue
+        sel.append(x)
+
+    amounts = []
+    for x in sel:
+        if x.get("trade") == "매매":
+            amounts.append(x.get("sale"))
+        elif x.get("trade") == "월세":
+            amounts.append(x.get("dep"))
+        else:
+            amounts.append(x.get("dep"))
+    ordered = sorted(sel, key=lambda x: (0 if x.get("mine") else 1, -(x.get("py") or 0)))
+    listing = {
+        "n": len(sel),
+        "per_py": calc_median([calc_per_py(x) for x in sel], 1),
+        "amount": calc_median(amounts, 0),
+        "with_dir": sum(1 for x in sel if x.get("dir")),
+        "items": [{
+            "dong": x.get("dong"), "type": x.get("type"), "kind": x.get("trade"),
+            "price": x.get("price"), "dep": x.get("dep"), "rent": x.get("rent"),
+            "sale": x.get("sale"), "py": x.get("py"), "m2": x.get("m2"),
+            "fl": x.get("fl"), "dir": x.get("dir"), "desc": x.get("desc"),
+            "addr": x.get("addr"), "url": x.get("url"), "mine": bool(x.get("mine")),
+            "agent": x.get("agent"), "src": x.get("src"),
+        } for x in ordered[:limit]],
+    }
+    deal = {"n": 0, "per_py": None, "per_land_py": None, "amount": None,
+            "from": None, "to": None, "with_year": 0, "with_land": 0, "items": []}
+    return jsonify(
+        ok=True,
+        applied={"dong": dong, "type": tp, "trade": trade, "py": py_key,
+                 "dir": dir_key, "fl": fl_key},
+        basis="listing",
+        deal=deal,
+        listing=listing,
+        retail=calc_retail_presets(rows),
+        sources=calc_sources(rows),
+        total=len(rows),
+        as_of=datetime.now(KST).strftime("%Y-%m-%d"),
+        bands={"py": [[k, lbl] for k, lbl, _a, _b in CALC_PY_BANDS],
+               "dir": [[k, lbl] for k, lbl, _v in CALC_DIR_BANDS],
+               "fl": [[k, lbl] for k, lbl in CALC_FLOOR_BANDS]},
+    )
+
+
+@app.get("/api/calc/market")
+def calc_market():
+    """(구) 매물 목록 — 미니앱의 /api/market 하위 호환."""
+    init_db()
+    dong = clean(request.args.get("dong"), 20) or "송파 전체"
+    tp = clean(request.args.get("type"), 20) or "전체"
+    tr = clean(request.args.get("trade"), 10) or "전체"
+    try:
+        rows = calc_rows()
+    except Exception:
+        rows = []
+    items = [x for x in rows
+             if (dong == "송파 전체" or x.get("dong") == dong)
+             and (tp == "전체" or x.get("type") == tp)
+             and (tr == "전체" or x.get("trade") == tr)]
+    return jsonify(
+        ok=True, count=len(items),
+        per_py_med=calc_median([calc_per_py(x) for x in items], 1),
+        items=sorted(items, key=lambda x: (0 if x.get("mine") else 1, x.get("py") or 0))[:30],
+    )
+
+
+# ---------------------------------------------------------------- 지번 → 공개 대장
+# 미니앱은 building0.com 공개 API(브이월드 토지특성·국토부 건축물대장)를 그대로 썼다.
+# 같은 방식으로 부르되, 결과는 리더스 홈의 lookups 표에 90일 캐시로 남겨 두 번 부르지 않는다.
+
+CALC_B0 = "https://www.building0.com"
+CALC_B0_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+
+
+def calc_parse_jibun(text):
+    """'송파구 석촌동 157-4' / '석촌동 157-4' / '석촌동 산12-3' → (동, 번지, 산 여부)."""
+    s = re.sub(r"\s+", " ", str(text or "")).strip()
+    s = re.sub(r"^(서울특별시|서울시|서울)\s*", "", s)
+    s = re.sub(r"^송파구\s*", "", s)
+    m = re.match(r"^([가-힣]+동)\s*(산\s*)?(\d+(?:-\d+)?)$", s)
+    if not m:
+        return "", "", False
+    return m.group(1), m.group(3), bool(m.group(2))
+
+
+def calc_split_lot(lot):
+    """'157-4' → ('0157', '0004')"""
+    main, _, sub = str(lot).partition("-")
+    return main.zfill(4), (sub or "0").zfill(4)
+
+
+def calc_b0_json(path, params=None, timeout=4.0):
+    """building0.com 공개 API 1회 호출 → (data, err)."""
+    try:
+        r = requests.get(CALC_B0 + path, params=params, timeout=timeout,
+                         headers={"User-Agent": CALC_B0_UA, "Referer": CALC_B0 + "/",
+                                  "Accept": "application/json"})
+        if r.status_code == 429:
+            return None, "rate_limited"
+        if r.status_code != 200:
+            return None, "http_%s" % r.status_code
+        d = r.json()
+        if isinstance(d, dict) and d.get("temporaryError"):
+            return None, "rate_limited"
+        return d, None
+    except Exception:
+        return None, "timeout"
+
+
+def calc_num(v):
+    if v is None:
+        return None
+    s = str(v).replace(",", "").strip()
+    if not s or s in ("-", "null", "None"):
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def calc_int(v):
+    f = calc_num(v)
+    return int(f) if f is not None else None
+
+
+def calc_ymd(v):
+    s = str(v or "").strip()
+    if len(s) == 8 and s.isdigit():
+        return "%s-%s-%s" % (s[:4], s[4:6], s[6:])
+    if len(s) == 4 and s.isdigit():
+        return s
+    return ""
+
+
+def calc_land_rows(rows):
+    """토지특성/공시지가 응답을 연도 최신순으로."""
+    items = [x for x in (rows or []) if isinstance(x, dict)]
+    items.sort(key=lambda x: str(x.get("stdrYear") or ""), reverse=True)
+    return items
+
+
+def calc_parcel_payload(dong, lot, san, search, info, reg, landchar, landprice):
+    """공개 대장 응답들 → 화면이 그리는 한 덩어리(대지·건축물·층별)."""
+    year_now = datetime.now(KST).year
+    land = {}
+    lc = calc_land_rows(landchar)
+    if lc:
+        it = lc[0]
+        land.update(
+            jimok=it.get("lndcgrCodeNm") or "",
+            use_situation=it.get("ladUseSittnNm") or "",
+            zone=it.get("prposArea1Nm") or "",
+            zone2=it.get("prposArea2Nm") or "",
+            road_side=it.get("roadSideCodeNm") or "",
+            terrain=it.get("tpgrphHgCodeNm") or "",
+            shape=it.get("tpgrphFrmCodeNm") or "",
+            land_m2_land=calc_num(it.get("lndpclAr")),
+            land_stdr_year=it.get("stdrYear") or "",
+        )
+    lp = calc_land_rows(landprice)
+    if lp:
+        p = lp[0]
+        land.update(price_per_m2=calc_num(p.get("pblntfPclnd")), price_year=p.get("stdrYear") or "")
+
+    land_m2 = calc_num((info or {}).get("buildingLandArea")) or land.get("land_m2_land")
+    if land_m2:
+        land["land_m2"] = round(land_m2, 2)
+        land["land_py"] = round(land_m2 / PYEONG, 1)
+    if land.get("price_per_m2"):
+        land["price_per_py"] = round(land["price_per_m2"] * PYEONG)
+        if land_m2:
+            land["price_total"] = round(land["price_per_m2"] * land_m2)
+
+    items = [x for x in ((reg or {}).get("items") or []) if isinstance(x, dict)]
+    items = [x for x in items if x.get("mainPurpsCdNm")] or items
+    main = None
+    for x in items:
+        if x.get("mainAtchGbCdNm") == "주건축물":
+            main = x
+            break
+    if main is None and items:
+        main = items[0]
+
+    bldg = {"found": bool(main)}
+    if main:
+        inf = info or {}
+        gross = calc_num(main.get("totArea")) or calc_num(main.get("totDongTotArea"))
+        arch = calc_num(main.get("archArea"))
+        plat = calc_num(main.get("platArea")) or land_m2
+        bcr = calc_num(main.get("bcRat"))
+        far = calc_num(main.get("vlRat"))
+        approval = calc_ymd(main.get("useAprDay"))
+        yr = approval[:4] if len(approval) >= 4 else ""
+        age = (year_now - int(yr)) if yr.isdigit() else None
+        park = calc_int(main.get("pkngCnt"))
+        if park is None:
+            park = (calc_int(main.get("indrAutoUtcnt")) or 0) + (calc_int(main.get("oudrAutoUtcnt")) or 0)
+            if not park:
+                park = calc_int(inf.get("parkingCapacity"))
+        bldg.update(
+            main_purpose=main.get("mainPurpsCdNm") or "",
+            etc_purpose=main.get("etcPurps") or "",
+            register_kind=main.get("regstrKindCdNm") or "",
+            permit=main.get("pmsnoGbCdNm") or "",
+            structure=main.get("strctCdNm") or "",
+            roof=main.get("roofCdNm") or "",
+            land_m2=round(plat, 2) if plat else None,
+            arch_m2=round(arch, 2) if arch else None,
+            arch_py=round(arch / PYEONG, 1) if arch else None,
+            gross_m2=round(gross, 2) if gross else None,
+            gross_py=round(gross / PYEONG, 1) if gross else None,
+            bcr=round(bcr, 2) if bcr is not None else calc_num(inf.get("buildingCoverage")),
+            far=round(far, 2) if far is not None else calc_num(inf.get("floorAreaRatio")),
+            floors_above=calc_int(main.get("grndFlrCnt")),
+            floors_below=calc_int(main.get("ugrndFlrCnt")),
+            height_m=calc_num(main.get("heit")),
+            households=calc_int(main.get("hhldCnt")),
+            families=calc_int(main.get("fmlyCnt")),
+            elevator=(calc_int(main.get("rideUseElvtCnt"))
+                      if main.get("rideUseElvtCnt") is not None else calc_int(inf.get("elevatorQuantity"))),
+            parking=park,
+            use_approval=approval,
+            approval_year=yr,
+            age=age,
+            road_address=main.get("newPlatPlc") or "",
+            source=(main.get("source") or (reg or {}).get("source") or ""),
+        )
+        road_w = max(calc_num(inf.get("frontRoadWidth")) or 0,
+                     calc_num(inf.get("rearRoadWidth")) or 0,
+                     calc_num(inf.get("leftRoadWidth")) or 0,
+                     calc_num(inf.get("rightRoadWidth")) or 0)
+        if road_w:
+            bldg["road_width_m"] = road_w
+
+    return {
+        "address": (search or {}).get("address") or "서울특별시 송파구 %s %s" % (dong, lot),
+        "road_address": bldg.get("road_address") or "",
+        "label": (search or {}).get("label") or "%s %s" % (dong, lot),
+        "pnu": (search or {}).get("pnu") or "",
+        "san": san,
+        "lat": calc_num((search or {}).get("lat")),
+        "lng": calc_num((search or {}).get("lng")),
+        "land": land,
+        "bldg": bldg,
+    }
+
+
+def calc_fetch_parcel(dong, lot, san):
+    """building0.com 에서 이 지번 자료를 모은다 → (payload, err, 비슷한 지번 안내)."""
+    s, err = calc_b0_json("/api/search.php", {"q": "%s %s" % (dong, lot)}, timeout=3.5)
+    if err:
+        return None, err, ""
+    cand = ((s or {}).get("building") or []) + ((s or {}).get("trade") or [])
+    cand = [x for x in cand if isinstance(x, dict) and x.get("pnu")]
+    if not cand:
+        return None, "not_found", ""
+    want_bun, want_ji = calc_split_lot(lot)
+    hit = None
+    for x in cand:
+        p = str(x.get("pnu") or "")
+        if p[-8:-4] == want_bun and p[-4:] == want_ji:
+            hit = x
+            break
+    if hit is None:
+        near = ", ".join(dict.fromkeys(
+            str(x.get("address") or x.get("label") or "").replace("서울특별시 송파구 ", "")
+            for x in cand[:3] if x.get("address") or x.get("label")))
+        return None, "not_found", near
+    pnu = str(hit["pnu"])
+    sig, bjd = pnu[:5], pnu[5:10]
+    bun, ji = pnu[-8:-4], pnu[-4:]
+    plat = "1" if san else "0"
+
+    params_reg = {"sigunguCd": sig, "bjdongCd": bjd, "platGbCd": plat, "bun": bun, "ji": ji}
+    info, e1 = calc_b0_json("/api/building-info.php", {"pnu": pnu}, timeout=3.0)
+    reg, e2 = calc_b0_json("/api/buildings.php", params_reg, timeout=3.0)
+    if not ((reg or {}).get("items")):
+        time.sleep(0.8)
+        reg, e2 = calc_b0_json("/api/buildings.php", dict(params_reg, refresh="1"), timeout=3.5)
+    lc, e3 = calc_b0_json("/api/landchar.php", {"pnu": pnu}, timeout=3.0)
+    lp, e4 = calc_b0_json("/api/landprice.php", {"pnu": pnu}, timeout=3.0)
+    if not ((lc or {}).get("items")) and not ((lp or {}).get("items")):
+        time.sleep(0.8)
+        lc, e3 = calc_b0_json("/api/landchar.php", {"pnu": pnu, "refresh": "1"}, timeout=3.0)
+        lp, e4 = calc_b0_json("/api/landprice.php", {"pnu": pnu, "refresh": "1"}, timeout=3.0)
+    info = (info or {}).get("data") if isinstance(info, dict) else None
+    payload = calc_parcel_payload(dong, lot, san, hit, info, reg,
+                                  (lc or {}).get("items"), (lp or {}).get("items"))
+
+    floors, e5 = calc_b0_json(
+        "/api/floors.php",
+        {"sigunguCd": sig, "bjdongCd": bjd, "platGbCd": plat, "bun": bun, "ji": ji},
+        timeout=3.0)
+    agg = {}
+    for x in [y for y in ((floors or {}).get("items") or []) if isinstance(y, dict)]:
+        label = x.get("flrNoNm") or ""
+        if not label:
+            continue
+        a = calc_num(x.get("area")) or 0
+        gb = x.get("flrGbCdNm") or ""
+        n = int(calc_num(x.get("flrNo")) or 0) if str(x.get("flrNo") or "").isdigit() else 0
+        cur = agg.setdefault((gb, n), {"floor": label, "area_m2": 0.0, "purposes": []})
+        cur["area_m2"] += a
+        p = x.get("mainPurpsCdNm") or ""
+        if p and p not in cur["purposes"]:
+            cur["purposes"].append(p)
+    flist = []
+    for k in sorted(agg.keys(), key=lambda kk: ({"지하": 0, "지상": 1, "옥탑": 2}.get(kk[0], 1), kk[1])):
+        v = agg[k]
+        flist.append({"floor": v["floor"],
+                      "area_m2": round(v["area_m2"], 2),
+                      "area_py": round(v["area_m2"] / PYEONG, 1),
+                      "purpose": ", ".join(v["purposes"])[:60]})
+    payload["floors"] = flist
+    payload["missing"] = [n for n, e in (("건축물대장", e2), ("토지특성", e3),
+                                        ("공시지가", e4), ("층별정보", e5)) if e]
+    if e2 and e3 and e4 and e1:
+        return None, ("rate_limited" if "rate_limited" in (e1, e2, e3, e4) else e1), ""
+    if payload["bldg"].get("found") is False and not payload["land"]:
+        return None, "not_found", ""
+    return payload, None, ""
+
+
+def calc_parcel_cache_get(key):
+    try:
+        rows = q("SELECT payload, fetched_at FROM lookups WHERE key=?", (key,))
+    except Exception:
+        return None, ""
+    if not rows:
+        return None, ""
+    try:
+        return json.loads(rows[0].get("payload") or "null"), (rows[0].get("fetched_at") or "")
+    except Exception:
+        return None, ""
+
+
+def calc_parcel_cache_put(key, payload):
+    try:
+        x("INSERT INTO lookups(key,payload,fetched_at) VALUES(?,?,?) "
+          "ON CONFLICT(key) DO UPDATE SET payload=excluded.payload, "
+          "fetched_at=excluded.fetched_at",
+          (key, json.dumps(payload, ensure_ascii=False), now_iso()))
+    except Exception:
+        app.logger.warning("지번 대장 캐시 저장 실패: %s", key)
+
+
+@app.get("/api/calc/parcel")
+def calc_parcel():
+    """?q=석촌동 157-4 → 공개 건축물대장·토지특성·공시지가·층별(90일 캐시)."""
+    init_db()
+    raw = clean(request.args.get("q"), 60)
+    fresh = (request.args.get("refresh") or "") == "1"
+    dong, lot, san = calc_parse_jibun(raw)
+    if not dong or not lot:
+        return jsonify(ok=False, error="지번을 '석촌동 157-4'처럼 동+번지로 입력해 주세요."), 400
+
+    key = "calc-parcel:%s %s%s" % (dong, lot, " 산" if san else "")
+    cached, cached_at = calc_parcel_cache_get(key)
+    want_bun, want_ji = calc_split_lot(lot)
+    if cached:
+        pnu = str(cached.get("pnu") or "")
+        if not pnu or pnu[-8:-4] != want_bun or pnu[-4:] != want_ji:
+            cached, cached_at = None, ""   # 다른 필지를 이 지번으로 저장해 둔 경우
+    age_days = None
+    if cached_at[:10]:
+        try:
+            age_days = (datetime.now(KST).date()
+                        - datetime.strptime(cached_at[:10], "%Y-%m-%d").date()).days
+        except ValueError:
+            age_days = None
+    if cached and not fresh and age_days is not None and age_days < CALC_PARCEL_TTL_DAYS:
+        out = dict(cached)
+        out.update(ok=True, cached=True, cached_at=cached_at[:10])
+        return jsonify(out)
+
+    payload, err, near = calc_fetch_parcel(dong, lot, san)
+    if payload:
+        today = datetime.now(KST).strftime("%Y-%m-%d")
+        calc_parcel_cache_put(key, payload)
+        out = dict(payload)
+        out.update(ok=True, cached=False, cached_at=today)
+        return jsonify(out)
+
+    if cached:
+        out = dict(cached)
+        out.update(ok=True, cached=True, cached_at=cached_at[:10], stale=True,
+                   error="공개 대장 서버가 잠시 응답을 제한했습니다. 저장해 둔 자료로 표시합니다.")
+        return jsonify(out)
+    if err == "not_found":
+        msg = "'%s %s' 공개 대장 자료를 찾지 못했습니다. 번지를 확인해 주세요." % (dong, lot)
+        if near:
+            msg += " (비슷한 지번: %s)" % near
+        return jsonify(ok=False, error=msg)
+    if err == "rate_limited":
+        return jsonify(ok=False,
+                       error="공개 대장 서버(building0.com)가 잠시 조회를 제한하고 있습니다. 1분 뒤 다시 조회해 주세요.")
+    return jsonify(ok=False, error="건축물대장 조회가 지연되었습니다. 잠시 후 다시 조회해 주세요.")
+
+
+# ---------------------------------------------------------------- 📸 사진 GPS → 주소
+# 사진에 찍힌 좌표를 주소로 바꾼다. 카카오(키 있을 때) → OpenStreetMap → 가까운 동 중심
+# 순서로 찾고, 결과는 워커 메모리에만 잠깐 둔다(사진 자체는 서버에 남기지 않는다).
+
+_rev_cache = {}
+_rev_lock = threading.Lock()
+REV_CACHE_MAX = 2000
+
+
+def _kakao_reverse(lat, lng):
+    if not KAKAO_REST_KEY:
+        return None
+    try:
+        r = requests.get("https://dapi.kakao.com/v2/local/geo/coord2address.json",
+                         params={"x": "%.7f" % lng, "y": "%.7f" % lat, "input_coord": "WGS84"},
+                         headers={"Authorization": "KakaoAK " + KAKAO_REST_KEY}, timeout=4)
+        if r.status_code != 200:
+            return None
+        docs = (r.json() or {}).get("documents") or []
+        if not docs:
+            return None
+        d0 = docs[0] or {}
+        jibun = ((d0.get("address") or {}).get("address_name")) or ""
+        road = ((d0.get("road_address") or {}).get("address_name")) or ""
+        name = jibun or road
+        if not name:
+            return None
+        return {"address": name, "road": road, "approx": False}
+    except Exception:
+        return None
+
+
+def _nominatim_reverse(lat, lng):
+    """OpenStreetMap 역지오코딩 — display_name은 거꾸로 붙어 오므로 주소 조각으로 다시 짠다."""
+    try:
+        r = requests.get("https://nominatim.openstreetmap.org/reverse",
+                         params={"lat": "%.7f" % lat, "lon": "%.7f" % lng,
+                                 "format": "jsonv2", "accept-language": "ko", "zoom": 18},
+                         headers={"User-Agent": NOMINATIM_UA}, timeout=6)
+        if r.status_code != 200:
+            return None
+        d = r.json() or {}
+        a = d.get("address") or {}
+        dong = (a.get("suburb") or a.get("quarter") or a.get("neighbourhood")
+                or a.get("village") or a.get("town") or "")
+        gu = a.get("city_district") or a.get("borough") or a.get("city") or a.get("county") or ""
+        road = a.get("road") or ""
+        num = a.get("house_number") or ""
+        road_full = ("%s %s" % (road, num)).strip() if road else ""
+        name = " ".join(x for x in (gu, dong) if x)
+        if road_full:
+            name = (name + " " + road_full).strip()
+        if not name:
+            name = _short_address(d.get("display_name") or "")
+        if not name:
+            return None
+        return {"address": name, "road": road_full, "dong": dong, "approx": False}
+    except Exception:
+        return None
+
+
+def _short_address(name):
+    """역지오코딩 주소를 폴더 이름으로 쓸 만큼만 줄인다('서울 송파구 삼전동 180-22')."""
+    s = re.sub(r"\s+", " ", str(name or "")).strip()
+    s = s.replace("대한민국", " ").strip()
+    s = re.sub(r"^(서울특별시|서울시)\s*", "서울 ", s)
+    parts = [p.strip(" ,") for p in s.split(",")]
+    parts = [p for p in parts if p and p not in ("대한민국", "South Korea")]
+    s = " ".join(parts) if parts else s
+    s = re.sub(r"^서울\s+", "", s)
+    return s.strip()
+
+
+def reverse_geocode(lat, lng):
+    """좌표 → {address, dong, road, approx}. 못 찾으면 가까운 동 중심으로 '○○동 부근'."""
+    try:
+        lat = float(lat)
+        lng = float(lng)
+    except (TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180) or (lat == 0 and lng == 0):
+        return None
+    key = "%.4f,%.4f" % (lat, lng)
+    with _rev_lock:
+        hit = _rev_cache.get(key)
+    if hit:
+        return dict(hit)
+
+    found = _kakao_reverse(lat, lng) or _nominatim_reverse(lat, lng)
+    out = None
+    if found:
+        addr = _short_address(found.get("address"))
+        dong = (found.get("dong") or parse_bjdong(addr)[0]
+                or parse_bjdong(found.get("road") or "")[0])
+        if addr:
+            out = {"address": addr, "dong": dong or "기타",
+                   "road": _short_address(found.get("road") or ""),
+                   "approx": bool(found.get("approx")), "lat": lat, "lng": lng}
+    if out is None:
+        best, best_d = "", 1e9
+        for name, (dlat, dlng) in DONG_CENTER.items():
+            d2 = (dlat - lat) ** 2 + (dlng - lng) ** 2
+            if d2 < best_d:
+                best, best_d = name, d2
+        if best and best_d ** 0.5 < 0.045:   # 약 5km 안 — 송파 밖 좌표까지 동 이름을 붙이지 않는다
+            out = {"address": "%s 부근(좌표 %.4f, %.4f)" % (best, lat, lng), "dong": best,
+                   "road": "", "approx": True, "lat": lat, "lng": lng}
+    if out is None:
+        out = {"address": "위치 정보 없음(좌표 %.4f, %.4f)" % (lat, lng), "dong": "좌표",
+               "road": "", "approx": True, "lat": lat, "lng": lng}
+    with _rev_lock:
+        if len(_rev_cache) > REV_CACHE_MAX:
+            _rev_cache.clear()
+        _rev_cache[key] = dict(out)
+    return out
+
+
+@app.post("/api/photo/geocode")
+def api_photo_geocode():
+    """사진 GPS 좌표들 → 주소. {points:[{lat,lon}…]} (한 번에 8곳까지)."""
+    body = request.get_json(silent=True) or {}
+    points = body.get("points") or []
+    if not isinstance(points, list):
+        return jsonify(ok=False, error="points 목록이 필요합니다."), 400
+    out = {}
+    for pt in points[:8]:
+        if not isinstance(pt, dict):
+            continue
+        lat, lon = pt.get("lat"), pt.get("lon")
+        try:
+            k = "%.4f,%.4f" % (float(lat), float(lon))
+        except (TypeError, ValueError):
+            continue
+        got = reverse_geocode(lat, lon)
+        if got:
+            out[k] = got
+    return jsonify(ok=True, results=out, count=len(out))
+
+
+# ---------------------------------------------------------------- 📸 매물 고르기
+# 사진 정리함이 '어느 매물에 붙일까' 고를 때 쓰는 목록. 손님 브리핑과 같은 키
+# (mine:{id} · article:{매물번호})를 써서, 여기서 붙인 사진이 브리핑에 그대로 뜬다.
+
+
+def photo_listing_candidates():
+    """사진을 붙일 수 있는 매물 — 내 매물(노출중) + 경쟁 매물(최신) + 주택(매물번호 1건)."""
+    out = []
+    try:
+        mine = listing_rows(0)
+    except Exception:
+        mine = []
+    for r in mine:
+        if str(r.get("status") or "") == LISTING_STATUS_GONE:
+            continue
+        art = article_no_text(r.get("source_url"))
+        out.append({
+            "key": "mine:%s" % r.get("id"), "src": "내 매물", "mine": True,
+            "name": clean(r.get("name"), 80), "addr": clean(r.get("addr"), 120),
+            "dong": clean(r.get("dong"), 20), "type": clean(r.get("type"), 20),
+            "trade": clean(r.get("trade"), 10), "price": clean(r.get("price"), 40),
+            "py": as_float(r.get("pyeong")), "article_no": art,
+        })
+    try:
+        latest = q("SELECT MAX(snap_date) AS d FROM competitors")
+        day = (latest[0].get("d") if latest else "") or ""
+        comps = q("SELECT * FROM competitors WHERE snap_date=? LIMIT 3000", (day,)) if day else []
+    except Exception:
+        comps = []
+    for r in comps:
+        if str(r.get("status") or COMP_STATUS_ON) == COMP_STATUS_GONE:
+            continue
+        no = clean(r.get("article_no"), 40)
+        if not no:
+            continue
+        out.append({
+            "key": "article:%s" % no, "src": clean(r.get("realtor"), 40) or "경쟁 매물",
+            "mine": False, "name": "", "addr": clean(r.get("addr"), 120),
+            "dong": clean(r.get("dong"), 20), "type": clean(r.get("type") or r.get("btype"), 20),
+            "trade": clean(r.get("trade"), 10), "price": clean(r.get("price"), 40),
+            "py": as_float(r.get("pyeong")), "article_no": no,
+        })
+    try:
+        houses = q("SELECT * FROM housing ORDER BY collect_date DESC, id DESC LIMIT 4000")
+    except Exception:
+        houses = []
+    seen = set()
+    for r in houses:
+        no = clean(r.get("article_no"), 40)
+        if not no or no in seen:
+            continue
+        seen.add(no)
+        if str(r.get("status") or HOUSE_STATUS_ON) == HOUSE_STATUS_GONE:
+            continue
+        out.append({
+            "key": "article:%s" % no, "src": "주택", "mine": False,
+            "name": clean(r.get("title"), 80), "addr": clean(r.get("addr"), 120),
+            "dong": clean(r.get("dong"), 20),
+            "type": clean(r.get("house_type"), 20), "trade": clean(r.get("deal"), 10),
+            "price": clean(r.get("price_txt"), 40), "py": as_float(r.get("area_py")),
+            "article_no": no,
+        })
+    return out
+
+
+def photo_counts(keys):
+    """키별로 사진첩에 붙어 있는 사진 수."""
+    keys = [k for k in (clean_property_key(v) for v in keys or []) if k][:PROPERTY_PHOTO_MAX_KEYS]
+    if not keys:
+        return {}
+    marks = ",".join("?" for _ in keys)
+    try:
+        rows = q("SELECT pkey, photos FROM property_photos WHERE pkey IN (%s)" % marks, tuple(keys))
+    except Exception:
+        return {}
+    out = {}
+    for r in rows:
+        try:
+            photos = json.loads(r.get("photos") or "[]")
+        except Exception:
+            photos = []
+        out[str(r.get("pkey"))] = len(photos) if isinstance(photos, list) else 0
+    return out
+
+
+@app.get("/api/photo/listings")
+def api_photo_listings():
+    """?q=매물번호·주소·물건명 → 사진을 붙일 매물 후보(내 매물 먼저, 25건까지)."""
+    init_db()
+    needle = _smart_norm_text(request.args.get("q"))
+    try:
+        cands = photo_listing_candidates()
+    except Exception:
+        app.logger.exception("사진 정리함 매물 목록 실패")
+        cands = []
+    picked = []
+    for it in cands:
+        if needle:
+            blob = _smart_norm_text(" ".join([
+                it.get("name") or "", it.get("addr") or "", it.get("dong") or "",
+                it.get("article_no") or "", it.get("price") or "", it.get("type") or "",
+                it.get("src") or ""]))
+            if needle not in blob:
+                continue
+        picked.append(it)
+        if len(picked) >= 25:
+            break
+    counts = photo_counts([it["key"] for it in picked])
+    for it in picked:
+        it["photos"] = counts.get(it["key"], 0)
+    return jsonify(ok=True, q=clean(request.args.get("q"), 60), total=len(picked), items=picked)
+
+
+@app.get("/photo")
+def photo_page():
+    """📸 매물사진 주소정리함 — 사진은 이 기기에서만 다룬다(서버에 원본을 올리지 않는다)."""
+    init_db()
+    return render_template("photo.html", admin=is_admin(),
+                           photos_max=SHARE_MAX_PHOTOS,
+                           photo_max_kb=int(SHARE_PHOTO_MAX_BYTES / 1024))
 
 
 # ---------------------------------------------------------------- 실행

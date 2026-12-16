@@ -1,0 +1,1923 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>리더스 상담·수지분석 계산기</title>
+<style>
+  :root {
+    --bg: #FBF9F4;
+    --card: #FFFFFF;
+    --ink: #162033;
+    --muted: #64748B;
+    --line: #E6E1D6;
+    --navy: #162033;
+    --gold: #B8934A;
+    --gold-bg: #FBF5E8;
+    --accent: #1D4ED8;
+    --good: #0F766E;
+    --warn: #B45309;
+    --warn-bg: #FEF3C7;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --display: "Do Hyeon", Pretendard, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0F172A;
+      --card: #1E293B;
+      --ink: #F1F5F9;
+      --muted: #94A3B8;
+      --line: #334155;
+      --navy: #0B1120;
+      --gold: #D4AF63;
+      --gold-bg: #292214;
+      --accent: #60A5FA;
+      --good: #2DD4BF;
+      --warn: #FBBF24;
+      --warn-bg: #3A2C10;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: Pretendard, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 12px 14px; }
+  .topbar {
+    background: var(--navy);
+    color: #fff;
+    padding: 12px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .topbar h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+  .topbar .sub { font-size: 11px; color: #CBD5E1; margin-top: 2px; }
+  .badge-gold {
+    background: rgba(184,147,74,0.22);
+    color: #F3D99B;
+    border: 1px solid rgba(184,147,74,0.45);
+    padding: 4px 8px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin: 12px 0;
+    background: var(--card);
+    padding: 4px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+  }
+  .tab-btn {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 9px 6px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .tab-btn.active { background: var(--navy); color: #fff; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 700;
+    margin: 0 0 10px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  @media (max-width: 560px) { .grid-3 { grid-template-columns: 1fr 1fr; } }
+  label.fld { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  input, select {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 14px;
+    font-family: inherit;
+  }
+  input.num { font-family: var(--mono); text-align: right; font-weight: 600; }
+  .btn {
+    border: 0;
+    border-radius: 9px;
+    padding: 10px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn-primary { background: var(--navy); color: #fff; }
+  .btn-gold { background: var(--gold); color: #fff; }
+  .btn-outline { background: transparent; border: 1px solid var(--line); color: var(--ink); }
+  .row-flex { display: flex; gap: 8px; align-items: flex-end; }
+
+  /* 자산/시세 표시부 */
+  .stat-box {
+    background: var(--gold-bg);
+    border: 1px solid rgba(184,147,74,0.35);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+  .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (min-width: 640px) { .stat-grid { grid-template-columns: repeat(4, 1fr); } }
+  .stat-item .k { font-size: 11px; color: var(--muted); }
+  .stat-item .v { font-size: 17px; font-weight: 800; font-family: var(--mono); margin-top: 2px; color: var(--ink); }
+  .stat-item .v.gold { color: var(--gold); }
+  .stat-item .u { font-size: 11px; font-weight: 600; color: var(--muted); margin-left: 2px; }
+
+  .seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    padding: 4px;
+    margin-bottom: 10px;
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 9px 6px; border-radius: 8px;
+    font-size: 12.5px; font-weight: 700; font-family: inherit; cursor: pointer;
+    line-height: 1.2;
+  }
+  .seg button.active { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .seg button small { display: block; font-size: 10px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+
+  .pill-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .pill {
+    padding: 6px 10px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .pill.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .pill-label { font-size: 11px; color: var(--muted); font-weight: 700; margin: 2px 0 6px; display: block; }
+
+  .list-item {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .list-item:last-child { border-bottom: 0; }
+  .list-main { min-width: 0; flex: 1; }
+  .list-price { font-weight: 800; font-size: 15px; font-family: var(--mono); }
+  .list-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .list-sub.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag-mine {
+    display: inline-block; background: var(--gold); color: #fff;
+    font-size: 10px; padding: 1px 5px; border-radius: 4px; margin-right: 4px; vertical-align: middle;
+  }
+  .tag-deal {
+    display: inline-block; background: var(--navy); color: #fff;
+    font-size: 10px; padding: 1px 5px; border-radius: 4px; margin-right: 4px; vertical-align: middle;
+  }
+  .note { font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+  .warnbox {
+    background: var(--warn-bg);
+    border: 1px solid rgba(180,83,9,.35);
+    color: var(--warn);
+    border-radius: 10px;
+    padding: 9px 11px;
+    font-size: 12px;
+    font-weight: 700;
+    margin-top: 8px;
+  }
+  .err { color: #DC2626; font-size: 12px; margin-top: 6px; font-weight: 600; }
+  .okmsg { color: var(--good); font-size: 12px; margin-top: 6px; font-weight: 600; }
+  .saved-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 9px; border-radius: 8px; background: var(--bg);
+    border: 1px solid var(--line); font-size: 12px; cursor: pointer;
+  }
+  .saved-chip .del { color: var(--muted); font-weight: 700; padding-left: 4px; }
+  .meta-line { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+  .src-badge {
+    display:inline-block; font-size:10px; font-weight:700; letter-spacing:.02em;
+    padding:2px 6px; border-radius:5px; border:1px solid var(--line); color:var(--muted);
+    margin-right:6px; vertical-align:middle;
+  }
+  .cmp { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .cmp .cell { border:1px solid var(--line); border-radius:11px; padding:9px 10px; background:var(--bg); }
+  .cmp .cell h4 { margin:0 0 4px; font-size:11px; color:var(--muted); font-weight:700; }
+  .cmp .cell .big { font-family:var(--mono); font-size:15px; font-weight:800; }
+  .cmp .cell .sub { font-size:11px; color:var(--muted); margin-top:2px; }
+
+  /* ── 대지 평당가 히어로 ── */
+  .pp-hero {
+    background: linear-gradient(180deg, var(--gold-bg), transparent 90%);
+    border: 1px solid rgba(184,147,74,.45);
+    border-radius: 12px;
+    padding: 13px 12px 11px;
+    text-align: center;
+    margin-bottom: 10px;
+  }
+  .pp-hero .k { font-size: 11px; letter-spacing: .1em; color: var(--gold); font-weight: 800; }
+  .pp-hero .v { font-family: var(--mono); font-size: 32px; font-weight: 800; line-height: 1.15; margin-top: 3px; letter-spacing: -.02em; }
+  .pp-hero .v .u { font-size: 12px; font-weight: 700; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
+  .pp-hero .sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  .pp-hero .sub b { color: var(--ink); }
+
+  /* ── 건축물대장 원장 ── */
+  .ledger { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 10px; background: var(--card); }
+  .ledger-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 10px 12px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .ledger-addr { font-weight: 800; font-size: 14px; letter-spacing: -.01em; }
+  .ledger-road { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .ledger-badge {
+    font-size: 10px; font-weight: 800; color: var(--gold); background: var(--gold-bg);
+    border: 1px solid rgba(184,147,74,.5); padding: 3px 7px; border-radius: 99px; white-space: nowrap;
+  }
+  .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 16px; margin: 0; padding: 12px; }
+  @media (max-width: 420px) { .kv { grid-template-columns: 1fr; } }
+  .kv-i { min-width: 0; }
+  .kv dt { font-size: 10.5px; color: var(--muted); font-weight: 700; letter-spacing: .01em; }
+  .kv dd { margin: 1px 0 0; font-size: 13.5px; font-weight: 700; word-break: break-all; }
+  .kv dd .dim { font-weight: 600; color: var(--muted); font-size: 11.5px; }
+  .kv dd .mono { font-family: var(--mono); }
+  .flr-wrap { border-top: 1px solid var(--line); }
+  .flr { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .flr th { text-align: left; font-size: 10.5px; color: var(--muted); font-weight: 700; padding: 6px 12px 2px; }
+  .flr td { padding: 4px 12px; border-top: 1px solid var(--line); }
+  .flr td.n { text-align: right; font-family: var(--mono); font-weight: 700; white-space: nowrap; }
+  .hint { font-size: 11.5px; color: var(--muted); margin-top: 7px; line-height: 1.55; }
+  .hint b { color: var(--ink); }
+  .act-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  @media (min-width: 620px) { .act-row { grid-template-columns: repeat(3, 1fr); } }
+  .act-row .btn-primary { grid-column: 1 / -1; }
+  @media (min-width: 620px) { .act-row .btn-primary { grid-column: auto; } }
+
+  /* ── 상담 브리핑 시트 ── */
+  .modal { position: fixed; inset: 0; background: rgba(8,12,22,.6); display: none; z-index: 60; align-items: flex-end; justify-content: center; }
+  .modal.open { display: flex; }
+  .sheet {
+    background: var(--card); width: 100%; max-width: 780px; max-height: 93vh;
+    border-radius: 18px 18px 0 0; display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 -10px 34px rgba(0,0,0,.34);
+  }
+  @media (min-width: 780px) { .sheet { border-radius: 18px; margin: 3vh auto; max-height: 92vh; } }
+  .sheet-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; background: var(--navy); color: #fff; }
+  .sheet-brand { font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+  .sheet-brand span { color: var(--gold); }
+  .xbtn { border: 0; background: rgba(255,255,255,.12); color: #fff; width: 30px; height: 30px; border-radius: 50%; font-size: 14px; cursor: pointer; }
+  .sheet-body { overflow-y: auto; padding: 16px 14px 20px; -webkit-overflow-scrolling: touch; }
+  .sheet-actions { display: flex; gap: 8px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--card); }
+  .sheet-actions .btn { flex: 1; }
+
+  .bp-head { text-align: center; padding-bottom: 12px; border-bottom: 3px double var(--gold); margin-bottom: 14px; }
+  .bp-head .t { font-family: var(--display); font-size: 24px; letter-spacing: .02em; color: var(--ink); }
+  .bp-head .a { font-size: 13.5px; font-weight: 700; margin-top: 4px; }
+  .bp-head .d { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .bp-sec { margin-bottom: 16px; }
+  .bp-h { display: flex; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 800; letter-spacing: .08em; color: var(--gold); margin-bottom: 8px; }
+  .bp-h::before { content: ""; width: 16px; height: 2px; background: var(--gold); border-radius: 2px; }
+  .bp-rows { border-top: 1px solid var(--line); }
+  .bp-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .bp-row .k { color: var(--muted); font-weight: 600; flex: 0 0 auto; }
+  .bp-row .v { font-weight: 700; text-align: right; word-break: break-all; }
+  .bp-row .v.mono { font-family: var(--mono); }
+  .bp-hero { background: var(--gold-bg); border: 1px solid rgba(184,147,74,.45); border-radius: 12px; padding: 12px; text-align: center; margin-bottom: 10px; }
+  .bp-hero .k { font-size: 10.5px; font-weight: 800; letter-spacing: .1em; color: var(--gold); }
+  .bp-hero .v { font-family: var(--mono); font-size: 27px; font-weight: 800; margin-top: 2px; letter-spacing: -.02em; }
+  .bp-hero .v .u { font-size: 11.5px; color: var(--muted); margin-left: 3px; }
+  .bp-hero .sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  .bp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .bp-cell { border: 1px solid var(--line); border-radius: 11px; padding: 9px 10px; background: var(--bg); }
+  .bp-cell .k { font-size: 10.5px; color: var(--muted); font-weight: 700; }
+  .bp-cell .v { font-family: var(--mono); font-size: 16px; font-weight: 800; margin-top: 2px; }
+  .bp-cell .v.gold { color: var(--gold); }
+  .bp-cell .s { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+  .bp-foot { margin-top: 6px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--bg); }
+  .bp-foot .t { font-size: 12px; font-weight: 800; margin-bottom: 4px; }
+  .bp-foot .c { font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+  .bp-warn { font-size: 10.5px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+
+  /* ── 토스트 ── */
+  .toast {
+    position: fixed; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+    background: var(--navy); color: #fff; font-size: 12.5px; font-weight: 700;
+    padding: 10px 16px; border-radius: 99px; box-shadow: 0 6px 20px rgba(0,0,0,.3);
+    transition: opacity .2s, transform .2s; z-index: 80; max-width: 88vw; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .copyarea { width: 100%; min-height: 260px; font-family: var(--mono); font-size: 12px; line-height: 1.6; }
+  .copytext {
+    margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg);
+    font-family: Pretendard, -apple-system, sans-serif; font-size: 12.5px; line-height: 1.65;
+    white-space: pre-wrap; word-break: break-word; color: var(--ink);
+    -webkit-user-select: text; user-select: text;
+  }
+
+  /* ── 리더스 홈 도구 줄 ──
+     2026-12-16 리더스 홈 안으로 들어오면서 붙은 줄. 매물판·사진정리함과 같은 자리에
+     같은 이름으로 두어 어느 화면에서든 같은 자리에서 오갈 수 있게 한다. */
+  .tooldock{
+    display:flex; align-items:center; gap:6px; padding:8px 12px;
+    background:var(--navy); border-bottom:1px solid rgba(255,255,255,.12);
+    overflow-x:auto; scrollbar-width:none;
+  }
+  .tooldock::-webkit-scrollbar{display:none}
+  .tooldock a{
+    flex:0 0 auto; font-size:12.5px; font-weight:700; text-decoration:none;
+    color:#cfd8ea; border:1px solid rgba(255,255,255,.2); border-radius:999px;
+    padding:6px 11px; white-space:nowrap;
+  }
+  .tooldock a.on{background:var(--gold); color:#16202f; border-color:var(--gold)}
+  .tooldock a.back{border-color:transparent; color:#9fb0cc; padding-left:4px}
+</style>
+</head>
+<body>
+<nav class="tooldock" aria-label="리더스 홈 도구">
+  <a class="back" href="/">← 매물판</a>
+  <a class="on" href="/calc" aria-current="page">🧮 수지분석</a>
+  <a href="/photo">📸 사진정리함</a>
+</nav>
+<div class="topbar">
+  <div>
+    <h1>리더스 상담·수지분석 계산기</h1>
+    <div class="sub" id="dbMeta">빌라·다세대 정밀 시세 · 지번 신축 수지분석</div>
+  </div>
+  <span class="badge-gold">리더스부동산 × 행정사</span>
+</div>
+
+<div class="wrap">
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('market', this)">📊 송파 시세</button>
+    <button class="tab-btn" onclick="switchTab('feasibility', this)">🏗️ 신축 수지분석</button>
+    <button class="tab-btn" onclick="switchTab('quick', this)">🧮 평당·관리비</button>
+  </div>
+
+  <!-- ============ TAB 1: 송파 정밀 시세 ============ -->
+  <div id="tab-market" class="panel active">
+
+    <div class="card">
+      <div class="card-title">
+        <span>🏗️ 대지 평당가 바로 계산</span>
+        <span class="meta-line">단독·다가구·구축 빌라</span>
+      </div>
+      <div class="note" style="margin-top:0;margin-bottom:8px">
+        단독·다가구·노후 빌라는 <b>전용 평당가보다 대지 평당가</b>가 기준입니다. 지번을 넣으면 공개 건축물대장에서 대지면적을 가져와 바로 계산합니다.
+      </div>
+      <div class="row-flex" style="margin-bottom:8px">
+        <div style="flex:1">
+          <label class="fld">송파구 지번</label>
+          <input id="qJibun" placeholder="예: 석촌동 157-4">
+        </div>
+        <button class="btn btn-primary" onclick="quickLandPp()">대지 조회</button>
+      </div>
+      <div id="qPpOut"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>조건 선택</span>
+        <span class="meta-line" id="asOfText"></span>
+      </div>
+      <div class="grid-3" style="margin-bottom:10px">
+        <div>
+          <label class="fld">동</label>
+          <select id="mDong" onchange="S.dong=this.value;loadSise()">
+            <option value="송파 전체">송파 전체</option>
+          </select>
+        </div>
+        <div>
+          <label class="fld">매물 유형</label>
+          <select id="mType" onchange="S.type=this.value;loadSise()">
+            <option value="빌라·다세대">빌라·다세대</option>
+            <option value="다가구·단독">다가구·단독</option>
+            <option value="상가">상가</option>
+            <option value="사무실">사무실</option>
+            <option value="건물">건물</option>
+            <option value="오피스텔">오피스텔</option>
+            <option value="전체">전체</option>
+          </select>
+        </div>
+        <div>
+          <label class="fld">거래 구분</label>
+          <select id="mTrade" onchange="S.trade=this.value;loadSise()">
+            <option value="매매">매매</option>
+            <option value="전세">전세</option>
+            <option value="월세">월세</option>
+          </select>
+        </div>
+      </div>
+
+      <span class="pill-label">전용면적 평수대</span>
+      <div class="pill-row" id="pyRow"></div>
+
+      <div class="seg" id="basisSeg">
+        <button class="active" data-basis="deal" onclick="setBasis('deal')">국토부 실거래가<small id="basisDealSub">신고된 실제 거래</small></button>
+        <button data-basis="listing" onclick="setBasis('listing')">매물 호가<small>리더스 DB 매물</small></button>
+      </div>
+
+      <div id="dealFilters">
+        <span class="pill-label">준공연도</span>
+        <div class="pill-row" id="ageRow"></div>
+        <span class="pill-label">대지권면적 평수대 <span style="font-weight:600">(매매 실거래)</span></span>
+        <div class="pill-row" id="landRow"></div>
+      </div>
+
+      <div id="listingFilters" style="display:none">
+        <span class="pill-label">방향</span>
+        <div class="pill-row" id="dirRow"></div>
+        <span class="pill-label">층</span>
+        <div class="pill-row" id="flRow"></div>
+        <div class="note" style="margin-top:-4px">방향은 국토부 실거래 신고 항목이 아니라 매물 호가에만 있습니다.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span id="basisTitle">국토부 실거래가 기준</span>
+        <span class="meta-line" id="basisMeta"></span>
+      </div>
+
+      <div class="stat-box">
+        <div class="stat-grid">
+          <div class="stat-item"><div class="k">표본 수</div><div class="v" id="sCount">-</div></div>
+          <div class="stat-item"><div class="k" id="sPerPyLabel">전용평당가(중위)</div><div class="v gold" id="sPerPy">-</div></div>
+          <div class="stat-item"><div class="k">대지권평당가(중위)</div><div class="v gold" id="sPerLand">-</div></div>
+          <div class="stat-item"><div class="k" id="sMedLabel">중위 금액</div><div class="v" id="sMed">-</div></div>
+        </div>
+      </div>
+      <div id="dealWarn"></div>
+      <div class="meta-line" id="periodText"></div>
+
+      <div class="cmp" style="margin-top:10px">
+        <div class="cell">
+          <h4>실거래가 (국토부)</h4>
+          <div class="big" id="cmpDealPer">-</div>
+          <div class="sub" id="cmpDealN">-</div>
+        </div>
+        <div class="cell">
+          <h4>매물 호가 (리더스 DB)</h4>
+          <div class="big" id="cmpListPer">-</div>
+          <div class="sub" id="cmpListN">-</div>
+        </div>
+      </div>
+      <div class="note">호가는 같은 조건(동·유형·전용평수대·거래)의 매물 기준이며, 방향·층은 호가 필터에서만 좁힐 수 있습니다.</div>
+      <div class="note" id="cmpGap"></div>
+      <div id="landHint"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span id="listTitle">표본 예시 (최대 30건)</span></div>
+      <div id="siseList"><div class="note">불러오는 중...</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>자료 기준</span></div>
+      <div class="note" id="srcNote"></div>
+    </div>
+  </div>
+
+  <!-- ============ TAB 2: 지번 신축 수지분석 ============ -->
+  <div id="tab-feasibility" class="panel">
+    <div class="card">
+      <div class="card-title">
+        <span>0. 신축 실거래 기준값 (송파 5년 이내 · 연립·다세대 매매)</span>
+      </div>
+      <div id="nbrBox" class="note">국토부 실거래가 자료가 아직 연결되지 않아 <b>신축 실거래 기준값</b>은 비어 있습니다. 공공데이터포털 인증키를 연결하면 이 자리에 신축(준공 5년 이내) 전용평당가가 채워지고, 아래 <b>4. 수지분석 결과</b>에 ‘신축 시세 대비’가 함께 나옵니다. 그 전까지는 매입가·공시지가·임대 가정치로만 계산합니다.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>1. 지번 조회 · 건축물대장</span><span class="meta-line" id="parcelSrc"></span></div>
+      <div class="row-flex" style="margin-bottom:6px">
+        <div style="flex:1">
+          <label class="fld">송파구 지번 입력</label>
+          <input id="fJibun" placeholder="예: 석촌동 157-4 또는 삼전동 180-22" value="석촌동 157-4">
+        </div>
+        <button class="btn btn-primary" onclick="lookupParcel()">대지 · 대장 조회</button>
+      </div>
+      <div id="parcelMsg" class="note"></div>
+
+      <div id="bldgCard" class="ledger" style="display:none">
+        <div class="ledger-head">
+          <div style="min-width:0">
+            <div class="ledger-addr" id="bAddr">-</div>
+            <div class="ledger-road" id="bRoad">-</div>
+          </div>
+          <span class="ledger-badge" id="bBadge">건축물대장</span>
+        </div>
+        <div class="stat-box" style="margin:0;border:0;border-radius:0">
+          <div class="stat-grid">
+            <div class="stat-item"><div class="k">대지면적</div><div class="v" id="bLand">-</div></div>
+            <div class="stat-item"><div class="k">기존 연면적</div><div class="v" id="bGross">-</div></div>
+            <div class="stat-item"><div class="k">건폐율 · 용적률</div><div class="v" id="bBcrFar">-</div></div>
+            <div class="stat-item"><div class="k">사용승인 · 경과</div><div class="v gold" id="bApr">-</div></div>
+          </div>
+        </div>
+        <dl class="kv" id="bKv"></dl>
+        <div class="flr-wrap" id="bFloorWrap" style="display:none">
+          <table class="flr">
+            <thead><tr><th>층</th><th>주용도</th><th style="text-align:right">면적</th></tr></thead>
+            <tbody id="bFloorBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top:12px">
+        <div>
+          <label class="fld">대지면적 (㎡)</label>
+          <input class="num" type="number" id="fLandM2" value="578" oninput="syncLand('m2')">
+        </div>
+        <div>
+          <label class="fld">대지면적 (평)</label>
+          <input class="num" type="number" id="fLandPy" value="174.8" oninput="syncLand('py')">
+        </div>
+        <div>
+          <label class="fld">용도지역 (서울시 조례)</label>
+          <select id="fZone" onchange="applyZone()">
+            <option value="200,60,5">제2종일반주거 (60/200%)</option>
+            <option value="250,50,6">제3종일반주거 (50/250%)</option>
+            <option value="150,60,4">제1종일반주거 (60/150%)</option>
+            <option value="400,60,7">준주거지역 (60/400%)</option>
+            <option value="800,60,10">일반상업지역 (60/800%)</option>
+            <option value="1000,60,11">중심상업지역 (60/1000%)</option>
+            <option value="600,60,9">근린상업지역 (60/600%)</option>
+            <option value="100,50,1">제1종전용주거 (50/100%)</option>
+            <option value="120,40,2">제2종전용주거 (40/120%)</option>
+            <option value="50,20,16">자연녹지지역 (20/50%)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top:8px">
+        <div>
+          <label class="fld">적용 건폐율 (%)</label>
+          <input class="num" type="number" id="fBcr" value="60" oninput="calcFeasibility()">
+        </div>
+        <div>
+          <label class="fld">적용 용적률 (%)</label>
+          <input class="num" type="number" id="fFar" value="200" oninput="calcFeasibility()">
+        </div>
+        <div>
+          <label class="fld">전용률 (%)</label>
+          <input class="num" type="number" id="fEff" value="78" oninput="calcFeasibility()">
+        </div>
+      </div>
+      <div class="hint" id="zoneHint">「국토의 계획 및 이용에 관한 법률 시행령」 제84조·제85조와 「서울특별시 도시계획 조례」 제44조·제48조(2026. 7. 13. 시행) 상한입니다. 상업지역은 서울도심 적용 시 더 낮고, 지구단위계획·경관지구·일조사선은 별도로 적용됩니다.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>2. 매입가 · 대지 평당가</span><span class="meta-line" id="ppLandMeta"></span></div>
+      <div class="pp-hero">
+        <div class="k">대 지   평 당 가</div>
+        <div class="v"><span id="ppBig">-</span><span class="u">만원/평</span></div>
+        <div class="sub" id="ppSub">대지면적과 매입가를 넣으면 자동 계산됩니다</div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label class="fld">매입가 (만원)</label>
+          <input class="num" type="number" id="fBuyPrice" value="750000" oninput="onBuyInput()">
+        </div>
+        <div>
+          <label class="fld">대지 평당가 (만원/평)</label>
+          <input class="num" type="number" id="fLandPp" value="4290" step="1" oninput="onPpInput()">
+        </div>
+      </div>
+      <div class="hint" id="ppHint">매입가와 대지 평당가는 서로 자동으로 맞춰집니다. 어느 쪽에 넣어도 됩니다.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>3. 신축 유형 &amp; 임대 가정</span></div>
+      <div class="pill-row">
+        <button class="pill active" id="modeVilla" onclick="setBuildMode('villa')">🏠 빌라 (다세대·다가구)</button>
+        <button class="pill" id="modeRetail" onclick="setBuildMode('retail')">🏢 근생건물 (상가·사무실)</button>
+      </div>
+
+      <div id="villaInputs">
+        <div class="grid-3">
+          <div>
+            <label class="fld">세대당 전용평수 (평)</label>
+            <input class="num" type="number" id="vUnitPy" value="12" oninput="calcFeasibility()">
+          </div>
+          <div>
+            <label class="fld">세대당 월세 (만원)</label>
+            <input class="num" type="number" id="vUnitRent" value="120" oninput="calcFeasibility()">
+          </div>
+          <div>
+            <label class="fld">세대당 보증금 (만원)</label>
+            <input class="num" type="number" id="vUnitDep" value="3000" oninput="calcFeasibility()">
+          </div>
+        </div>
+        <div class="grid-2" style="margin-top:8px">
+          <div>
+            <label class="fld">세대당 관리비 (만원/월)</label>
+            <input class="num" type="number" id="vUnitMgmt" value="8" oninput="calcFeasibility()">
+          </div>
+          <div>
+            <label class="fld">세대별 평수 프리셋</label>
+            <select onchange="if(this.value){document.getElementById('vUnitPy').value=this.value;calcFeasibility();}">
+              <option value="">직접 입력</option>
+              <option value="7">원룸 (7평)</option>
+              <option value="10">1.5룸 (10평)</option>
+              <option value="12" selected>투룸 (12평)</option>
+              <option value="18">쓰리룸 (18평)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div id="retailInputs" style="display:none">
+        <div class="grid-3" style="margin-bottom:8px">
+          <div>
+            <label class="fld">건물 기준</label>
+            <select id="rGrade" onchange="applyRetailPreset()">
+              <option value="new" selected>신축 (신축 프리미엄)</option>
+              <option value="mid">일반 · 준신축 (송파 중위)</option>
+              <option value="custom">직접 입력</option>
+            </select>
+          </div>
+          <div>
+            <label class="fld">엘리베이터 (E/V)</label>
+            <select id="rEv" onchange="applyRetailPreset()">
+              <option value="yes" selected>있음 (상층부 유지)</option>
+              <option value="no">없음 (3층↑ 감액)</option>
+            </select>
+          </div>
+          <div>
+            <label class="fld">지하층 임대</label>
+            <select id="rHasB1" onchange="calcFeasibility()">
+              <option value="no" selected>지하 미포함</option>
+              <option value="yes">지하 1층 포함</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label class="fld">1층 평당 월세 (가장 비쌈 · 만원)</label>
+            <input class="num" type="number" id="r1fRent" value="22" step="0.5" oninput="setCustomRetail();calcFeasibility()">
+          </div>
+          <div>
+            <label class="fld">2층 평당 월세 (2순위 · 만원)</label>
+            <input class="num" type="number" id="r2fRent" value="11" step="0.5" oninput="setCustomRetail();calcFeasibility()">
+          </div>
+        </div>
+        <div class="grid-2" style="margin-top:8px">
+          <div>
+            <label class="fld">3층↑ 평당 월세 (만원)</label>
+            <input class="num" type="number" id="r3fRent" value="9.5" step="0.5" oninput="setCustomRetail();calcFeasibility()">
+          </div>
+          <div>
+            <label class="fld">지하 1층 평당 월세 (만원)</label>
+            <input class="num" type="number" id="rB1Rent" value="8" step="0.5" oninput="setCustomRetail();calcFeasibility()">
+          </div>
+        </div>
+        <div class="grid-2" style="margin-top:8px">
+          <div>
+            <label class="fld">전용 평당 관리비 (만원/월)</label>
+            <input class="num" type="number" id="rMgmtPerPy" value="1.0" step="0.1" oninput="calcFeasibility()">
+          </div>
+          <div>
+            <label class="fld">보증금 (월세의 몇 배)</label>
+            <input class="num" type="number" id="rDepMult" value="12" oninput="calcFeasibility()">
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
+        <div>
+          <label class="fld">토지비 평당 (만원)</label>
+          <input class="num" type="number" id="fLandCostShow" value="4290" readonly style="opacity:.72">
+        </div>
+        <div>
+          <label class="fld">신축 공사비 평당 (만원)</label>
+          <input class="num" type="number" id="fBuildCostPy" value="850" oninput="calcFeasibility()">
+        </div>
+      </div>
+      <div class="hint">토지비 평당은 위 <b>대지 평당가</b>를 그대로 씁니다.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>4. 예상 건축규모 · 수지분석 결과</span>
+        <span class="meta-line" id="resMeta"></span>
+      </div>
+      <div class="stat-box">
+        <div class="stat-grid">
+          <div class="stat-item"><div class="k">예상 층수 / 높이</div><div class="v" id="outFloors">-</div></div>
+          <div class="stat-item"><div class="k">예상 연면적(지상)</div><div class="v" id="outGross">-</div></div>
+          <div class="stat-item"><div class="k">총 전용면적</div><div class="v" id="outNet">-</div></div>
+          <div class="stat-item"><div class="k" id="outUnitsLabel">예상 세대(방)수</div><div class="v gold" id="outUnits">-</div></div>
+        </div>
+      </div>
+      <div class="stat-grid" style="margin-top:8px">
+        <div class="stat-item"><div class="k">월 임대수익</div><div class="v gold" id="outMonthRent">-</div></div>
+        <div class="stat-item"><div class="k">월 관리비 합계</div><div class="v" id="outMonthMgmt">-</div></div>
+        <div class="stat-item"><div class="k">총 임대보증금</div><div class="v" id="outTotalDep">-</div></div>
+        <div class="stat-item"><div class="k">연 수익률 (Cap Rate)</div><div class="v gold" id="outYield">-</div></div>
+      </div>
+      <div class="note" id="outNbr" style="margin-top:8px;padding:8px 10px;background:var(--bg);border-radius:8px;border:1px solid var(--line);display:none"></div>
+      <div class="note" id="outFloorBreakdown" style="margin-top:8px;padding:8px 10px;background:var(--bg);border-radius:8px;border:1px solid var(--line);display:none"></div>
+      <div class="note" id="outCostNote"></div>
+
+      <div class="act-row">
+        <button class="btn btn-primary" onclick="openBrief()">📋 상담 브리핑 자료 보기</button>
+        <button class="btn btn-gold" onclick="copyBrief()">💬 카톡용 요약 복사</button>
+        <button class="btn btn-outline" onclick="saveAnalysis()">기록 저장</button>
+      </div>
+
+      <div class="note">※ 「국토계획법」 및 「서울특별시 도시계획 조례」 용적률·건폐율 상한 기준 추정치이며, 실제 설계 시 일조권 사선제한·주차대수(대지면적·가구수)·도로 폭에 따라 달라집니다.</div>
+    </div>
+
+    <div class="card" id="savedCard" style="display:none">
+      <div class="card-title"><span>저장한 지번 수지분석</span></div>
+      <div id="savedList" class="pill-row"></div>
+    </div>
+  </div>
+
+  <!-- ============ TAB 3: 평당·관리비 빠른계산 ============ -->
+  <div id="tab-quick" class="panel">
+    <div class="card">
+      <div class="card-title"><span>상가 층별·E/V·신축 기준 빠른 적용</span></div>
+      <div class="grid-3" style="margin-bottom:8px">
+        <div>
+          <label class="fld">층수</label>
+          <select id="qFloor" onchange="applyQuickPreset()">
+            <option value="1f" selected>1층 (가장 비쌈)</option>
+            <option value="2f">2층 (2순위)</option>
+            <option value="3f">3층 이상</option>
+            <option value="b1">지하층</option>
+          </select>
+        </div>
+        <div>
+          <label class="fld">엘리베이터 (E/V)</label>
+          <select id="qEv" onchange="applyQuickPreset()">
+            <option value="yes" selected>있음</option>
+            <option value="no">없음</option>
+          </select>
+        </div>
+        <div>
+          <label class="fld">건물 연식</label>
+          <select id="qAge" onchange="applyQuickPreset()">
+            <option value="new" selected>신축 (신축 기준)</option>
+            <option value="mid">준신축 · 일반</option>
+            <option value="old">구축</option>
+          </select>
+        </div>
+      </div>
+      <div class="note" id="qPresetNote" style="margin-bottom:10px"></div>
+
+      <div class="card-title" style="margin-top:8px"><span>전용면적(평 ↔ ㎡) · 평당 임대료 계산</span></div>
+      <div class="grid-2">
+        <div>
+          <label class="fld">전용면적 (평)</label>
+          <input class="num" type="number" id="qPy" value="25" oninput="syncQuick('py')">
+        </div>
+        <div>
+          <label class="fld">전용면적 (㎡)</label>
+          <input class="num" type="number" id="qM2" value="82.6" oninput="syncQuick('m2')">
+        </div>
+      </div>
+      <div class="grid-3" style="margin-top:8px">
+        <div>
+          <label class="fld">평당 월세 (만원)</label>
+          <input class="num" type="number" id="qRentPerPy" value="7" oninput="calcQuick()">
+        </div>
+        <div>
+          <label class="fld">평당 관리비 (만원)</label>
+          <input class="num" type="number" id="qMgmtPerPy" value="0.8" step="0.1" oninput="calcQuick()">
+        </div>
+        <div>
+          <label class="fld">보증금 배수 (개월)</label>
+          <input class="num" type="number" id="qDepMult" value="12" oninput="calcQuick()">
+        </div>
+      </div>
+      <div class="stat-box" style="margin-top:10px">
+        <div class="stat-grid">
+          <div class="stat-item"><div class="k">예상 월세</div><div class="v gold" id="qOutRent">-</div></div>
+          <div class="stat-item"><div class="k">예상 관리비</div><div class="v" id="qOutMgmt">-</div></div>
+          <div class="stat-item"><div class="k">월세+관리비</div><div class="v" id="qOutTotal">-</div></div>
+          <div class="stat-item"><div class="k">예상 보증금</div><div class="v" id="qOutDep">-</div></div>
+        </div>
+      </div>
+      <div class="note" id="qFeeNote"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 상담 브리핑 시트 ============ -->
+<div id="briefModal" class="modal" onclick="if(event.target===this)closeBrief()">
+  <div class="sheet">
+    <div class="sheet-top">
+      <div class="sheet-brand">리더스부동산 <span>×</span> 리더스행정사 · 상담 브리핑</div>
+      <button class="xbtn" onclick="closeBrief()">✕</button>
+    </div>
+    <div class="sheet-body" id="briefBody"></div>
+    <div class="sheet-actions">
+      <button class="btn btn-gold" onclick="copyBrief()">💬 카톡용 요약 복사</button>
+      <button class="btn btn-outline" onclick="closeBrief()">닫기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 복사 시트 (이 화면에는 클립보드 API가 없어 직접 선택·복사) ============ -->
+<div id="copyModal" class="modal" onclick="if(event.target===this)closeCopy()">
+  <div class="sheet">
+    <div class="sheet-top">
+      <div class="sheet-brand">카톡·문자에 붙여넣을 내용</div>
+      <button class="xbtn" onclick="closeCopy()">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="hint" id="copyStatus" style="margin-top:0;margin-bottom:8px"></div>
+      <pre class="copytext" id="copyText" onclick="selectCopy()"></pre>
+    </div>
+    <div class="sheet-actions">
+      <button class="btn btn-primary" onclick="selectCopy()">글 전체 선택</button>
+      <button class="btn btn-outline" onclick="closeCopy()">닫기</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>window.initialData = {{ initial|tojson }};</script>
+<script>
+const initData = window.initialData || { as_of: "-", total: 0, sources: {}, molit: { available: false } };
+const PY = 3.305785;
+let buildMode = "villa";
+let newbuildRef = null;
+let parcel = null;         // 마지막 지번 조회 결과(건축물대장·토지)
+let buyTouched = false;    // 매입가를 손으로 넣었는지
+let RES = null;            // 마지막 수지분석 결과
+let qParcel = null;        // 시세 탭 빠른 대지평당가 조회 결과
+
+const S = {
+  basis: "deal",
+  dong: "송파 전체",
+  type: "빌라·다세대",
+  trade: "매매",
+  py: "all",
+  age: "all",
+  land: "all",
+  dir: "all",
+  fl: "전체"
+};
+
+const PY_BANDS = [["all","전체"],["py5","~5평"],["py10","5~10평"],["py15","10~15평"],["py20","15~20평"],["py30","20~30평"],["py99","30평↑"]];
+const AGE_BANDS = [["all","전체"],["new","5년 이내(신축)"],["mid","5~15년(준신축)"],["old","15년 이상(구축)"]];
+const LAND_BANDS = [["all","전체"],["l3","~3평"],["l5","3~5평"],["l8","5~8평"],["l99","8평↑"]];
+const DIR_BANDS = [["all","전체"],["south","남향계열"],["ew","동·서향"],["north","북향계열"]];
+const FL_BANDS = [["전체","전체 층"],["지하","지하"],["1층","1층"],["2층","2층"],["3층↑","3층↑"]];
+
+// 서울특별시 도시계획 조례 제44조(건폐율)·제48조(용적률) 상한 — [용적률, 건폐율, 옵션값]
+const ZONE_MAP = {
+  "제1종전용주거지역": ["100","50","1"],
+  "제2종전용주거지역": ["120","40","2"],
+  "제1종일반주거지역": ["150","60","4"],
+  "제2종일반주거지역": ["200","60","5"],
+  "제3종일반주거지역": ["250","50","6"],
+  "준주거지역": ["400","60","7"],
+  "근린상업지역": ["600","60","9"],
+  "일반상업지역": ["800","60","10"],
+  "중심상업지역": ["1000","60","11"],
+  "자연녹지지역": ["50","20","16"]
+};
+
+/* ---------------- 공통 숫자/문자 ---------------- */
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function fmt1(v) {
+  if (v === null || v === undefined || isNaN(v)) return "-";
+  return Number(v).toFixed(1).replace(/\.0$/, "");
+}
+function fmt2(v) {
+  if (v === null || v === undefined || isNaN(v)) return "-";
+  return Number(v).toLocaleString("ko-KR", { maximumFractionDigits: 1 });
+}
+function fmtMan(n) {
+  if (n === null || n === undefined || isNaN(n)) return "-";
+  const v = Math.round(n);
+  const neg = v < 0 ? "-" : "";
+  const a = Math.abs(v);
+  if (a >= 10000) {
+    const e = Math.floor(a / 10000);
+    const r = a % 10000;
+    return neg + (r ? `${e}억 ${r.toLocaleString("ko-KR")}` : `${e}억`);
+  }
+  return neg + a.toLocaleString("ko-KR") + "만";
+}
+function wonLabel(man) {              // 만원 → "75억 2,000만원"
+  if (man === null || man === undefined || isNaN(man)) return "-";
+  const v = Math.round(man);
+  const sign = v < 0 ? "-" : "";
+  const a = Math.abs(v);
+  if (a >= 10000) {
+    const e = Math.floor(a / 10000), r = a % 10000;
+    return sign + e + "억" + (r ? " " + r.toLocaleString("ko-KR") + "만" : "") + "원";
+  }
+  return sign + a.toLocaleString("ko-KR") + "만원";
+}
+function ppLabel(ppMan) {             // 평당 만원 → "4,291만원/평"
+  if (ppMan === null || ppMan === undefined || isNaN(ppMan)) return "-";
+  return Math.round(ppMan).toLocaleString("ko-KR") + "만원/평";
+}
+function fmtPerPy(v) {
+  if (v === null || v === undefined || isNaN(v)) return "-";
+  return Math.round(v).toLocaleString("ko-KR") + "만";
+}
+function eokFromMan(man) { return man / 10000; }
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(window.__tt);
+  window.__tt = setTimeout(() => t.classList.remove("show"), 2000);
+}
+
+/* ---------------- 시세 탭 ---------------- */
+function chips(el, bands, key, onPick) {
+  el.innerHTML = bands.map(([k, label]) =>
+    `<button class="pill${S[key] === k ? " active" : ""}" data-v="${k}">${label}</button>`).join("");
+  el.querySelectorAll(".pill").forEach(b => {
+    b.onclick = () => { S[key] = b.dataset.v; onPick(); };
+  });
+}
+function renderChips() {
+  chips(document.getElementById("pyRow"), PY_BANDS, "py", loadSise);
+  chips(document.getElementById("ageRow"), AGE_BANDS, "age", loadSise);
+  chips(document.getElementById("landRow"), LAND_BANDS, "land", loadSise);
+  chips(document.getElementById("dirRow"), DIR_BANDS, "dir", loadSise);
+  chips(document.getElementById("flRow"), FL_BANDS, "fl", loadSise);
+}
+function setBasis(b) {
+  S.basis = b;
+  document.querySelectorAll("#basisSeg button").forEach(x =>
+    x.classList.toggle("active", x.dataset.basis === b));
+  document.getElementById("dealFilters").style.display = b === "deal" ? "block" : "none";
+  document.getElementById("listingFilters").style.display = b === "listing" ? "block" : "none";
+  loadSise();
+}
+function switchTab(id, btn) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  (btn || document.querySelector(`.tab-btn[data-tab="${id}"]`)).classList.add("active");
+  document.getElementById("tab-" + id).classList.add("active");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+function itemDealRow(it) {
+  const bits = [];
+  if (it.py) bits.push("전용 " + it.py + "평");
+  if (it.land_py) bits.push("대지 " + it.land_py + "평");
+  if (it.fl) bits.push(it.fl + "층");
+  if (it.year) bits.push(it.year + "년");
+  const amt = it.kind === "매매"
+    ? fmtMan(it.amount)
+    : (it.kind === "월세" ? fmtMan(it.amount) + " / " + fmtMan(it.rent) : fmtMan(it.amount));
+  const per = (it.kind === "매매" && it.py && it.amount) ? ` · 평당 ${fmtPerPy(it.amount / it.py)}`
+    : (it.kind === "월세" && it.py && it.rent) ? ` · 평당 ${fmtPerPy(it.rent / it.py)}`
+    : (it.kind === "전세" && it.py && it.amount) ? ` · 평당 ${fmtPerPy(it.amount / it.py)}` : "";
+  const dealTag = it.dealing && it.dealing.indexOf("직거래") >= 0 ? '<span class="src-badge">직거래</span>' : "";
+  return `
+    <div class="list-item">
+      <div class="list-main">
+        <div class="list-price"><span class="tag-deal">실거래</span>${amt}</div>
+        <div class="list-sub">${it.date || ""} · ${it.dong || ""} ${it.name || ""} · ${it.kind}${per}</div>
+        <div class="list-sub ell">${bits.join(" · ")}${dealTag}</div>
+      </div>
+    </div>`;
+}
+function itemListingRow(it) {
+  const mine = it.mine ? '<span class="tag-mine">리더스</span>' : '';
+  let per = "";
+  if (it.py && it.sale) per = ` · 평당 ${fmtPerPy(it.sale / it.py)}`;
+  else if (it.py && it.rent) per = ` · 평당 ${fmtPerPy(it.rent / it.py)}`;
+  else if (it.py && it.dep && it.kind === "전세") per = ` · 평당 ${fmtPerPy(it.dep / it.py)}`;
+  const dir = it.dir ? ` · ${it.dir}` : "";
+  return `
+    <div class="list-item">
+      <div class="list-main">
+        <div class="list-price">${mine}${it.kind} ${it.price || ""}</div>
+        <div class="list-sub">${it.dong || ""} · ${it.type || ""} · 전용 ${it.py || "-"}평 · ${it.fl || "-"}층${dir}${per}</div>
+        ${it.desc ? `<div class="list-sub ell">${esc(it.desc)}</div>` : ""}
+        <div class="list-sub ell">${esc(it.addr || "")}</div>
+      </div>
+      ${it.url ? `<a href="${esc(it.url)}" target="_blank" class="btn btn-outline" style="padding:6px 9px;font-size:12px;text-decoration:none;white-space:nowrap">보기</a>` : ""}
+    </div>`;
+}
+
+async function loadSise() {
+  renderChips();
+  const listEl = document.getElementById("siseList");
+  const deal = S.basis === "deal";
+  document.getElementById("basisTitle").textContent = deal ? "국토부 실거래가 기준" : "매물 호가 기준";
+  document.getElementById("listTitle").textContent = deal ? "실거래 표본 (최대 30건)" : "매물 표본 (최대 30건)";
+  listEl.innerHTML = '<div class="note">불러오는 중...</div>';
+
+  // 대지 평당가 안내(단독·다가구, 구축 빌라 매매)
+  const hint = document.getElementById("landHint");
+  const needLand = (S.type === "다가구·단독") || (S.type === "빌라·다세대" && S.trade === "매매");
+  hint.innerHTML = needLand
+    ? `<div class="hint" style="margin-top:8px;padding:9px 11px;background:var(--bg);border:1px dashed var(--line);border-radius:10px">
+        <b>대지 평당가로 보세요.</b> ${S.type === "다가구·단독" ? "다가구·단독" : "구축 빌라"} 매매는 건물 값보다 <b>대지면적(평)</b>이 기준입니다.
+        위 <b>🏗️ 대지 평당가 바로 계산</b>에 지번을 넣으면 공개 대장의 대지면적으로 바로 계산됩니다.
+      </div>`
+    : "";
+
+  const q = new URLSearchParams({
+    dong: S.dong, type: S.type, trade: S.trade,
+    py: S.py, age: S.age, land: S.land, dir: S.dir, fl: S.fl
+  });
+
+  try {
+    const res = await fetch("/api/calc/sise?" + q.toString());
+    const d = await res.json();
+    const D = d.deal || {}, L = d.listing || {};
+    if (d.retail) RETAIL = d.retail;
+    const kindName = S.trade === "매매" ? "매매가" : (S.trade === "전세" ? "전세가" : "월세");
+    document.getElementById("sPerPyLabel").textContent = "전용평당 " + kindName + "(중위)";
+
+    document.getElementById("cmpDealPer").textContent = D.per_py ? fmtPerPy(D.per_py) + "/평" : "-";
+    document.getElementById("cmpDealN").textContent = D.n ? `${D.n}건 · ${D.from || "-"}~${D.to || "-"}` : "표본 없음";
+    document.getElementById("cmpListPer").textContent = L.per_py ? fmtPerPy(L.per_py) + "/평" : "-";
+    document.getElementById("cmpListN").textContent = L.n ? `${L.n}건` : "표본 없음";
+
+    const gapEl = document.getElementById("cmpGap");
+    if (D.per_py && L.per_py) {
+      const g = (L.per_py / D.per_py - 1) * 100;
+      gapEl.textContent = `호가가 실거래 대비 ${g >= 0 ? "+" : ""}${g.toFixed(1)}% (평당 ${fmtPerPy(L.per_py)} vs ${fmtPerPy(D.per_py)})`;
+    } else {
+      gapEl.textContent = "";
+    }
+
+    if (deal) {
+      document.getElementById("sCount").textContent = (D.n || 0) + "건";
+      document.getElementById("sPerPy").textContent = D.per_py ? fmtPerPy(D.per_py) : "-";
+      document.getElementById("sPerLand").textContent = D.per_land_py ? fmtPerPy(D.per_land_py) : "-";
+      document.getElementById("sMedLabel").textContent = S.trade === "월세" ? "중위 보증금" : "중위 금액";
+      document.getElementById("sMed").textContent = D.amount ? fmtMan(D.amount) : "-";
+      document.getElementById("basisMeta").textContent = initData.molit && initData.molit.available
+        ? `국토부 ${initData.molit.from || ""}~${initData.molit.to || ""}`
+        : "자료 미연결";
+      document.getElementById("periodText").textContent = D.n
+        ? `기준기간 ${D.from || "-"} ~ ${D.to || "-"} · 표본 ${D.n}건 · 준공연도 확인 ${D.with_year || 0}건 · 대지권 확인 ${D.with_land || 0}건`
+        : "";
+      let warn = "";
+      if (!initData.molit || !initData.molit.available) {
+        warn = "국토부 실거래가 자료가 아직 연결되지 않았습니다. 매물 호가 탭은 정상 동작합니다.";
+      } else if (S.type !== "빌라·다세대") {
+        warn = "실거래 자료는 연립·다세대만 수집됩니다. 다가구·단독·기타는 매물 호가 탭에서 보세요.";
+      } else if ((D.n || 0) < 3) {
+        warn = "표본 부족 · 참고용 (3건 미만은 중위값이 흔들립니다)";
+      }
+      document.getElementById("dealWarn").innerHTML = warn ? `<div class="warnbox">${warn}</div>` : "";
+      listEl.innerHTML = (D.items && D.items.length)
+        ? D.items.map(itemDealRow).join("")
+        : '<div class="note">해당 조건의 실거래가 없습니다. 기간·평수대·연식을 넓혀 보세요.</div>';
+    } else {
+      document.getElementById("sCount").textContent = (L.n || 0) + "건";
+      document.getElementById("sPerPy").textContent = L.per_py ? fmtPerPy(L.per_py) : "-";
+      document.getElementById("sPerLand").textContent = "-";
+      document.getElementById("sMedLabel").textContent = S.trade === "월세" ? "중위 보증금" : "중위 금액";
+      document.getElementById("sMed").textContent = L.amount ? fmtMan(L.amount) : "-";
+      document.getElementById("basisMeta").textContent = `리더스 DB ${initData.as_of || ""}`;
+      document.getElementById("periodText").textContent = L.n
+        ? `표본 ${L.n}건 · 방향 확인 ${L.with_dir || 0}건`
+        : "";
+      let warn = "";
+      if ((L.n || 0) < 3) warn = "표본 부족 · 참고용 (3건 미만은 중위값이 흔들립니다)";
+      document.getElementById("dealWarn").innerHTML = warn ? `<div class="warnbox">${warn}</div>` : "";
+      listEl.innerHTML = (L.items && L.items.length)
+        ? L.items.map(itemListingRow).join("")
+        : '<div class="note">해당 조건의 매물이 없습니다.</div>';
+    }
+  } catch (e) {
+    listEl.innerHTML = '<div class="err">시세 조회 중 오류가 났습니다.</div>';
+  }
+}
+
+/* ---------------- 시세 탭: 대지 평당가 바로 계산 ---------------- */
+async function getParcel(q) {
+  const res = await fetch("/api/calc/parcel?q=" + encodeURIComponent(q));
+  return await res.json();
+}
+
+async function quickLandPp() {
+  const q = document.getElementById("qJibun").value.trim();
+  const out = document.getElementById("qPpOut");
+  if (!q) { out.innerHTML = '<div class="err">지번을 입력해 주세요. 예: 석촌동 157-4</div>'; return; }
+  out.innerHTML = '<div class="note">공개 건축물대장 조회 중...</div>';
+  try {
+    const d = await getParcel(q);
+    if (!d.ok) { out.innerHTML = `<div class="err">${esc(d.error || "조회 실패")}</div>`; return; }
+    qParcel = d;
+    renderQuickPp();
+  } catch (e) {
+    out.innerHTML = '<div class="err">조회 중 오류가 났습니다.</div>';
+  }
+}
+
+function renderQuickPp(mode) {
+  if (!qParcel) return;
+  if (mode) { syncQuickPp(mode); return; }
+  const out = document.getElementById("qPpOut");
+  const land = qParcel.land || {}, b = qParcel.bldg || {};
+  const py = Number(land.land_py) || 0;
+  const official = land.price_total || null;
+  const seed = official ? Math.round((official * 1.2) / 10000) : 0;   // 만원 단위 참고값
+  out.innerHTML = `
+    <div class="stat-box" style="margin-bottom:8px">
+      <div class="stat-grid">
+        <div class="stat-item"><div class="k">대지면적</div><div class="v">${fmt2(land.land_m2)}<span class="u">㎡</span></div><div class="k">${fmt1(land.land_py)}평</div></div>
+        <div class="stat-item"><div class="k">용도지역</div><div class="v" style="font-size:13px">${esc(land.zone || "-")}</div><div class="k">${esc(land.road_side || "도로접면 -")}</div></div>
+        <div class="stat-item"><div class="k">공시지가 ${esc(land.price_year || "")}</div><div class="v" style="font-size:13px">${land.price_per_py ? fmtPerPy(land.price_per_py / 10000) + "/평" : "-"}</div><div class="k">${official ? wonLabel(official / 10000) : ""}</div></div>
+        <div class="stat-item"><div class="k">기존 건축물</div><div class="v" style="font-size:13px">${b.found ? esc(b.main_purpose || "-") : "대장 없음"}</div><div class="k">${b.found ? `${b.floors_above || "-"}층 · ${b.approval_year || "-"}년` : ""}</div></div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div>
+        <label class="fld">매입가 (만원)</label>
+        <input class="num" type="number" id="qBuy" value="${seed}" oninput="renderQuickPp(true)">
+      </div>
+      <div>
+        <label class="fld">대지 평당가 (만원/평)</label>
+        <input class="num" type="number" id="qPpVal" value="${py ? Math.round(seed / py) : 0}" oninput="renderQuickPp('pp')">
+      </div>
+    </div>
+    <div class="pp-hero" style="margin-top:10px">
+      <div class="k">대지 평당가</div>
+      <div class="v"><span id="qPpBig">${py ? fmt2(seed / py) : "-"}</span><span class="u">만원/평</span></div>
+      <div class="sub" id="qPpSub"></div>
+    </div>
+    <button class="btn btn-primary" style="width:100%" onclick="sendToFeasibility()">→ 신축 수지분석으로 보내기</button>
+    <div class="hint">공시지가는 국토교통부 공개 지가(원/㎡) 기준이며, 실제 매매가는 공시지가의 1.2~1.6배 수준에서 형성됩니다. 매입가를 실제 값으로 바꿔 보세요.</div>
+  `;
+  updateQuickSub();
+}
+
+function updateQuickSub() {
+  if (!qParcel) return;
+  const land = qParcel.land || {};
+  const py = Number(land.land_py) || 0;
+  const buy = parseFloat(document.getElementById("qBuy").value) || 0;
+  const big = document.getElementById("qPpBig");
+  const sub = document.getElementById("qPpSub");
+  if (!py) { if (big) big.textContent = "-"; return; }
+  const pp = buy / py;
+  if (big) big.textContent = fmt2(pp);
+  let s = `매입가 <b>${wonLabel(buy)}</b> ÷ 대지 ${fmt1(py)}평`;
+  if (land.price_total) {
+    const ratio = (buy * 10000) / land.price_total;
+    s += ` · 공시지가 대비 <b>${ratio.toFixed(2)}배</b>`;
+  }
+  if (sub) sub.innerHTML = s;
+}
+
+// renderQuickPp(true): 매입가 → 평당가 / 'pp': 평당가 → 매입가
+function syncQuickPp(src) {
+  const py = Number((qParcel.land || {}).land_py) || 0;
+  if (!py) return;
+  const buyEl = document.getElementById("qBuy");
+  const ppEl = document.getElementById("qPpVal");
+  if (!buyEl || !ppEl) return;
+  if (src === "pp") {
+    const pp = parseFloat(ppEl.value) || 0;
+    buyEl.value = Math.round(pp * py);
+  } else {
+    const buy = parseFloat(buyEl.value) || 0;
+    ppEl.value = Math.round(buy / py);
+  }
+  updateQuickSub();
+}
+
+function sendToFeasibility() {
+  if (!qParcel) return;
+  const q = document.getElementById("qJibun").value.trim();
+  const buy = document.getElementById("qBuy") ? document.getElementById("qBuy").value : "";
+  document.getElementById("fJibun").value = q;
+  if (buy) { document.getElementById("fBuyPrice").value = buy; buyTouched = true; }
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.textContent.indexOf("수지분석") >= 0));
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.getElementById("tab-feasibility").classList.add("active");
+  applyParcel(qParcel);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+/* ---------------- 수지분석: 지번 조회 ---------------- */
+async function lookupParcel(silent) {
+  const q = document.getElementById("fJibun").value.trim();
+  const msg = document.getElementById("parcelMsg");
+  if (!q) { msg.className = "err"; msg.textContent = "지번을 입력해 주세요."; return; }
+  msg.className = "note";
+  msg.textContent = silent ? "공개 대장 확인 중..." : "공개 건축물대장·토지대장 조회 중...";
+  try {
+    const d = await getParcel(q);
+    if (!d.ok) {
+      msg.className = "err";
+      msg.textContent = d.error || "조회 실패";
+      return;
+    }
+    applyParcel(d);
+    msg.className = d.stale ? "note" : "okmsg";
+    msg.textContent = d.stale
+      ? `저장해 둔 자료로 표시합니다 (${d.cached_at} 기준). ${d.error || ""}`
+      : `✓ ${d.address} 대장 조회 완료 (${d.cached_at} 기준)`;
+  } catch (e) {
+    msg.className = "err";
+    msg.textContent = "조회 중 오류가 났습니다. 대지면적을 직접 입력해 주세요.";
+  }
+}
+
+function applyParcel(d) {
+  parcel = d;
+  const land = d.land || {}, b = d.bldg || {};
+  document.getElementById("parcelSrc").textContent = d.cached_at ? `자료 ${d.cached_at}` : "";
+
+  // 대지면적 반영
+  if (land.land_m2) {
+    document.getElementById("fLandM2").value = land.land_m2;
+    document.getElementById("fLandPy").value = (land.land_m2 / PY).toFixed(1);
+  }
+  // 용도지역 반영
+  const zm = ZONE_MAP[land.zone];
+  if (zm) {
+    document.getElementById("fZone").value = `${zm[0]},${zm[1]},${zm[2]}`;
+    document.getElementById("fFar").value = zm[0];
+    document.getElementById("fBcr").value = zm[1];
+    document.getElementById("zoneHint").innerHTML = `<b>${esc(land.zone)}</b> — 서울특별시 도시계획 조례 상한 건폐율 ${zm[1]}% / 용적률 ${zm[0]}%를 적용했습니다. 「국토의 계획 및 이용에 관한 법률 시행령」 제84·85조와 「서울특별시 도시계획 조례」 제44·48조(2026. 7. 13. 시행).`;
+  } else if (land.zone) {
+    document.getElementById("zoneHint").innerHTML = `대장상 용도지역은 <b>${esc(land.zone)}</b>입니다. 조례 상한을 아래 목록에서 골라 주세요(자동 적용값 없음).`;
+  }
+
+  renderBldg(d);
+
+  // 매입가를 아직 손대지 않았으면 공시지가 ×1.2 참고값으로 채움
+  if (!buyTouched && land.price_total) {
+    const seed = Math.round((land.price_total * 1.2) / 10000);
+    document.getElementById("fBuyPrice").value = seed;
+    document.getElementById("ppHint").innerHTML =
+      `매입가를 <b>공시지가(총 ${wonLabel(land.price_total / 10000)}) × 1.2</b>로 채워 두었습니다. 실제 매입가로 바꿔 주세요.`;
+  } else if (!buyTouched) {
+    document.getElementById("fBuyPrice").value = "";
+    document.getElementById("fLandPp").value = "";
+    document.getElementById("ppHint").innerHTML =
+      "이 지번은 공시지가가 없어 매입가를 직접 넣어야 합니다. 매입가를 넣으면 대지 평당가가 계산됩니다.";
+  } else {
+    document.getElementById("ppHint").innerHTML =
+      "매입가와 대지 평당가는 서로 자동으로 맞춰집니다. 어느 쪽에 넣어도 됩니다.";
+  }
+  syncBuyPp("buy");
+  calcFeasibility();
+}
+
+function renderBldg(d) {
+  const land = d.land || {}, b = d.bldg || {};
+  document.getElementById("bldgCard").style.display = "block";
+  document.getElementById("bAddr").textContent = d.address || "-";
+  document.getElementById("bRoad").textContent = d.road_address || "도로명주소 미확인";
+  document.getElementById("bBadge").textContent = b.found ? (b.register_kind || "건축물대장") : "대장 없음";
+
+  document.getElementById("bLand").innerHTML = land.land_m2
+    ? `${fmt2(land.land_m2)}<span class="u">㎡</span><div class="k">${fmt1(land.land_py)}평</div>` : "-";
+  document.getElementById("bGross").innerHTML = b.gross_m2
+    ? `${fmt2(b.gross_m2)}<span class="u">㎡</span><div class="k">${fmt1(b.gross_py)}평</div>` : "-";
+  document.getElementById("bBcrFar").innerHTML = (b.bcr != null || b.far != null)
+    ? `${b.bcr != null ? fmt1(b.bcr) + "%" : "-"} / ${b.far != null ? fmt1(b.far) + "%" : "-"}` : "-";
+  document.getElementById("bApr").innerHTML = b.use_approval
+    ? `${esc(b.use_approval)}${b.age != null ? `<div class="k">${b.age}년 경과</div>` : ""}` : "-";
+
+  const rows = [];
+  const push = (k, v, dim) => { if (v !== null && v !== undefined && v !== "" && v !== "-") rows.push([k, v, dim]); };
+  push("주용도", b.main_purpose ? esc(b.main_purpose) : "", b.etc_purpose ? esc(b.etc_purpose) : "");
+  push("건축면적", b.arch_m2 ? `${fmt2(b.arch_m2)}㎡ (${fmt1(b.arch_py)}평)` : "");
+  push("층수", (b.floors_above != null || b.floors_below != null)
+    ? `지상 ${b.floors_above != null ? b.floors_above : "-"}층 / 지하 ${b.floors_below != null ? b.floors_below : "-"}층` : "");
+  push("높이", b.height_m ? `${fmt1(b.height_m)}m` : "");
+  push("구조", b.structure ? esc(b.structure) : "", b.roof ? esc(b.roof) : "");
+  push("세대 / 가구", (b.households != null || b.families != null)
+    ? `${b.households != null ? b.households : "-"}세대 / ${b.families != null ? b.families : "-"}가구` : "");
+  push("주차 / 승강기", (b.parking != null || b.elevator != null)
+    ? `${b.parking != null ? b.parking : "-"}대 / ${b.elevator != null ? b.elevator : "-"}대` : "");
+  push("대지면적(대장)", b.land_m2 ? `${fmt2(b.land_m2)}㎡` : "");
+  push("허가구분", b.permit ? esc(b.permit) : "");
+  push("용도지역", land.zone ? esc(land.zone) : "", land.zone2 && land.zone2 !== "지정되지않음" ? esc(land.zone2) : "");
+  push("지목 / 이용", [land.jimok, land.use_situation].filter(Boolean).map(esc).join(" · "));
+  push("도로접면", land.road_side ? esc(land.road_side) : (b.road_width_m ? `폭 ${fmt1(b.road_width_m)}m` : ""));
+  push("지형 / 형상", [land.terrain, land.shape].filter(Boolean).map(esc).join(" · "));
+  if (land.price_per_m2) {
+    push(`공시지가 ${land.price_year || ""}`,
+      `${fmt2(land.price_per_m2)}원/㎡`,
+      `${fmtPerPy(land.price_per_py / 10000)}원/평 · 총 ${wonLabel(land.price_total / 10000)}`);
+  }
+  document.getElementById("bKv").innerHTML = rows.map(([k, v, dim]) => `
+    <div class="kv-i"><dt>${k}</dt><dd>${v}${dim ? ` <span class="dim">${dim}</span>` : ""}</dd></div>`).join("");
+
+  const fl = d.floors || [];
+  const wrap = document.getElementById("bFloorWrap");
+  if (fl.length) {
+    wrap.style.display = "block";
+    document.getElementById("bFloorBody").innerHTML = fl.map(f => `
+      <tr><td>${esc(f.floor)}</td><td>${esc(f.purpose || "-")}</td>
+      <td class="n">${fmt2(f.area_m2)}㎡ · ${fmt1(f.area_py)}평</td></tr>`).join("");
+  } else {
+    wrap.style.display = "none";
+  }
+  if (d.missing && d.missing.length) {
+    document.getElementById("parcelSrc").textContent += ` · 미수신 ${d.missing.join(",")}`;
+  }
+}
+
+/* ---------------- 매입가 ↔ 대지 평당가 ---------------- */
+function landPyNow() { return parseFloat(document.getElementById("fLandPy").value) || 0; }
+
+function syncBuyPp(src) {
+  const py = landPyNow();
+  const buyEl = document.getElementById("fBuyPrice");
+  const ppEl = document.getElementById("fLandPp");
+  if (src === "pp" && py > 0) {
+    const pp = parseFloat(ppEl.value) || 0;
+    buyEl.value = pp > 0 ? Math.round(pp * py) : "";
+  } else if (py > 0) {
+    const buy = parseFloat(buyEl.value) || 0;
+    ppEl.value = buy > 0 ? Math.round(buy / py) : "";
+  }
+  document.getElementById("fLandCostShow").value = document.getElementById("fLandPp").value;
+  renderPpBox();
+}
+function onBuyInput() { buyTouched = true; syncBuyPp("buy"); calcFeasibility(); }
+function onPpInput() { buyTouched = true; syncBuyPp("pp"); calcFeasibility(); }
+
+function renderPpBox() {
+  const py = landPyNow();
+  const buy = parseFloat(document.getElementById("fBuyPrice").value) || 0;
+  const land = (parcel && parcel.land) || {};
+  const pp = py > 0 ? buy / py : 0;
+  document.getElementById("ppBig").textContent = (py > 0 && buy > 0) ? fmt2(pp) : "-";
+  document.getElementById("ppLandMeta").textContent = py > 0 ? `대지 ${fmt1(py)}평` : "";
+
+  let sub = (py > 0 && buy > 0) ? `매입가 <b>${wonLabel(buy)}</b> ÷ 대지 ${fmt1(py)}평` : "매입가와 대지면적을 넣어 주세요";
+  if (py > 0 && buy > 0 && land.price_total) {
+    const ratio = (buy * 10000) / land.price_total;
+    sub += ` · 공시지가 대비 <b>${ratio.toFixed(2)}배</b>`;
+  }
+  document.getElementById("ppSub").innerHTML = sub;
+}
+
+/* ---------------- 수지분석 계산 ---------------- */
+function syncLand(src) {
+  if (src === "m2") {
+    const m2 = parseFloat(document.getElementById("fLandM2").value) || 0;
+    document.getElementById("fLandPy").value = (m2 / PY).toFixed(1);
+  } else {
+    const py = parseFloat(document.getElementById("fLandPy").value) || 0;
+    document.getElementById("fLandM2").value = (py * PY).toFixed(1);
+  }
+  syncBuyPp("buy");
+  calcFeasibility();
+}
+function applyZone() {
+  const [far, bcr] = document.getElementById("fZone").value.split(",");
+  document.getElementById("fFar").value = far;
+  document.getElementById("fBcr").value = bcr;
+  calcFeasibility();
+}
+function setBuildMode(m) {
+  buildMode = m;
+  document.getElementById("modeVilla").classList.toggle("active", m === "villa");
+  document.getElementById("modeRetail").classList.toggle("active", m === "retail");
+  document.getElementById("villaInputs").style.display = m === "villa" ? "block" : "none";
+  document.getElementById("retailInputs").style.display = m === "retail" ? "block" : "none";
+  document.getElementById("outUnitsLabel").textContent = m === "villa" ? "예상 세대(방)수" : "1층 / 상층 전용";
+  calcFeasibility();
+}
+function setCustomRetail() { document.getElementById("rGrade").value = "custom"; }
+function applyRetailPreset() {
+  const grade = document.getElementById("rGrade").value;
+  if (grade === "custom") { calcFeasibility(); return; }
+  const ev = document.getElementById("rEv").value === "yes";
+  if (grade === "new") {
+    document.getElementById("r1fRent").value = 22;
+    document.getElementById("r2fRent").value = ev ? 11 : 9.5;
+    document.getElementById("r3fRent").value = ev ? 9.5 : 6.5;
+    document.getElementById("rB1Rent").value = ev ? 8.5 : 7.5;
+    document.getElementById("rMgmtPerPy").value = ev ? 1.0 : 0.6;
+  } else {
+    document.getElementById("r1fRent").value = 16.5;
+    document.getElementById("r2fRent").value = ev ? 8.5 : 7.5;
+    document.getElementById("r3fRent").value = ev ? 8.0 : 5.5;
+    document.getElementById("rB1Rent").value = 5.0;
+    document.getElementById("rMgmtPerPy").value = ev ? 0.8 : 0.5;
+  }
+  calcFeasibility();
+}
+
+function calcFeasibility() {
+  const landPy = parseFloat(document.getElementById("fLandPy").value) || 0;
+  const bcr = (parseFloat(document.getElementById("fBcr").value) || 0) / 100;
+  const far = (parseFloat(document.getElementById("fFar").value) || 0) / 100;
+  const eff = (parseFloat(document.getElementById("fEff").value) || 75) / 100;
+
+  const footPy = landPy * bcr;
+  const grossPy = landPy * far;
+  const floors = footPy > 0 ? Math.max(1, Math.round(grossPy / footPy)) : 0;
+  const floorH = buildMode === "villa" ? 3.0 : 3.6;
+  const heightM = (floors * floorH).toFixed(1);
+  const netPy = grossPy * eff;
+
+  document.getElementById("outFloors").innerHTML = floors
+    ? `${floors}층<div class="k">약 ${heightM}m</div>` : "-";
+  document.getElementById("outGross").innerHTML = grossPy
+    ? `${fmt2(grossPy)}<span class="u">평</span><div class="k">${fmt2(grossPy * PY)}㎡</div>` : "-";
+  document.getElementById("outNet").innerHTML = netPy
+    ? `${fmt2(netPy)}<span class="u">평</span>` : "-";
+
+  let monthRent = 0, monthMgmt = 0, totalDep = 0, extraGrossB1 = 0, units = 0;
+  const fbEl = document.getElementById("outFloorBreakdown");
+
+  if (buildMode === "villa") {
+    const unitPy = parseFloat(document.getElementById("vUnitPy").value) || 12;
+    units = Math.max(1, Math.floor(netPy / unitPy));
+    const uRent = parseFloat(document.getElementById("vUnitRent").value) || 0;
+    const uDep = parseFloat(document.getElementById("vUnitDep").value) || 0;
+    const uMgmt = parseFloat(document.getElementById("vUnitMgmt").value) || 0;
+    monthRent = units * uRent;
+    monthMgmt = units * uMgmt;
+    totalDep = units * uDep;
+    document.getElementById("outUnits").textContent = `${units}세대`;
+    fbEl.style.display = "none";
+  } else {
+    const f1Net = footPy * eff;
+    const f2Net = floors >= 2 ? Math.min(footPy * eff, Math.max(0, netPy - f1Net)) : 0;
+    const f3Net = Math.max(0, netPy - f1Net - f2Net);
+    const hasB1 = document.getElementById("rHasB1").value === "yes";
+    const b1Net = hasB1 ? footPy * eff : 0;
+    if (hasB1) extraGrossB1 = footPy;
+
+    const r1 = parseFloat(document.getElementById("r1fRent").value) || 0;
+    const r2 = parseFloat(document.getElementById("r2fRent").value) || 0;
+    const r3 = parseFloat(document.getElementById("r3fRent").value) || 0;
+    const rB1 = parseFloat(document.getElementById("rB1Rent").value) || 0;
+    const mgmtP = parseFloat(document.getElementById("rMgmtPerPy").value) || 0;
+    const mult = parseFloat(document.getElementById("rDepMult").value) || 0;
+
+    const m1 = f1Net * r1;
+    const m2 = f2Net * r2;
+    const m3 = f3Net * r3;
+    const mB1 = b1Net * rB1;
+    const totalRentPy = netPy + b1Net;
+
+    monthRent = m1 + m2 + m3 + mB1;
+    monthMgmt = totalRentPy * mgmtP;
+    totalDep = monthRent * mult;
+    document.getElementById("outUnits").textContent = `${f1Net.toFixed(0)} / ${(f2Net + f3Net).toFixed(0)}평`;
+
+    const lines = [];
+    if (hasB1) lines.push(`지하1층 ${b1Net.toFixed(1)}평 × ${rB1}만 = ${fmtMan(mB1)}`);
+    lines.push(`1층 ${f1Net.toFixed(1)}평 × ${r1}만 = ${fmtMan(m1)}`);
+    if (f2Net > 0) lines.push(`2층 ${f2Net.toFixed(1)}평 × ${r2}만 = ${fmtMan(m2)}`);
+    if (f3Net > 0) lines.push(`3층↑ ${f3Net.toFixed(1)}평 × ${r3}만 = ${fmtMan(m3)}`);
+    fbEl.innerHTML = `<b>층별 월 임대료 내역</b><br>` + lines.join(" · ");
+    fbEl.style.display = "block";
+  }
+
+  const pp = parseFloat(document.getElementById("fLandPp").value) || 0;
+  const landCost = landPy * pp;
+  const buildCost = (grossPy + extraGrossB1) * (parseFloat(document.getElementById("fBuildCostPy").value) || 0);
+  const totalInvest = landCost + buildCost - totalDep;
+  const yieldPct = totalInvest > 0 ? ((monthRent * 12) / totalInvest) * 100 : 0;
+
+  document.getElementById("outMonthRent").textContent = fmtMan(monthRent);
+  document.getElementById("outMonthMgmt").textContent = fmtMan(monthMgmt);
+  document.getElementById("outTotalDep").textContent = fmtMan(totalDep);
+  document.getElementById("outYield").textContent = yieldPct.toFixed(2) + "%";
+  document.getElementById("outCostNote").textContent =
+    `총 사업비 약 ${fmtMan(landCost + buildCost)} (토지 ${fmtMan(landCost)} + 건축 ${fmtMan(buildCost)}) · 보증금 제외 실투자 ${fmtMan(Math.max(0, totalInvest))}`;
+
+  let marketValue = null, gap = null;
+  const nbrEl = document.getElementById("outNbr");
+  if (newbuildRef && newbuildRef.per_py && buildMode === "villa") {
+    marketValue = netPy * newbuildRef.per_py;
+    gap = marketValue - (landCost + buildCost);
+    nbrEl.style.display = "block";
+    nbrEl.innerHTML =
+      `<b>신축 실거래 기준 예상 시세</b><br>` +
+      `총 전용 ${netPy.toFixed(1)}평 × 전용평당 ${fmtPerPy(newbuildRef.per_py)} = <b>${fmtMan(marketValue)}</b><br>` +
+      `총 사업비 ${fmtMan(landCost + buildCost)} 대비 <b style="color:${gap >= 0 ? "var(--good)" : "#DC2626"}">${gap >= 0 ? "+" : ""}${fmtMan(gap)}</b>` +
+      ` · 표본 ${newbuildRef.n}건(${newbuildRef.dong || "송파 전체"}, ${newbuildRef.from || "-"}~${newbuildRef.to || "-"})` +
+      (newbuildRef.n < 3 ? ' <span style="color:var(--warn);font-weight:700">표본 부족·참고용</span>' : "");
+  } else if (nbrEl) {
+    nbrEl.style.display = "none";
+  }
+
+  const zoneSel = document.getElementById("fZone");
+  const zoneName = zoneSel.options[zoneSel.selectedIndex] ? zoneSel.options[zoneSel.selectedIndex].text.split(" (")[0] : "-";
+
+  RES = {
+    mode: buildMode, zone: zoneName, bcr: bcr * 100, far: far * 100, eff: eff * 100,
+    landPy, landCost, buildCost, totalInvest, floors, heightM, grossPy, netPy, units,
+    monthRent, monthMgmt, totalDep, yieldPct, marketValue, gap
+  };
+  document.getElementById("resMeta").textContent = `${fmt1(bcr * 100)}% / ${fmt1(far * 100)}%`;
+  renderPpBox();
+  return RES;
+}
+
+/* ---------------- 상담 브리핑 ---------------- */
+function briefData() {
+  const p = parcel || {};
+  const land = p.land || {};
+  const b = p.bldg || {};
+  const r = RES || calcFeasibility();
+  return { p, land, b, r };
+}
+
+function briefHTML() {
+  const { p, land, b, r } = briefData();
+  const py = land.land_py || (parseFloat(document.getElementById("fLandPy").value) || 0);
+  const buy = parseFloat(document.getElementById("fBuyPrice").value) || 0;
+  const pp = py > 0 ? buy / py : 0;
+  const today = new Date();
+  const dateStr = `${today.getFullYear()}. ${today.getMonth() + 1}. ${today.getDate()}.`;
+
+  const row = (k, v, mono) => v && v !== "-"
+    ? `<div class="bp-row"><span class="k">${k}</span><span class="v${mono ? " mono" : ""}">${v}</span></div>` : "";
+
+  const exBldg = b.found
+    ? [b.main_purpose, b.etc_purpose ? `(${esc(b.etc_purpose)})` : ""].join(" ")
+    : "건축물대장 미확인";
+  const exFloor = b.found && (b.floors_above != null)
+    ? `지상 ${b.floors_above}층 / 지하 ${b.floors_below != null ? b.floors_below : "-"}층` : "-";
+  const exGross = b.gross_m2 ? `${fmt2(b.gross_m2)}㎡ (${fmt1(b.gross_py)}평)` : "-";
+  const exApr = b.use_approval ? `${b.use_approval}${b.age != null ? ` (${b.age}년 경과)` : ""}` : "-";
+
+  const official = land.price_per_py ? `
+    <div class="bp-two">
+      <div class="bp-cell"><div class="k">공시지가 ${esc(land.price_year || "")}</div>
+        <div class="v">${fmtPerPy(land.price_per_py / 10000)}<span style="font-size:11px">원/평</span></div>
+        <div class="s">총 ${wonLabel((land.price_total || 0) / 10000)}</div></div>
+      <div class="bp-cell"><div class="k">매입가 / 공시지가</div>
+        <div class="v">${land.price_total && buy > 0 ? (buy * 10000 / land.price_total).toFixed(2) : "-"}배</div>
+        <div class="s">공시지가 × 1.2~1.6이 통상 범위</div></div>
+    </div>` : "";
+
+  const unitTxt = r.mode === "villa" ? `${r.units}세대 (세대당 ${document.getElementById("vUnitPy").value}평)` : `${fmt1(r.netPy)}평 임대`;
+
+  return `
+    <div class="bp-head">
+      <div class="t">상담 브리핑</div>
+      <div class="a">${esc(p.address || document.getElementById("fJibun").value || "대상지")}</div>
+      <div class="d">${esc(p.road_address || "")}${p.road_address ? " · " : ""}${dateStr} · 리더스부동산 × 리더스행정사</div>
+    </div>
+
+    <div class="bp-sec">
+      <div class="bp-h">① 대상지 · 건축물대장</div>
+      <div class="bp-rows">
+        ${row("대지면적", `${fmt2(land.land_m2 || r.landPy * PY)}㎡ · ${fmt1(py)}평`, true)}
+        ${row("용도지역", esc(land.zone || "-"))}
+        ${row("지목 / 도로", [land.jimok, land.road_side].filter(Boolean).map(esc).join(" · ") || "-")}
+        ${row("기존 용도", exBldg)}
+        ${row("층수", exFloor)}
+        ${row("기존 연면적", exGross, true)}
+        ${row("사용승인", exApr)}
+        ${row("구조", esc(b.structure || "-"))}
+      </div>
+    </div>
+
+    <div class="bp-sec">
+      <div class="bp-h">② 매입가 · 대지 평당가</div>
+      <div class="bp-hero">
+        <div class="k">대 지   평 당 가</div>
+        <div class="v">${buy > 0 ? fmt2(pp) : "-"}<span class="u">만원/평</span></div>
+        <div class="sub">${buy > 0 ? `매입가 <b>${wonLabel(buy)}</b> ÷ 대지 ${fmt1(py)}평` : "매입가를 입력하면 계산됩니다"}</div>
+      </div>
+      ${official}
+      <div class="bp-rows">
+        ${row("매입가", buy > 0 ? wonLabel(buy) : "미입력", true)}
+        ${row("대지 평당가", buy > 0 ? ppLabel(pp) : "미입력", true)}
+        ${row("토지비", wonLabel(r.landCost), true)}
+      </div>
+    </div>
+
+    <div class="bp-sec">
+      <div class="bp-h">③ 신축 · 개발 예상 규모</div>
+      <div class="bp-rows">
+        ${row("용도지역 · 상한", `${esc(r.zone)} · 건폐율 ${fmt1(r.bcr)}% / 용적률 ${fmt1(r.far)}%`)}
+        ${row("예상 층수", `${r.floors}층 (약 ${r.heightM}m)`)}
+        ${row("예상 연면적", `${fmt2(r.grossPy)}평 (${fmt2(r.grossPy * PY)}㎡)`, true)}
+        ${row("전용면적", `${fmt2(r.netPy)}평 (전용률 ${fmt1(r.eff)}%)`, true)}
+        ${row("규모", unitTxt)}
+      </div>
+    </div>
+
+    <div class="bp-sec">
+      <div class="bp-h">④ 예상 수익성</div>
+      <div class="bp-two">
+        <div class="bp-cell"><div class="k">월 임대수익</div><div class="v gold">${fmtMan(r.monthRent)}</div>
+          <div class="s">연 ${fmtMan(r.monthRent * 12)}</div></div>
+        <div class="bp-cell"><div class="k">연 수익률 (Cap Rate)</div><div class="v gold">${r.yieldPct.toFixed(2)}%</div>
+          <div class="s">보증금 제외 실투자 기준</div></div>
+      </div>
+      <div class="bp-rows">
+        ${row("월 관리비 수입", wonLabel(r.monthMgmt), true)}
+        ${row("총 임대보증금", wonLabel(r.totalDep), true)}
+        ${row("총 사업비", `${wonLabel(r.landCost + r.buildCost)} (토지 ${wonLabel(r.landCost)} + 건축 ${wonLabel(r.buildCost)})`, true)}
+        ${row("실투자금", wonLabel(Math.max(0, r.totalInvest)), true)}
+        ${r.marketValue ? row("신축 시세 대비", `${r.gap >= 0 ? "+" : ""}${wonLabel(r.gap)} (예상 시세 ${wonLabel(r.marketValue)})`, true) : ""}
+      </div>
+    </div>
+
+    <div class="bp-sec">
+      <div class="bp-h">⑤ 리더스 원스톱</div>
+      <div class="bp-foot">
+        <div class="t">매입 중개 → 신축 인허가 → 준공 · 임대까지 한 자리에서</div>
+        <div class="c">
+          <b>리더스부동산</b> 주현지 대표(공인중개사) — 매입·매도 중개, 시세·수지 검토<br>
+          <b>리더스행정사</b> 황재현 이사 — 건축 인허가, 토지이용계획, 개발행위, 등기·인허가 행정<br>
+          서울 송파구 가락로 79 (석촌동) · 상담 시 이 자료를 그대로 보여 드립니다.
+        </div>
+      </div>
+      <div class="bp-warn">
+        ※ 본 브리핑은 공개 건축물대장·토지대장·공시지가와 입력 가정치로 계산한 개략 추정입니다.
+        실제 건축 규모는 「국토의 계획 및 이용에 관한 법률 시행령」 제84·85조와 「서울특별시 도시계획 조례」 제44·48조 상한 안에서
+        지구단위계획·정북 일조사선·주차대수·도로 폭에 따라 달라지며, 임대수익은 시장 상황에 따라 변동됩니다.
+      </div>
+    </div>
+  `;
+}
+
+function briefText() {
+  const { p, land, b, r } = briefData();
+  const py = land.land_py || (parseFloat(document.getElementById("fLandPy").value) || 0);
+  const buy = parseFloat(document.getElementById("fBuyPrice").value) || 0;
+  const pp = py > 0 ? buy / py : 0;
+  const L = [];
+  L.push("[리더스부동산 · 상담 브리핑]");
+  L.push("■ 대상지: " + (p.address || document.getElementById("fJibun").value));
+  if (p.road_address) L.push("   " + p.road_address);
+  L.push("· 대지 " + fmt2(land.land_m2 || py * PY) + "㎡ (" + fmt1(py) + "평)"
+    + (land.zone ? " · " + land.zone : "") + (land.road_side ? " · " + land.road_side : ""));
+  if (b.found) {
+    L.push("· 기존 건축물: " + b.main_purpose
+      + " / 지상" + (b.floors_above != null ? b.floors_above : "-") + "·지하" + (b.floors_below != null ? b.floors_below : "-") + "층"
+      + (b.gross_m2 ? " / 연면적 " + fmt2(b.gross_m2) + "㎡" : "")
+      + (b.use_approval ? " / " + b.use_approval + " 사용승인" + (b.age != null ? "(" + b.age + "년)" : "") : ""));
+  } else {
+    L.push("· 기존 건축물: 건축물대장 미확인");
+  }
+  L.push("");
+  L.push("■ 매입가: " + (buy > 0 ? wonLabel(buy) + " → 대지 평당 " + ppLabel(pp) : "미입력"));
+  if (land.price_per_py) {
+    L.push("· 공시지가 " + (land.price_year || "") + ": " + fmtPerPy(land.price_per_py / 10000) + "원/평 (총 "
+      + wonLabel((land.price_total || 0) / 10000) + ")"
+      + (land.price_total ? " → 매입가 " + (buy * 10000 / land.price_total).toFixed(2) + "배" : ""));
+  }
+  L.push("");
+  L.push("■ 신축 예상 규모 (" + r.zone + " · 건폐율 " + fmt1(r.bcr) + "% / 용적률 " + fmt1(r.far) + "%)");
+  L.push("· 지상 " + r.floors + "층 (약 " + r.heightM + "m) · 연면적 " + fmt2(r.grossPy) + "평 · 전용 " + fmt2(r.netPy) + "평");
+  L.push("· 규모: " + (r.mode === "villa" ? r.units + "세대" : fmt1(r.netPy) + "평 임대"));
+  L.push("");
+  L.push("■ 수익성");
+  L.push("· 월 임대 " + fmtMan(r.monthRent) + "원 / 연 " + wonLabel(r.monthRent * 12) + " (관리비 월 " + fmtMan(r.monthMgmt) + "원)");
+  L.push("· 총사업비 " + wonLabel(r.landCost + r.buildCost) + " (토지 " + wonLabel(r.landCost) + " + 건축 " + wonLabel(r.buildCost) + ")");
+  L.push("· 실투자 " + wonLabel(Math.max(0, r.totalInvest)) + " → Cap Rate " + r.yieldPct.toFixed(2) + "%");
+  if (r.marketValue) L.push("· 신축 시세 대비 " + (r.gap >= 0 ? "+" : "") + wonLabel(r.gap) + " (예상 시세 " + wonLabel(r.marketValue) + ")");
+  L.push("");
+  L.push("■ 문의: 리더스부동산(주현지 대표) · 리더스행정사(황재현 이사)");
+  L.push("   서울 송파구 가락로 79 · 매입중개~인허가~임대 원스톱");
+  L.push("※ 공개 대장·공시지가와 가정치 기반 개략 추정, 설계·인허가에 따라 달라집니다.");
+  return L.join("\n");
+}
+
+function openBrief() {
+  calcFeasibility();
+  document.getElementById("briefBody").innerHTML = briefHTML();
+  document.getElementById("briefModal").classList.add("open");
+  document.body.style.overflow = "hidden";
+}
+function closeBrief() {
+  document.getElementById("briefModal").classList.remove("open");
+  document.body.style.overflow = "";
+}
+async function copyBrief() {
+  const t = briefText();
+  const box = document.getElementById("copyText");
+  box.textContent = t;
+  document.getElementById("copyStatus").textContent = "불러오는 중...";
+  document.getElementById("copyModal").classList.add("open");
+  document.body.style.overflow = "hidden";
+  // 이 화면에는 navigator.clipboard가 없어 문서 명령으로 한 번 시도하고,
+  // 안 되면 아래 글을 길게 눌러 직접 복사하도록 안내한다.
+  let ok = false;
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = t;
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    ta.style.top = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+  } catch (e) { ok = false; }
+  document.getElementById("copyStatus").textContent = ok
+    ? "✓ 복사했습니다. 카톡·문자에 붙여넣기 하세요. (안 붙으면 아래 글을 길게 눌러 복사)"
+    : "아래 글을 길게 눌러 전체 선택한 뒤 [복사] → 카톡에 붙여넣기 하세요.";
+  if (ok) toast("카톡용 요약을 복사했습니다");
+}
+function closeCopy() {
+  document.getElementById("copyModal").classList.remove("open");
+  document.body.style.overflow = "";
+}
+function selectCopy() {
+  const el = document.getElementById("copyText");
+  try {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+    document.getElementById("copyStatus").textContent = "전체 선택했습니다. 길게 눌러 [복사]를 눌러 주세요.";
+  } catch (e) {
+    document.getElementById("copyStatus").textContent = "글을 길게 눌러 전체 선택해 주세요.";
+  }
+}
+
+/* ---------------- 저장 / 기타 ---------------- */
+function saveAnalysis() {
+  const jibun = document.getElementById("fJibun").value.trim() || "직접입력";
+  const key = "calc_" + Date.now();
+  const payload = {
+    jibun,
+    landM2: document.getElementById("fLandM2").value,
+    zone: document.getElementById("fZone").value,
+    mode: buildMode,
+    yieldTxt: document.getElementById("outYield").textContent,
+    rentTxt: document.getElementById("outMonthRent").textContent,
+  };
+  localStorage.setItem(key, JSON.stringify(payload));
+  renderSaved();
+  toast("수지분석을 저장했습니다");
+}
+function renderSaved() {
+  const keys = Object.keys(localStorage).filter(k => k.startsWith("calc_")).sort().reverse();
+  const card = document.getElementById("savedCard");
+  const list = document.getElementById("savedList");
+  if (!keys.length) { card.style.display = "none"; return; }
+  card.style.display = "block";
+  list.innerHTML = keys.map(k => {
+    const v = JSON.parse(localStorage.getItem(k));
+    return `<span class="saved-chip" onclick='loadSaved(${JSON.stringify(k)})'>${esc(v.jibun)} (${esc(v.rentTxt)} · ${esc(v.yieldTxt)}) <span class="del" onclick="event.stopPropagation();localStorage.removeItem('${k}');renderSaved()">×</span></span>`;
+  }).join("");
+}
+function loadSaved(k) {
+  const v = JSON.parse(localStorage.getItem(k));
+  if (!v) return;
+  document.getElementById("fJibun").value = v.jibun;
+  document.getElementById("fLandM2").value = v.landM2;
+  syncLand("m2");
+  document.getElementById("fZone").value = v.zone;
+  applyZone();
+  setBuildMode(v.mode);
+}
+function syncQuick(src) {
+  if (src === "py") {
+    const py = parseFloat(document.getElementById("qPy").value) || 0;
+    document.getElementById("qM2").value = (py * PY).toFixed(1);
+  } else {
+    const m2 = parseFloat(document.getElementById("qM2").value) || 0;
+    document.getElementById("qPy").value = (m2 / PY).toFixed(1);
+  }
+  calcQuick();
+}
+function calcQuick() {
+  const py = parseFloat(document.getElementById("qPy").value) || 0;
+  const r = parseFloat(document.getElementById("qRentPerPy").value) || 0;
+  const m = parseFloat(document.getElementById("qMgmtPerPy").value) || 0;
+  const mult = parseFloat(document.getElementById("qDepMult").value) || 0;
+  const rent = py * r;
+  const mgmt = py * m;
+  const dep = rent * mult;
+  document.getElementById("qOutRent").textContent = fmtMan(rent);
+  document.getElementById("qOutMgmt").textContent = fmtMan(mgmt);
+  document.getElementById("qOutTotal").textContent = fmtMan(rent + mgmt);
+  document.getElementById("qOutDep").textContent = fmtMan(dep);
+
+  const conv = dep + rent * 100;
+  const maxFee = conv * 0.009;
+  document.getElementById("qFeeNote").textContent =
+    `상가·사무실 환산보증금 ${fmtMan(conv)} → 법정 중개보수 상한(0.9% 이내 협의) 약 ${fmtMan(maxFee)} (VAT 별도)`;
+}
+/* 층별 평당 월세 기준값 — 리더스 홈 DB의 상가·사무실·건물 월세 매물에서 계산한
+   중위값(표본 3건 이상)을 먼저 쓰고, 표본이 모자라면 미니앱에서 쓰던 기준값을 쓴다. */
+const FALLBACK_PY = { b1: 5.1, "1f": 16.6, "2f": 8.3, "3f": 8.5 };
+let RETAIL = initData.retail || {};
+function presetBase(fl) {
+  const live = RETAIL[fl] || {};
+  if (live.per_py && (live.n || 0) >= 3) return { per_py: live.per_py, n: live.n, live: true };
+  return { per_py: FALLBACK_PY[fl] || 8.5, n: 0, live: false };
+}
+function applyQuickPreset() {
+  const fl = document.getElementById("qFloor").value;
+  const ev = document.getElementById("qEv").value === "yes";
+  const age = document.getElementById("qAge").value;
+  const src = presetBase(fl);
+  const base = src.per_py;
+  const ageMult = { new: 1.32, mid: 1.0, old: 0.78 }[age] || 1.0;
+  let evMult = 1.0;
+  if (!ev) {
+    if (fl === "2f") evMult = 0.88;
+    if (fl === "3f") evMult = 0.68;
+    if (fl === "b1") evMult = 0.9;
+  }
+  const rentPy = Math.round(base * ageMult * evMult * 2) / 2;
+  const mgmtPy = ev ? (age === "new" ? 1.0 : 0.8) : (age === "new" ? 0.6 : 0.4);
+  document.getElementById("qRentPerPy").value = rentPy;
+  document.getElementById("qMgmtPerPy").value = mgmtPy;
+  const flName = { b1: "지하", "1f": "1층(최상)", "2f": "2층(2순위)", "3f": "3층↑" }[fl];
+  const ageName = { new: "신축", mid: "준신축·일반", old: "구축" }[age];
+  document.getElementById("qPresetNote").textContent =
+    `송파 상가·사무실 월세 실매물 ${src.live ? src.n + "건 중위" : "(표본 부족·기본값)"} · ${flName} / E/V ${ev ? "있음" : "없음"} / ${ageName} → 평당 월세 ${rentPy}만 · 관리비 ${mgmtPy}만 적용`;
+  calcQuick();
+}
+
+/* ---------------- 초기화 ---------------- */
+const molitInfo = initData.molit || {};
+document.getElementById("asOfText").textContent = molitInfo.available
+  ? `매물 ${initData.as_of} · 실거래 ${molitInfo.from || ""}~${molitInfo.to || ""}`
+  : `매물 ${initData.as_of}`;
+document.getElementById("dbMeta").textContent = molitInfo.available
+  ? "국토부 실거래 + 리더스 DB 매물 호가"
+  : "리더스 DB 매물 호가 (실거래 자료 미연결)";
+
+/* 동 목록은 서버가 준 송파구 법정동 13개로 채운다(신천동·장지동도 빠지지 않게). */
+(function fillDongs() {
+  const sel = document.getElementById("mDong");
+  const list = (initData.dongs && initData.dongs.length) ? initData.dongs : ["송파 전체"];
+  sel.innerHTML = list.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
+  sel.value = "송파 전체";
+})();
+
+(function renderSrcNote() {
+  const s = initData.sources || {};
+  const n = (k) => (s[k] || 0).toLocaleString("ko-KR");
+  const m = molitInfo.available
+    ? `국토부 실거래(계약일 기준) ${molitInfo.count}건 · ${molitInfo.from}~${molitInfo.to}`
+    : "국토부 실거래가: 아직 연결되지 않음(공공데이터포털 인증키 필요)";
+  document.getElementById("srcNote").innerHTML =
+    `<b>매물 호가</b> — 리더스 홈 DB에서 지금 바로 집계 (기준일 ${initData.as_of || "-"})` +
+    `<br>내 매물 ${n("내_매물")}건 · 경쟁 매물 ${n("경쟁_매물")}건 · 주택 ${n("주택")}건 = 합계 ${(initData.total || 0).toLocaleString("ko-KR")}건` +
+    `<br><span style="color:var(--muted)">노출이 끝난 매물은 빼고, 경쟁 매물은 가장 최근 수집분, 주택은 매물번호별 한 건만 셉니다. 새로 넣은 매물은 곧바로 반영됩니다.</span>` +
+    `<br><b>실거래가</b> — ${m}` +
+    `<br><b>건축물대장·토지대장·공시지가</b> — building0.com 공개 자료(브이월드 토지특성·국토부 건축물대장)에서 지번으로 조회` +
+    `<br>방향(향)은 국토부 실거래 신고 항목이 아니어서 호가에만 있습니다.`;
+})();
+
+document.getElementById("fBuyPrice").addEventListener("input", function () { buyTouched = true; });
+setBasis(molitInfo.available ? "deal" : "listing");
+if (!molitInfo.available) {
+  document.getElementById("basisDealSub").textContent = "자료 연결 대기";
+}
+syncBuyPp("buy");
+calcFeasibility();
+applyQuickPreset();
+renderSaved();
+
+// 처음 열 때 기본 지번(석촌동 157-4)의 건축물대장을 미리 채워 둔다
+(function prefetchParcel() {
+  const q = document.getElementById("fJibun").value.trim();
+  if (q) lookupParcel(true);
+})();
+</script>
+</body>
+</html>
