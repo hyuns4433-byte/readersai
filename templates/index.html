@@ -404,6 +404,14 @@
        padding:8px 9px; margin:7px 0 0; line-height:1.6}
   .softnote .lk{margin-left:5px}
   .calcnote{font-size:11.5px; color:var(--muted); margin:8px 0 0; line-height:1.5}
+  /* 신축 수지분석 */
+  .subcalc{margin-top:14px; padding-top:12px; border-top:1px dashed var(--brass)}
+  .subcalc h4{margin:0 0 3px; font-size:13.5px; font-weight:700; display:flex; align-items:baseline; gap:7px; flex-wrap:wrap}
+  .subcalc h4 small{font-size:10.5px; color:var(--muted); font-weight:400}
+  .subcalc .res .cell b{font-size:19px; line-height:1.2; word-break:keep-all}
+  .subcalc .res .cell b.plus{color:var(--green2)}
+  .subcalc .res .cell b.minus{color:var(--neg)}
+  .subcalc .res .cell i{display:block; margin-top:2px; line-height:1.4; word-break:keep-all}
   .rows li.fold{flex-wrap:wrap}
   .rows .lnd{flex:1 0 100%; font-size:11.5px; color:var(--muted); margin-top:2px;
        font-variant-numeric:tabular-nums}
@@ -3314,13 +3322,34 @@
         groups[k].forEach(function(d){
           var li = el("li");
           li.appendChild(el("span", "m", d.money || "-"));
-          var meta = [d.use, m2Text(d.area), d.floor ? d.floor + "층" : "", d.jibun].filter(Boolean).join(" · ");
+          var areaTxt = "";
+          if (d.area){
+            var areaLbl = k === "연립·다세대 매매" ? "전용 " : (k === "단독·다가구 매매" ? "연면적 " : "건물 ");
+            areaTxt = areaLbl + fmtArea(d.area);
+          }
+          /* 건물유형(일반/집합) · 주용도 · 면적(㎡/평) · 층 · 지번 */
+          var meta = [
+            d.buildingType,
+            d.use && d.use !== d.buildingType ? d.use : "",
+            areaTxt,
+            d.floor ? d.floor + "층" : "",
+            d.jibun
+          ].filter(Boolean).join(" · ");
           li.appendChild(el("span", "g", meta));
           li.appendChild(el("span", "d", d.date || ""));
           var extra = [];
+          var dealBits = [];
+          if (d.dealType) dealBits.push(d.dealType);
+          if (d.seller || d.buyer) dealBits.push((d.seller || "-") + "→" + (d.buyer || "-"));
+          if (dealBits.length) extra.push("거래 " + dealBits.join(" · "));
+          if (d.landUse) extra.push("용도지역 " + d.landUse);
           if (d.land) extra.push("대지 " + d.land + (d.landPy ? " (" + d.landPy + "평)" : ""));
-          if (d.floorAr) extra.push("연면적 " + m2Text(d.floorAr));
+          if (d.landShare) extra.push("대지권 " + d.landShare + (d.landSharePy ? " (" + d.landSharePy + "평)" : ""));
+          var areaNum = Number(String(d.area || "").replace(/[^\d.]/g, "")) || 0;
+          var floorNum = Number(String(d.floorAr || "").replace(/[^\d.]/g, "")) || 0;
+          if (d.floorAr && Math.abs(floorNum - areaNum) > 0.05) extra.push("연면적 " + fmtArea(d.floorAr));
           if (d.perPyeong) extra.push("대지 환산 평당 " + d.perPyeong);
+          if (d.salePerPyeong) extra.push("면적 환산 평당 " + d.salePerPyeong);
           if (d.buildYear) extra.push(d.buildYear + "년 건축");
           if (extra.length){
             li.className = "fold";
@@ -3334,6 +3363,12 @@
           wrap.appendChild(el("p", "avgline",
             "대지 환산 평당 · 평균 " + manTxt(st.avg) + " · 중간값 " + manTxt(st.mid) +
             " · " + st.n + "건 (" + manTxt(st.min) + " ~ " + manTxt(st.max) + ")"));
+        }
+        var sst = (res.sale_py || {})[k];
+        if (sst && sst.n){
+          wrap.appendChild(el("p", "avgline",
+            "건물 면적 환산 평당 · 평균 " + manTxt(sst.avg) + " · 중간값 " + manTxt(sst.mid) +
+            " · " + sst.n + "건 (" + manTxt(sst.min) + " ~ " + manTxt(sst.max) + ")"));
         }
         if (isSh && res.sh_scope === "dong"){
           wrap.appendChild(el("p", "calcnote",
@@ -3816,6 +3851,18 @@
     var plat = numOf(bt.platArea);
     var tot = numOf(bt.totArea);
     var lp = (res && res.land_py) || {};
+    var sp = (res && res.sale_py) || {};
+    /* 실거래 통계에서 자동입력할 종류를 고른다: 토지는 단독·다가구 → 상업·업무용,
+       매각가는 상업·업무용 → 연립·다세대 순. 자료가 없으면 빈칸(직접 입력). */
+    function pickAvg(dict, kinds){
+      for (var i = 0; i < kinds.length; i++){
+        var st = dict[kinds[i]];
+        if (st && st.n && st.avg) return { kind: kinds[i], st: st };
+      }
+      return null;
+    }
+    var landPick = pickAvg(lp, ["단독·다가구 매매", "상업·업무용 매매"]);
+    var salePick = pickAvg(sp, ["상업·업무용 매매", "연립·다세대 매매"]);
 
     var c = el("div", "card calcCard");
     var h = el("h3");
@@ -3899,6 +3946,97 @@
     var caution = el("p", "calcnote", "※ 일조권 사선제한·주차대수·서울시 지구단위계획에 따라 실제 인허가 가능 면적은 줄어들 수 있는 1차 가계산입니다.");
     var costNote = el("p", "calcnote", "※ 실거래가는 건물 포함 가격을 대지면적으로 나눈 참고치이고, 건축비·철거비는 별도입니다.");
 
+    /* ── 📐 신축 수지분석 (실거래 평균 자동입력 · 모든 숫자 직접 수정 가능) ── */
+    var fin = el("div", "subcalc");
+    var fh = el("h4");
+    fh.appendChild(document.createTextNode("📐 신축 수지분석"));
+    fh.appendChild(el("small", null, "실거래 평균 자동입력 · 숫자는 직접 고칠 수 있습니다"));
+    fin.appendChild(fh);
+
+    function finInput(label, val, step, placeholder){
+      var box = el("div");
+      box.appendChild(el("label", null, label));
+      var inp = document.createElement("input");
+      inp.type = "number"; inp.step = step || "1"; inp.min = "0"; inp.inputMode = "decimal";
+      inp.placeholder = placeholder || "";
+      if (val !== null && val !== undefined && val !== "") inp.value = val;
+      box.appendChild(inp);
+      return { box: box, inp: inp };
+    }
+    var landIn = finInput("토지 매입 평당가 (만원/평)", landPick ? landPick.st.avg : "", "1", "직접 입력");
+    var buildIn = finInput("평당 건축비 (만원/평)", 850, "10", "예: 850");
+    var miscIn = finInput("부대비용 (%)", 7, "0.5", "예: 7");
+    var saleIn = finInput("예상 매각 평당가 (만원/평)", salePick ? salePick.st.avg : "", "1", "직접 입력");
+    var finDims = el("div", "dims");
+    finDims.appendChild(landIn.box); finDims.appendChild(saleIn.box);
+    finDims.appendChild(buildIn.box); finDims.appendChild(miscIn.box);
+    fin.appendChild(finDims);
+
+    var srcBits = [];
+    if (landPick){
+      srcBits.push("토지: 인근 " + landPick.kind + " " + landPick.st.n + "건 대지 환산 평균 " + manTxt(landPick.st.avg) + " 자동입력");
+    } else {
+      srcBits.push("토지 평당가: 실거래 자료 없음 · 직접 입력");
+    }
+    if (salePick){
+      srcBits.push("매각: 인근 " + salePick.kind + " " + salePick.st.n + "건 면적 환산 평균 " + manTxt(salePick.st.avg) + " 자동입력");
+    } else {
+      srcBits.push("매각 평당가: 실거래 자료 없음 · 직접 입력");
+    }
+    fin.appendChild(el("p", "calcnote", srcBits.join(" · ")));
+
+    var finRes = el("div", "res");
+    var fCost = cell("총 예상 사업비");
+    var fSale = cell("예상 매각 총액");
+    var fProfit = cell("예상 사업수지", true);
+    finRes.appendChild(fCost.box); finRes.appendChild(fSale.box); finRes.appendChild(fProfit.box);
+    fin.appendChild(finRes);
+    fin.appendChild(el("p", "calcnote", "※ 예상 연면적(대지면적 × 용적률) 기준 1차 가계산입니다. 취득세·부가세·임대수익·금융비용은 별도로 검토하세요."));
+
+    function signedEok(v){
+      var n = Math.round(Number(v) || 0);
+      if (!n) return "0만";
+      return (n > 0 ? "+" : "−") + eokTxt(Math.abs(n));
+    }
+    function drawFin(a, far){
+      fProfit.b.classList.remove("plus", "minus");
+      if (!a || !far){
+        fCost.b.textContent = "-"; fCost.i.textContent = "대지면적·용적률을 넣어 주세요";
+        fSale.b.textContent = "-"; fSale.i.textContent = "";
+        fProfit.b.textContent = "-"; fProfit.i.textContent = "";
+        return;
+      }
+      var landPy = a / CM2PY;
+      var floorPy = (a * far / 100) / CM2PY;
+      var landRate = Math.max(0, numOf(landIn.inp.value));
+      var buildRate = Math.max(0, numOf(buildIn.inp.value));
+      var miscPct = Math.max(0, numOf(miscIn.inp.value));
+      var saleRate = Math.max(0, numOf(saleIn.inp.value));
+
+      var landCost = landPy * landRate;
+      var buildCost = floorPy * buildRate;
+      var miscCost = (landCost + buildCost) * miscPct / 100;
+      var totalCost = landCost + buildCost + miscCost;
+      fCost.b.textContent = eokTxt(totalCost);
+      fCost.i.textContent = "토지 " + eokTxt(landCost) + " + 건축 " + eokTxt(buildCost) + " + 부대 " + eokTxt(miscCost);
+
+      if (!saleRate){
+        fSale.b.textContent = "-";
+        fSale.i.textContent = "매각 평당가를 입력해 주세요";
+        fProfit.b.textContent = "-";
+        fProfit.i.textContent = "매각 평당가 입력 후 계산";
+        return;
+      }
+      var saleTotal = floorPy * saleRate;
+      var profit = saleTotal - totalCost;
+      var margin = totalCost ? profit / totalCost * 100 : 0;
+      fSale.b.textContent = eokTxt(saleTotal);
+      fSale.i.textContent = "연면적 " + sqTxt(floorPy) + "평 × " + Math.round(saleRate).toLocaleString("ko-KR") + "만원/평";
+      fProfit.b.textContent = signedEok(profit);
+      fProfit.b.classList.add(profit >= 0 ? "plus" : "minus");
+      fProfit.i.textContent = "수익률 " + (margin >= 0 ? "+" : "−") + Math.abs(margin).toFixed(1) + "% (차익 ÷ 총 사업비)";
+    }
+
     var syncing = false;
 
     function draw(){
@@ -3911,6 +4049,7 @@
         c3.b.textContent = "-"; c3.i.textContent = "";
         deltaP.hidden = true; costP.hidden = true;
         massBox.textContent = "";
+        drawFin(0, 0);
         return;
       }
       var ba = a * bcr / 100;
@@ -3952,6 +4091,7 @@
       }
 
       massBox.innerHTML = massingSvg(bcr, r, sqTxt(ba) + "㎡", "약 " + sqTxt(r) + "층 · 연면적 " + sqTxt(fa) + "㎡");
+      drawFin(a, far);
     }
 
     function applyZone(){
@@ -3980,6 +4120,9 @@
     }
     bcrIn.addEventListener("input", direct);
     farIn.addEventListener("input", direct);
+    [landIn.inp, buildIn.inp, miscIn.inp, saleIn.inp].forEach(function(inp){
+      inp.addEventListener("input", draw);
+    });
     m2.addEventListener("input", function(){
       if (syncing) return;
       var a = numOf(m2.value);
@@ -4003,6 +4146,7 @@
     paper.appendChild(costP);
     paper.appendChild(caution);
     paper.appendChild(costNote);
+    paper.appendChild(fin);
     c.appendChild(paper);
 
     applyZone();

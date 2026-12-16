@@ -4984,41 +4984,61 @@ def deal_row(it, kind):
     else:
         money = ""
 
-    area = g("buildingAr", "excluUseAr", "건물면적", "전용면적", "연면적")
+    # 건물 면적: 상업·업무용은 건물면적(buildingAr), 연립·다세대는 전용면적(excluUseAr),
+    # 단독·다가구는 연면적(totalFloorAr). 셋 다 "면적 환산 평당 매매가"의 분모가 된다.
+    area_raw = g("buildingAr", "excluUseAr", "건물면적", "전용면적", "연면적", "totalFloorAr")
+    area_num = as_float(area_raw)
     try:
-        area_txt = f"{float(area):.1f}㎡" if area else ""
+        area_txt = f"{float(area_raw):.1f}㎡" if area_raw else ""
     except ValueError:
-        area_txt = area
+        area_txt = area_raw
+    area_py = round(area_num / PYEONG, 1) if area_num else None
 
     y, m, d = g("dealYear", "년"), g("dealMonth", "월"), g("dealDay", "일")
     date = "-".join(x for x in (y, m.zfill(2) if m else "", d.zfill(2) if d else "") if x)
 
     plottage = as_float(g("plottageAr", "대지면적"))
+    land_share = as_float(g("landAr", "대지권면적"))
     total_floor = as_float(g("totalFloorAr"))
     amt = as_float(amount)
     land_txt = f"{plottage:,.1f}㎡" if plottage else ""
     land_py = round(plottage / PYEONG, 1) if plottage else None
+    land_share_txt = f"{land_share:,.1f}㎡" if land_share else ""
+    land_share_py = round(land_share / PYEONG, 1) if land_share else None
     floor_txt = f"{total_floor:,.1f}㎡" if total_floor else ""
+    floor_py = round(total_floor / PYEONG, 1) if total_floor else None
     per_py = None
     if plottage and amt and plottage > 0:
         per_py = int(round(amt / (plottage / PYEONG)))
+    sale_per_py = None
+    if area_num and amt and area_num > 0:
+        sale_per_py = int(round(amt / (area_num / PYEONG)))
 
     return {
-        "kind": kind, "money": money, "area": area_txt,
+        "kind": kind, "money": money, "area": area_txt, "areaPy": area_py,
         "floor": g("floor", "층"), "dong": g("umdNm", "법정동"),
         "jibun": g("jibun", "지번"),
-        "use": g("buildingUse", "건물주용도", "houseType", "건물유형"),
+        # 주용도(제1종근린생활 등)와 건물유형(일반/집합, 연립/다세대, 단독/다가구)을 나눠 내린다.
+        "use": g("buildingUse", "건물주용도", "mainPurpsCdNm"),
+        "buildingType": g("buildingType", "houseType", "건물유형"),
+        # 실거래가 API의 거래구분 필드는 dealingGbn(중개거래/직거래)이다.
+        "dealType": g("dealingGbn", "dealType", "거래구분"),
+        "seller": g("slerGbn", "매도자"), "buyer": g("buyerGbn", "매수자"),
+        "landUse": g("landUse", "용도지역"),
         "date": date, "canceled": bool(g("cdealType", "해제여부")),
-        "land": land_txt, "landPy": land_py, "floorAr": floor_txt,
+        "land": land_txt, "landPy": land_py,
+        "landShare": land_share_txt, "landSharePy": land_share_py,
+        "floorAr": floor_txt, "floorPy": floor_py,
         "perPyeongNum": per_py, "perPyeong": won(per_py) if per_py else "",
+        "salePerPyeongNum": sale_per_py, "salePerPyeong": won(sale_per_py) if sale_per_py else "",
         "buildYear": g("buildYear", "건축년도"),
     }
 
 
-def land_stats(deals):
+def price_stats(deals, field="perPyeongNum"):
     groups = {}
     for d in deals:
-        p = d.get("perPyeongNum")
+        p = d.get(field)
         if p:
             groups.setdefault(d["kind"], []).append(p)
     out = {}
@@ -5029,6 +5049,15 @@ def land_stats(deals):
         out[kind] = {"n": n, "avg": int(round(sum(arr) / n)), "mid": mid,
                      "min": arr[0], "max": arr[-1]}
     return out
+
+
+def land_stats(deals):
+    return price_stats(deals, "perPyeongNum")
+
+
+def sale_stats(deals):
+    """건물 연면적·전용면적 환산 평당 매매가 통계(만원/평)."""
+    return price_stats(deals, "salePerPyeongNum")
 
 
 def recent_months(n=3):
@@ -5270,6 +5299,7 @@ def lookup_public(addr, key, deadline):
         "building": building,
         "deals": shown[:30],
         "land_py": land_stats(uniq),
+        "sale_py": sale_stats(uniq),
         "sh_trade": sh_status,
         "sh_scope": "dong" if sh_scope else "",
         "notes": notes,
@@ -5298,7 +5328,9 @@ def lookup():
             saved = json.loads(row[0]["payload"])
             age = datetime.now(KST) - datetime.strptime(row[0]["fetched_at"], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=KST)
             same_key_state = bool(saved.get("has_key")) == bool(key)
-            if age < timedelta(hours=6) and same_key_state:
+            # sale_py·건물유형 등 보강 항목이 없는 예전 캐시는 한 번 더 조회하게 둔다.
+            fresh_shape = isinstance(saved.get("sale_py"), dict)
+            if age < timedelta(hours=6) and same_key_state and fresh_shape:
                 saved["cached"] = True
                 saved["fetched_at"] = row[0]["fetched_at"]
                 saved["has_key"] = bool(key)
@@ -5327,7 +5359,7 @@ def lookup():
             "building": {"title": {}, "floors": [],
                          "expos": {"units": [], "count": 0, "areaRows": 0, "truncated": False},
                          "house_prices": {"rows": [], "count": 0, "truncated": False}},
-            "deals": [], "land_py": {}, "sh_trade": "", "sh_scope": "",
+            "deals": [], "land_py": {}, "sale_py": {}, "sh_trade": "", "sh_scope": "",
             "notes": [
                 "공공데이터포털 인증키가 아직 연결되지 않았습니다.",
                 "지금은 주소 좌표만 확인했습니다. 오른쪽 위 '인증키 설정'에서 키를 넣으면 건축물대장(표제부·층별개요·전유부·공시가격)과 단독·다가구/상업·업무용/연립다세대 실거래가가 한 화면에 나옵니다.",
