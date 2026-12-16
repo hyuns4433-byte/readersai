@@ -5419,10 +5419,10 @@ def _comp_recent_cte():
 
 # ---------------------------------------------------------------- ✨ 단독 매물
 #
-# 같은 주소(지번·도로명)에 이 매물 하나만 올라와 있으면 `단독`으로 본다.
-# 우리(`내 매물`)와 경쟁 부동산을 함께 세므로, 우리도 올린 주소는 단독이 아니다.
+# 같은 주소·좌표에 부동산 1곳 또는 2곳만 올라와 있으면 `단독`으로 본다.
+# 우리(`내 매물`)와 경쟁 부동산을 함께 세어 서로 다른 중개업소(realtor) 수를 센다 — 같은 업소가 여러 건 올려도 1곳이다.
 # 번지가 없어 주소를 특정할 수 없을 때는 같은 동·위치(건물명) 글자로 묶어 `단독(추정)`으로 본다.
-# 화면(`경쟁 매물` 탭)이 `so` 칸을 그대로 배지·필터로 쓴다: '' 없음 · '1' 단독 · '2' 단독(추정).
+# 화면(`경쟁 매물` 탭)이 `so` 칸을 그대로 배지·필터로 쓴다: '' 없음 · '1' 단독 · '2' 단독(추정) · '3' 단독(2곳).
 
 _SOLO_CACHE = {"stamp": None, "counts": {}}
 _SOLO_LOCK = threading.Lock()
@@ -5536,10 +5536,11 @@ def _solo_stamp():
 
 
 def solo_counts():
-    """주소별 건수 — 최근 30일 경쟁 매물(매물번호 병합·노출중) + 내 매물(노출종료 제외).
+    """주소별 중개업소 수 — 최근 30일 경쟁 매물(매물번호 병합·노출중) + 내 매물(노출종료 제외).
 
-    한 매물이 여러 열쇠를 가질 수 있어(주소에 적힌 동·자료의 동) 열쇠들을 한 묶음으로 엮은 뒤
-    묶음 크기를 센다 — 동 표기가 달라도 같은 집이면 2건으로 잡힌다.
+    한 매물이 여러 열쇠를 가질 수 있어(주소에 적힌 동·자료의 동·좌표) 열쇠들을 한 묶음으로 엮은 뒤
+    묶음 안에 올라온 서로 다른 중개업소(realtor) 수를 센다 — 같은 업소가 여러 건 올려도 1곳이다.
+    내 매물은 '리더스부동산' 한 곳으로 세고, 업소 이름이 빈 경쟁 매물은 행마다 다른 업소로 센다.
     목록을 그릴 때마다 다시 세지 않도록 자료 지문(_solo_stamp)이 같으면 기억한 값을 쓴다.
     """
     stamp = _solo_stamp()
@@ -5551,16 +5552,17 @@ def solo_counts():
     try:
         cte, cparams, _cutoff = _comp_recent_cte()
         if cte:
-            rows = [r for r in q(cte + "SELECT dong, addr, lat, lng, status FROM dedup WHERE rn=1", cparams)
+            rows = [r for r in q(cte + "SELECT dong, addr, lat, lng, status, realtor FROM dedup WHERE rn=1", cparams)
                     if str(r["status"] or COMP_STATUS_ON) != COMP_STATUS_GONE]
     except Exception:
         rows = []
     try:
-        rows += [r for r in q("SELECT dong, addr, status FROM listings")
+        rows += [dict(r, realtor="리더스부동산") for r in q("SELECT dong, addr, status FROM listings")
                  if str(r["status"] or "") != LISTING_STATUS_GONE]
     except Exception:
         pass
     parent = {}
+    realtors = {}
 
     def find(k):
         root = k
@@ -5570,23 +5572,24 @@ def solo_counts():
             parent[k], k = root, parent[k]
         return root
 
-    size = {}
     seen = []
-    for r in rows:
+    for idx, r in enumerate(rows):
         keys = _solo_keys(r["dong"], r["addr"], r.get("lat"), r.get("lng"))
         if not keys:
             continue
-        seen.append(keys)
+        rt = str(r.get("realtor") or "").strip() or ("_anon_%d" % idx)
         root = find(keys[0])
         for k in keys[1:]:
             rk = find(k)
             if rk != root:
                 parent[rk] = root
-                size[root] = size.get(root, 0) + size.pop(rk, 0)
-        size[root] = size.get(root, 0) + 1
+                realtors.setdefault(root, set()).update(realtors.pop(rk, set()))
+        root = find(keys[0])
+        realtors.setdefault(root, set()).add(rt)
+        seen.append(keys)
     counts = {}
     for keys in seen:
-        n = size.get(find(keys[0]), 0)
+        n = len(realtors.get(find(keys[0]), ()))
         for k in keys:
             counts[k] = n
     if stamp is not None:
@@ -5597,16 +5600,23 @@ def solo_counts():
 
 
 def comp_solo(addr, dong, status="", counts=None, lat=None, lng=None):
-    """이 매물의 단독 표시 — '' 없음 · '1' 단독 · '2' 단독(추정)."""
+    """이 매물의 단독 표시 — '' 없음 · '1' 단독 · '2' 단독(추정) · '3' 단독(2곳).
+
+    묶음에 중개업소가 1곳만 올렸으면 주소 확인 시 '1', 번지 없이 추정이면 '2',
+    같은 묶음에 업소 2곳만 올렸으면 '3'. 3곳 이상이면 단독이 아니다('').
+    """
     if str(status or COMP_STATUS_ON) == COMP_STATUS_GONE:
         return ""
     keys = _solo_keys(dong, addr, lat, lng)
     if not keys:
         return ""
     counts = solo_counts() if counts is None else counts
-    if counts.get(keys[0], 0) != 1:
-        return ""
-    return "1" if keys[0].startswith("A:") else "2"
+    n = counts.get(keys[0], 0)
+    if n == 1:
+        return "1" if keys[0].startswith("A:") else "2"
+    if n == 2:
+        return "3"
+    return ""
 
 
 def comp_payload(day="", limit=2500, offset=0):

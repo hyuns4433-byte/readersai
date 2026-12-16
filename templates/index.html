@@ -436,7 +436,7 @@
   .rtchip[data-on="1"]{background:var(--brass); border-color:var(--brass); color:#2b1f06}
   .rtchip[data-on="1"] b{color:#2b1f06}
   .cfilters{display:grid; gap:6px; margin-bottom:8px}
-  /* ✨ 단독만 — 같은 주소에 이 매물 한 건만 올라온(내 매물·경쟁 매물 통틀어) 매물만 모아 본다 */
+  /* ✨ 단독만 — 같은 주소·좌표에 부동산 1~2곳만 올라온(내 매물·경쟁 매물 통틀어) 매물만 모아 본다 */
   .solo-row{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
   .solo-toggle{
     font-family:inherit; font-size:12.5px; font-weight:800; letter-spacing:.2px;
@@ -1038,7 +1038,7 @@
     <div class="cfilters">
       <div class="solo-row">
         <button class="solo-toggle" id="cSolo" type="button" data-on="0" aria-pressed="false"
-                title="같은 주소에 이 매물 한 건만 올라온 단독 매물만 모아 봅니다 (내 매물·경쟁 매물 통틀어)">✨ 단독만 <b id="cSoloN">0</b></button>
+                title="같은 주소·좌표에 부동산 1~2곳만 올라온 매물만 모아 봅니다">✨ 단독만 <b id="cSoloN">0</b></button>
       </div>
       <div class="search-pair">
         <input id="cq" type="search" placeholder="부동산명·주소 숫자·매물번호 (예: 모아, 2667177520)" autocomplete="off" aria-label="부동산명·주소·매물번호 검색">
@@ -1850,14 +1850,18 @@
     return b;
   }
 
-  /* ✨ 단독 — 이 주소에 이 매물 한 건만 올라와 있다(내 매물·경쟁 매물 통틀어).
-     x.so: '1' 단독(지번·도로명까지 확인) · '2' 단독(추정, 번지 없이 동·건물명만 같음) */
+  /* ✨ 단독 — 같은 주소·좌표에 부동산 1~2곳만 올라온 매물(내 매물·경쟁 매물 통틀어).
+     x.so: '1' 단독(지번·도로명까지 확인) · '2' 단독(추정, 번지 없이 동·건물명만 같음)
+           · '3' 단독(2곳, 같은 묶음에 부동산 2곳만 올라옴) */
   function soloBadge(x){
     if (!x || !x.so || x.st === "노출종료") return null;
-    var b = el("span", "solo-badge", x.so === "2" ? "✨ 단독(추정)" : "✨ 단독");
+    var label = x.so === "2" ? "✨ 단독(추정)" : (x.so === "3" ? "✨ 단독(2곳)" : "✨ 단독");
+    var b = el("span", "solo-badge", label);
     b.title = x.so === "2"
       ? "번지 없이 동·건물명만 같아 단독으로 추정한 매물입니다 — 원본에서 위치를 확인해 주세요"
-      : "같은 주소에 이 매물 한 건만 올라와 있습니다(내 매물·경쟁 매물 통틀어) — 다른 부동산은 올리지 않은 건입니다";
+      : (x.so === "3"
+        ? "같은 주소·좌표에 부동산 2곳만 올라온 매물"
+        : "같은 주소·좌표에 부동산 1곳만 올라온 매물입니다(내 매물·경쟁 매물 통틀어)");
     return b;
   }
   function soloTotal(items){
