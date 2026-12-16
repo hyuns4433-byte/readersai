@@ -8511,11 +8511,526 @@ def calc_parcel_cache_put(key, payload):
         app.logger.warning("지번 대장 캐시 저장 실패: %s", key)
 
 
-@app.get("/api/calc/parcel")
-def calc_parcel():
-    """?q=석촌동 157-4 → 공개 건축물대장·토지특성·공시지가·층별(90일 캐시)."""
+# ---------------------------------------------------------------- 🔎 주소·호실 통합
+# 지번 하나로는 '그 건물', 호실까지 넣어야 '그 집'이다. 미니앱(🧮 리더스 상담·수지분석
+# 계산기)이 2026-12-16 에 갖춘 통합 조회(건축물정보·대지면적, 호가·전월세 시세, 실거래가,
+# 전세보증보험 한도, 대지 평단가)를 리더스 홈 안에서 같은 자료(리더스 DB 호가)와
+# 같은 인증키(current_datakey)로 다시 만든다. 건축HUB 전유부(BRS_BASE)와
+# 부동산공시가격 알리미(RP_BASE)는 공적장부가 이미 쓰던 함수를 그대로 부른다.
+
+CALC_REDEV_KW = ("재개발", "재건축", "구역", "조합원", "입주권", "관리처분", "시공사")
+CALC_UNIT_TTL_DAYS = 7
+CALC_HUG_RATE = 1.26          # 공동주택가격 140% × 담보인정비율 90%
+CALC_HUG_CAP_MAN = 70000      # 보증금 7억 초과는 가입 불가(수도권)
+
+
+def calc_parse_ho(s):
+    """'301호' → '301' / 'B101' → 'B101' / '' → None."""
+    t = re.sub(r"\s+", "", str(s or ""))
+    t = re.sub(r"(호실|호)$", "", t)
+    return t or None
+
+
+def calc_ho_floor(ho):
+    """'301' → (3, False), '1203' → (12, False), 'B101' → (1, True).
+
+    호 표기 관례(끝 두 자리가 호, 앞자리가 층)로 층을 추정한다 — 대장 층을 찾는 참고값이다.
+    """
+    s = str(ho or "").strip().upper()
+    below = s.startswith("B") or s.startswith("지")
+    digits = re.sub(r"\D", "", s)
+    if not digits:
+        return None, below
+    if len(digits) >= 3:
+        return int(digits[:-2]) or None, below
+    return int(digits) or None, below
+
+
+def calc_floor_no(label):
+    """층 표기('3층'·'지1'·'옥탑1층'·'-1') → 정수(지하는 음수)."""
+    s = str(label or "").strip()
+    if not s:
+        return None
+    below = s.startswith("-") or "지하" in s or s.startswith("지") or s.upper().startswith("B")
+    digits = re.findall(r"\d+", s)
+    if not digits:
+        return None
+    n = int(digits[0])
+    return -n if below else n
+
+
+def calc_classify_bldg(payload):
+    """건축물대장 주용도(없으면 층별 용도)로 집합건물 여부와 시세 유형을 가른다."""
+    b = (payload or {}).get("bldg") or {}
+    main = b.get("main_purpose") or ""
+    etc = b.get("etc_purpose") or ""
+    floor_txt = " ".join((f.get("purpose") or "") for f in ((payload or {}).get("floors") or []))
+
+    def house(txt):
+        if ("다세대" in txt) or ("연립" in txt) or ("공동주택" in txt):
+            return {"label": "집합건물(다세대·연립)", "collective": True, "market_type": "빌라·다세대"}
+        if ("다가구" in txt) or ("단독" in txt):
+            return {"label": "단독·다가구", "collective": False, "market_type": "다가구·단독"}
+        return None
+
+    if "오피스텔" in main:
+        col = "주거" in main or "주거" in etc
+        return {"label": "주거용 오피스텔" if col else "업무용 오피스텔", "collective": col,
+                "market_type": "빌라·다세대" if col else "사무실"}
+    h = house(main)
+    if h:
+        return h
+    if any(k in main for k in ("사무", "업무")):
+        return {"label": "상업·업무(사무실)", "collective": False, "market_type": "사무실"}
+    if any(k in main for k in ("근린생활", "판매", "상가", "소매", "숙박", "위락")):
+        return {"label": "상업·업무(상가)", "collective": False, "market_type": "상가"}
+    h = house(floor_txt) if floor_txt else None
+    if h:
+        return h
+    if any(k in floor_txt for k in ("사무", "업무")):
+        return {"label": "상업·업무(사무실)", "collective": False, "market_type": "사무실"}
+    if floor_txt and any(k in floor_txt for k in ("근린생활", "판매", "상가", "소매")):
+        return {"label": "상업·업무(상가)", "collective": False, "market_type": "상가"}
+    return {"label": "기타 건축물", "collective": False, "market_type": "건물"}
+
+
+def calc_dong_of(payload):
+    """주소 글에서 법정동만 뽑는다(라벨이 건물명인 경우가 있어 주소를 쓴다)."""
+    m = re.search(r"([가-힣]{1,5}동)\s", (payload or {}).get("address") or " ")
+    return m.group(1) if m else ""
+
+
+def calc_land_share(land_m2, households):
+    """전체 대지 ÷ 총세대수 → 호실 대지권 추정치(㎡). 참고값이며 확정값이 아니다."""
+    try:
+        land_m2 = float(land_m2 or 0)
+        households = int(households or 0)
+    except (TypeError, ValueError):
+        return None
+    if land_m2 <= 0 or households <= 0:
+        return None
+    return round(land_m2 / households, 2)
+
+
+def calc_enrich_inquiry(payload, ho=None):
+    """지번 조회 결과에 호실·집합건물·대지권 추정 정보를 덧붙인다(캐시 원본은 그대로 둔다)."""
+    out = dict(payload or {})
+    b = out.get("bldg") or {}
+    land = out.get("land") or {}
+    cls = calc_classify_bldg(out)
+    hh = b.get("households") or 0
+    ho_n = calc_parse_ho(ho)
+    unit = None
+    if ho_n:
+        fl, below = calc_ho_floor(ho_n)
+        if below:
+            fl = -(fl or 0)
+        match = None
+        for f in out.get("floors") or []:
+            if fl is not None and calc_floor_no(f.get("floor")) == fl:
+                match = f
+                break
+        unit = {
+            "ho": ho_n,
+            "floor_no": fl,
+            "floor_label": (match or {}).get("floor"),
+            "area_m2": (match or {}).get("area_m2"),
+            "area_py": (match or {}).get("area_py"),
+            "purpose": (match or {}).get("purpose"),
+            "matched": bool(match),
+        }
+    land_m2 = land.get("land_m2") or b.get("land_m2")
+    share_m2 = calc_land_share(land_m2, hh) if cls["collective"] else None
+    basis = None
+    if share_m2:
+        basis = f"건축물대장 총 {hh}세대 기준 (전체 대지 {round(float(land_m2), 1)}㎡ ÷ {hh}세대)"
+    out["inquiry"] = {
+        "ho": ho_n,
+        "unit": unit,
+        "kind": cls["label"],
+        "collective": cls["collective"],
+        "market_type": cls["market_type"],
+        "dong": calc_dong_of(out),
+        "households": hh or None,
+        "land_share_m2": share_m2,
+        "land_share_py": round(share_m2 / PYEONG, 1) if share_m2 else None,
+        "land_share_basis": basis,
+        # 집합건물 호실인데 대지권 면적(추정)이 없으면, 호실 매입가를 전체 대지로 나눈 값은
+        # 뜻이 없다 — 화면이 호실 대지권 입력을 먼저 받게 하려고 표시를 남긴다.
+        "needs_share": bool(cls["collective"] and ho_n and not share_m2),
+    }
+    return out
+
+
+def calc_quantile(vals, qv):
+    vals = sorted(float(v) for v in (vals or []) if v is not None)
+    if not vals:
+        return None
+    if len(vals) == 1:
+        return round(vals[0], 1)
+    i = (len(vals) - 1) * qv
+    lo = int(i)
+    hi = min(lo + 1, len(vals) - 1)
+    return round(vals[lo] + (vals[hi] - vals[lo]) * (i - lo), 1)
+
+
+def calc_market_summary(rows, dong="", tp="빌라·다세대", py=None):
+    """리더스 DB 호가로 매매·전세·월세 시세를 낸다(표본·범위·사분위·표본 동 포함).
+
+    같은 동+비슷한 평수 → 같은 동 → 송파 전체+평수 → 송파 전체 순으로 표본 5건을 채우는
+    풀을 고른다. 표본이 적으면 그 사실을 n 으로 그대로 알린다(숫자를 지어내지 않는다).
+    """
+    base = [x for x in rows if x.get("type") == tp]
+    try:
+        py = float(py) if py else None
+    except (TypeError, ValueError):
+        py = None
+
+    def band(src):
+        if not py:
+            return src
+        lo, hi = py * 0.75, py * 1.25
+        return [x for x in src if x.get("py") and lo <= x["py"] <= hi]
+
+    def pick(pool):
+        mine = [x for x in pool if x.get("dong") == dong and dong]
+        for cand, scope, pyf in ((band(mine), dong, True), (mine, dong, False),
+                                 (band(pool), "송파 전체", True), (pool, "송파 전체", False)):
+            if len(cand) >= 5:
+                return cand, scope, pyf
+        return pool, "송파 전체", False
+
+    def dongs_of(src, top=3):
+        c = {}
+        for x in src:
+            d = x.get("dong") or ""
+            if d:
+                c[d] = c.get(d, 0) + 1
+        return [[d, n] for d, n in sorted(c.items(), key=lambda kv: -kv[1])[:top]]
+
+    out = {"ok": True, "type": tp, "dong": dong, "py": py}
+    for kind in ("매매", "전세", "월세"):
+        pool = [x for x in base if x.get("trade") == kind]
+        sel, scope, pyf = pick(pool)
+        b = {"n": len(sel), "scope": scope, "py_filtered": pyf, "total_pool_n": len(pool)}
+        if sel:
+            b["dongs"] = dongs_of(sel)
+            b["redev_n"] = sum(
+                1 for x in sel
+                if any(k in ((x.get("desc") or "") + (x.get("addr") or "")) for k in CALC_REDEV_KW))
+            if kind == "월세":
+                rents = [x["rent"] for x in sel if x.get("rent")]
+                deps = [x["dep"] for x in sel if x.get("dep")]
+                b.update(rent_med=calc_median(rents, 0),
+                         rent_min=min(rents) if rents else None,
+                         rent_max=max(rents) if rents else None,
+                         dep_med=calc_median(deps, 0),
+                         per_py=calc_median([x["rent"] / x["py"] for x in sel
+                                             if x.get("py") and x.get("rent")], 1))
+            else:
+                key = "sale" if kind == "매매" else "dep"
+                vals = [x[key] for x in sel if x.get(key)]
+                b.update(med=calc_median(vals, 0),
+                         min=min(vals) if vals else None,
+                         max=max(vals) if vals else None,
+                         p25=calc_quantile(vals, 0.25), p75=calc_quantile(vals, 0.75),
+                         per_py=calc_median([x[key] / x["py"] for x in sel
+                                             if x.get("py") and x.get(key)], 1),
+                         py_med=calc_median([x["py"] for x in sel if x.get("py")], 1))
+        out[kind] = b
+    sale_py = (out.get("매매") or {}).get("per_py")
+    jeonse_py = (out.get("전세") or {}).get("per_py")
+    # 평수 구성이 달라도 비교되도록 평당가로 전세가율을 낸다.
+    out["jeonse_ratio"] = round(jeonse_py / sale_py * 100, 1) if (sale_py and jeonse_py) else None
+    return out
+
+
+def calc_hug(official, senior=0, deposit=0):
+    """HUG 전세보증금반환보증 한도 — 공동주택가격 × 126% − 선순위 채권최고액.
+
+    공시가격 × 140%(주택가격) × 90%(담보인정비율) = 공시가격 × 126%.
+    금액 단위는 모두 만원. 판정: safe(가입 가능) · over(한도 초과) ·
+    senior_over(선순위가 주택가격 60% 초과 — 가입 불가) · cap_over(보증금 7억 초과) ·
+    unknown(비교할 보증금이 없음). 근거: HUG 전세보증금반환보증 보증심사기준.
+    """
+    def won(v):
+        try:
+            return max(0.0, float(v or 0))
+        except (TypeError, ValueError):
+            return 0.0
+
+    off, senior, dep = won(official), won(senior), won(deposit)
+    house_price = off * 1.4
+    house_value = house_price * 0.9
+    limit = house_value - senior
+    senior_cap = house_price * 0.6
+    senior_over = bool(off and senior > senior_cap)
+    cap_over = bool(dep > CALC_HUG_CAP_MAN)
+    if not off:
+        verdict = "unknown"
+    elif senior_over:
+        verdict = "senior_over"
+    elif cap_over:
+        verdict = "cap_over"
+    elif not dep:
+        verdict = "unknown"
+    else:
+        verdict = "safe" if dep <= limit else "over"
+    return {
+        "official": int(round(off)), "senior": int(round(senior)), "deposit": int(round(dep)),
+        "housePrice": int(round(house_price)), "houseValue": int(round(house_value)),
+        "limit": int(round(limit)), "seniorCap": int(round(senior_cap)),
+        "seniorOver": senior_over, "overCap": cap_over,
+        "fits": (dep <= limit) if (dep and off) else None,
+        "verdict": verdict, "rate": CALC_HUG_RATE,
+    }
+
+
+@app.get("/api/calc/market-summary")
+def calc_market_summary_api():
+    """?dong=석촌동&type=빌라·다세대&py=12.5 → 리더스 DB 호가 시세(매매·전세·월세)."""
+    init_db()
+    dong = clean(request.args.get("dong"), 20)
+    tp = clean(request.args.get("type"), 20) or "빌라·다세대"
+    if tp not in ("빌라·다세대", "다가구·단독", "상가", "사무실", "건물", "오피스텔"):
+        tp = "빌라·다세대"
+    try:
+        rows = calc_rows()
+    except Exception:
+        app.logger.exception("호가 시세 집계 실패")
+        rows = []
+    out = calc_market_summary(rows, dong, tp, request.args.get("py"))
+    out["as_of"] = datetime.now(KST).strftime("%Y-%m-%d")
+    out["total"] = len(rows)
+    return jsonify(**out)
+
+
+@app.get("/api/calc/hug")
+def calc_hug_api():
+    """?official=38000&senior=12000&deposit=28000 (만원) → HUG 126% 한도와 판정."""
+    def arg(name):
+        raw = re.sub(r"[^0-9.\-]", "", str(request.args.get(name) or ""))
+        try:
+            return float(raw) if raw else 0.0
+        except ValueError:
+            return 0.0
+
+    return jsonify(ok=True, **calc_hug(arg("official"), arg("senior"), arg("deposit")))
+
+
+@app.get("/api/calc/deals")
+def calc_deals():
+    """?q=석촌동 157-4&ho=301 → 이 지번(호실)의 국토부 매매 실거래(최근 6개월 캐시).
+
+    /api/calc/sise 가 송파 전체를 유형별로 모아 둔 캐시를 그대로 걸러 쓴다 — 호실을 하나
+    더 조회한다고 공공데이터를 다시 부르지 않는다. 인증키가 없거나 캐시가 아직 비면
+    그 사실을 state 로 알리고 수동 입력을 남긴다(없는 숫자를 만들지 않는다).
+    """
     init_db()
     raw = clean(request.args.get("q"), 60)
+    ho = clean(request.args.get("ho"), 20)
+    dong, lot, san = calc_parse_jibun(raw)
+    if not dong or not lot:
+        return jsonify(ok=False, error="지번을 '석촌동 157-4'처럼 동+번지로 입력해 주세요."), 400
+
+    try:
+        has_key = bool(current_datakey())
+    except Exception:
+        has_key = False
+    snap = molit_snapshot(wait=1.5) if has_key else None
+    base = {"dong": dong, "jibun": lot, "ho": calc_parse_ho(ho), "state": "ok", "note": "",
+            "items": [], "n": 0, "per_py": None, "med": None, "min": None, "max": None,
+            "from": (snap or {}).get("from"), "to": (snap or {}).get("to")}
+    if not has_key:
+        base.update(state="no_key", note="공공데이터포털 인증키를 연결하면 국토부 실거래가를 자동으로 채웁니다.")
+        return jsonify(ok=True, **base)
+    if not snap or not snap.get("deals"):
+        base.update(state="loading", note="국토부 실거래가를 받아 오는 중입니다. 잠시 뒤 다시 조회해 주세요.")
+        return jsonify(ok=True, **base)
+
+    bun, ji = calc_split_lot(lot)
+    hit = [d for d in snap["deals"] if d.get("d") == dong and jibun_match(d.get("jn"), bun, ji)]
+    ho_n = calc_parse_ho(ho)
+    floor_hint = None
+    if ho_n:
+        floor_hint, below = calc_ho_floor(ho_n)
+        if below:
+            floor_hint = -(floor_hint or 0)
+        same_floor = [d for d in hit if calc_floor_no(d.get("fl")) == floor_hint]
+        if same_floor:      # 같은 층 거래가 있으면 그 층을 먼저 보여 주되, 없으면 건물 전체
+            hit = same_floor
+    hit.sort(key=lambda d: (d.get("dt") or ""), reverse=True)
+    amounts = [d.get("a") for d in hit if d.get("a")]
+    base.update(
+        n=len(hit),
+        med=calc_median(amounts, 0),
+        min=min(amounts) if amounts else None,
+        max=max(amounts) if amounts else None,
+        per_py=calc_median([d["a"] / d["py"] for d in hit if d.get("a") and d.get("py")], 1),
+        floor_filtered=(len(hit) < len([d for d in snap["deals"]
+                                        if d.get("d") == dong and jibun_match(d.get("jn"), bun, ji)])),
+        items=[{"dt": d.get("dt"), "a": d.get("a"), "py": d.get("py"), "lpy": d.get("lpy"),
+                "fl": d.get("fl"), "yr": d.get("yr"), "gb": d.get("gb"), "nm": d.get("nm"),
+                "u": d.get("u")} for d in hit[:12]],
+    )
+    if not hit:
+        base.update(state="none",
+                    note="최근 6개월 국토부 신고분에서 이 지번의 매매 실거래를 찾지 못했습니다."
+                         " 계약월 기준이라 신고 전 거래는 아직 없을 수 있고, 전세·월세는 이 캐시에 없습니다.")
+    return jsonify(ok=True, **base)
+
+
+@app.get("/api/calc/townprice")
+def calc_townprice():
+    """?q=석촌동 157-4&ho=301 → 부동산공시가격 알리미(realtyprice.kr) 공동주택가격.
+
+    인증키 없이 열리는 공개 자료다. 단지·호가 맞으면 HUG 계산칸(만원)에 넣을 금액을
+    함께 돌려주고, 아니면 알리미 화면 링크만 남긴다.
+    """
+    init_db()
+    raw = clean(request.args.get("q"), 60)
+    ho = clean(request.args.get("ho"), 20)
+    bld_nm = clean(request.args.get("bld"), 60)
+    dong, lot, san = calc_parse_jibun(raw)
+    if not dong or not lot:
+        return jsonify(ok=False, error="지번을 '석촌동 157-4'처럼 동+번지로 입력해 주세요."), 400
+    if dong not in DONG_CD:
+        return jsonify(ok=False, error="%s은(는) 송파구 법정동 목록에 없습니다." % dong), 400
+    bun, ji = calc_split_lot(lot)
+
+    try:
+        res = town_prices(dong, bun, ji, ho, bld_nm, time.time() + 12.0)
+    except Exception:
+        app.logger.exception("공시가격 알리미 조회 실패")
+        res = {"state": "slow", "rows": [], "note": "공시가격 알리미 응답을 받지 못했습니다."}
+
+    want = _expos_key("", ho)[1] if ho else ""
+    matched = None
+    for r in res.get("rows") or []:
+        if not want or _expos_key("", r.get("ho"))[1] == want:
+            matched = r
+            break
+    out = {
+        "ok": True, "state": res.get("state") or "none",
+        "apt": res.get("apt") or {}, "rows": (res.get("rows") or [])[:8],
+        "total": res.get("total") or 0, "note": res.get("note") or "",
+        "link": res.get("link") or RP_MAIN_URL, "search": res.get("search") or RP_SEARCH_URL,
+        "cached": res.get("cached", False),
+    }
+    if matched:
+        price_won = int(matched.get("price") or 0)
+        out.update(matched=True, ho=matched.get("ho"), dongName=matched.get("dong"),
+                   crtn=matched.get("crtn"), price=price_won,
+                   priceMan=int(round(price_won / 10000)) if price_won else 0,
+                   priceTxt=matched.get("priceTxt") or _won_kr(price_won),
+                   prevTxt=matched.get("prevTxt") or "", diffTxt=matched.get("diffTxt") or "")
+    else:
+        out["matched"] = False
+    return jsonify(**out)
+
+
+@app.get("/api/calc/unit")
+def calc_unit():
+    """?q=석촌동 157-4&ho=301 → 건축HUB 전유부의 그 호 전용·공용면적(+공동주택가격).
+
+    공적장부 /api/building/expos/unit 이 쓰는 것과 같은 조회(BRS_BASE)를 그 호 하나에
+    대해서만 부른다. 집합건물이 아니거나 호를 찾지 못하면 state 로 알린다(오류 아님).
+    결과는 lookups 표에 7일 캐시로 남긴다(면적은 자주 바뀌지 않는다).
+    """
+    init_db()
+    raw = clean(request.args.get("q"), 60)
+    ho = clean(request.args.get("ho"), 20)
+    fresh = (request.args.get("refresh") or "") == "1"
+    dong, lot, san = calc_parse_jibun(raw)
+    if not dong or not lot:
+        return jsonify(ok=False, error="지번을 '석촌동 157-4'처럼 동+번지로 입력해 주세요."), 400
+    ho_n = calc_parse_ho(ho)
+    if not ho_n:
+        return jsonify(ok=False, error="호실을 넣어 주세요. 예: 301호"), 400
+    if dong not in DONG_CD:
+        return jsonify(ok=False, error="%s은(는) 송파구 법정동 목록에 없습니다." % dong), 400
+
+    key = "calc-unit:%s %s%s %s호" % (dong, lot, " 산" if san else "", ho_n)
+    if not fresh:
+        cached, cached_at = calc_parcel_cache_get(key)
+        if cached:
+            try:
+                age = (datetime.now(KST).date()
+                       - datetime.strptime(cached_at[:10], "%Y-%m-%d").date()).days
+            except (ValueError, TypeError):
+                age = None
+            if age is not None and age < CALC_UNIT_TTL_DAYS:
+                out = dict(cached)
+                out.update(ok=True, cached=True, cached_at=cached_at[:10])
+                return jsonify(out)
+
+    try:
+        dk = current_datakey()
+    except Exception:
+        dk = ""
+    if not dk:
+        return jsonify(ok=True, state="no_key", unit=None, house_price=None,
+                       note="공공데이터포털 인증키를 연결하면 건축물대장 전유부에서 이 호의 "
+                            "전용·공용면적과 공동주택가격을 자동으로 채웁니다.")
+
+    bun, ji = calc_split_lot(lot)
+    bp = {"serviceKey": dk, "sigunguCd": SIGUNGU_CD, "bjdongCd": DONG_CD[dong],
+          "platGbCd": "1" if san else "0", "bun": bun, "ji": ji, "_type": "json"}
+    deadline = time.time() + 9.0
+    code, msg, payload = _fetch_expos(bp, dk, deadline)
+    want = _expos_key("", ho_n)
+    unit = None
+    units = (payload or {}).get("units") or []
+    for u in units:
+        if _expos_key("", u.get("ho")) == want:
+            unit = dict(u)
+            break
+
+    house_price = None
+    try:
+        h_code, _h_msg, h_items = call_retry(
+            f"{BRS_BASE}/getBrHsprcInfo", dict(bp, numOfRows="300", pageNo="1"), 4.0, 1)
+        if str(h_code) in ("00", "000") and h_items:
+            prices = _house_prices(h_items, cap=300)
+            for r in prices.get("rows") or []:
+                if _expos_key("", r.get("ho"))[1] == want[1]:
+                    house_price = {"price": r["price"], "priceMan": int(round(r["price"] / 10000)),
+                                   "priceTxt": r.get("priceTxt"), "crtnDay": r.get("crtnDay"),
+                                   "ho": r.get("ho")}
+                    break
+    except Exception:
+        app.logger.warning("공동주택가격(건축HUB) 조회 실패")
+
+    state = "ok" if unit else ("slow" if str(code) not in ("00", "000") else
+                               ("empty" if not units else "no_unit"))
+    out = {
+        "ok": True, "state": state, "unit": unit,
+        "unit_count": len(units), "total": (payload or {}).get("total") or len(units),
+        "house_price": house_price, "cached": False,
+        "cached_at": datetime.now(KST).strftime("%Y-%m-%d"),
+        "note": "" if unit else (
+            "대장 응답이 느려 이 호실 면적을 받지 못했습니다. 잠시 뒤 다시 조회해 주세요."
+            if state == "slow" else
+            ("건축물대장 전유부에 이 건물의 호실 자료가 없습니다(일반건축물이면 정상입니다)."
+             if state == "empty" else
+             "전유부 %d개 호실 중에서 %s호를 찾지 못했습니다. 호 표기를 확인해 주세요."
+             % (len(units), ho_n))),
+    }
+    if unit:
+        calc_parcel_cache_put(key, {k: v for k, v in out.items()
+                                    if k not in ("ok", "cached", "cached_at")})
+    return jsonify(**out)
+
+
+@app.get("/api/calc/parcel")
+def calc_parcel():
+    """?q=석촌동 157-4&ho=301호 → 공개 건축물대장·토지특성·공시지가·층별(90일 캐시).
+
+    ho(호실)를 넣으면 그 호의 층·층 면적과 대지권 추정치를 inquiry 로 함께 돌려준다.
+    """
+    init_db()
+    raw = clean(request.args.get("q"), 60)
+    ho = clean(request.args.get("ho"), 20)
     fresh = (request.args.get("refresh") or "") == "1"
     dong, lot, san = calc_parse_jibun(raw)
     if not dong or not lot:
@@ -8536,7 +9051,7 @@ def calc_parcel():
         except ValueError:
             age_days = None
     if cached and not fresh and age_days is not None and age_days < CALC_PARCEL_TTL_DAYS:
-        out = dict(cached)
+        out = calc_enrich_inquiry(cached, ho)
         out.update(ok=True, cached=True, cached_at=cached_at[:10], dong=dong)
         return jsonify(out)
 
@@ -8544,12 +9059,12 @@ def calc_parcel():
     if payload:
         today = datetime.now(KST).strftime("%Y-%m-%d")
         calc_parcel_cache_put(key, payload)
-        out = dict(payload)
+        out = calc_enrich_inquiry(payload, ho)
         out.update(ok=True, cached=False, cached_at=today, dong=dong)
         return jsonify(out)
 
     if cached:
-        out = dict(cached)
+        out = calc_enrich_inquiry(cached, ho)
         out.update(ok=True, cached=True, cached_at=cached_at[:10], stale=True,
                    error="공개 대장 서버가 잠시 응답을 제한했습니다. 저장해 둔 자료로 표시합니다.")
         return jsonify(out)

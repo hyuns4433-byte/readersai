@@ -282,6 +282,47 @@
   .act-row .btn-primary { grid-column: 1 / -1; }
   @media (min-width: 620px) { .act-row .btn-primary { grid-column: auto; } }
 
+  /* ── 통합 조회(주소·호실) ──
+     2026-12-16 미니앱에서 가져온 화면. 지번·호실 하나로 건축물정보·시세·실거래·
+     전세보증보험 한도·대지 평단가를 한 카드에 모아 보여 준다. */
+  .inq-addr { font-size: 14px; font-weight: 800; letter-spacing: -.01em; margin: 2px 0 10px; }
+  .inq-addr .ho { color: var(--gold); }
+  .inq-sec { margin-top: 14px; }
+  .inq-h {
+    display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+    font-size: 12.5px; font-weight: 800; margin: 0 0 7px; padding-bottom: 4px;
+    border-bottom: 1px solid var(--line);
+  }
+  .inq-h span { font-size: 10.5px; font-weight: 700; color: var(--muted); margin-left: auto; }
+  .inq-kv { padding: 8px 0 0; gap: 7px 14px; }
+  .inq-kv dd { font-size: 12.5px; }
+  .inq-unit {
+    font-size: 11.5px; line-height: 1.5; margin-top: 8px; padding: 8px 10px;
+    background: var(--bg); border: 1px dashed var(--line); border-radius: 9px;
+  }
+  .inq-unit .dim { color: var(--muted); display: block; font-size: 10.5px; margin-top: 2px; }
+  .inq-box {
+    font-size: 11.5px; font-weight: 700; padding: 8px 10px; border-radius: 9px;
+    background: var(--bg); border: 1px solid var(--line); color: var(--muted); line-height: 1.5;
+  }
+  .inq-flr tr.hl { background: var(--gold-bg); }
+  .inq-deal { font-size: 11.5px; line-height: 1.5; }
+  .inq-deal .r { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); }
+  .inq-deal .r:first-child { border-top: 0; }
+  .inq-deal .r .d { color: var(--muted); font-weight: 600; }
+  .inq-deal .r .a { font-weight: 700; font-family: var(--mono); white-space: nowrap; }
+  .mk-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  @media (max-width: 420px) { .mk-grid { grid-template-columns: 1fr 1fr; } }
+  .mk-cell { border: 1px solid var(--line); border-radius: 11px; padding: 8px 9px; background: var(--bg); }
+  .mk-cell .k { font-size: 10.5px; color: var(--muted); font-weight: 700; }
+  .mk-cell .v { font-family: var(--mono); font-size: 15px; font-weight: 800; margin-top: 2px; letter-spacing: -.01em; }
+  .mk-cell .v.gold { color: var(--gold); }
+  .mk-cell .s { font-size: 10px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+  .chip { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--line); }
+  .chip-ok { color: var(--good); border-color: rgba(15,118,110,.45); background: rgba(15,118,110,.08); }
+  .chip-warn { color: var(--warn); border-color: rgba(180,83,9,.45); background: var(--warn-bg); }
+  .chip-dim { color: var(--muted); }
+
   /* ── 상담 브리핑 시트 ── */
   .modal { position: fixed; inset: 0; background: rgba(8,12,22,.6); display: none; z-index: 60; align-items: flex-end; justify-content: center; }
   .modal.open { display: flex; }
@@ -388,18 +429,22 @@
 
     <div class="card">
       <div class="card-title">
-        <span>🏗️ 대지 평당가 바로 계산</span>
-        <span class="meta-line">단독·다가구·구축 빌라</span>
+        <span>🔎 주소·호실 통합 조회</span>
+        <span class="meta-line" id="inqMeta">건축물대장 · 시세 · 보증보험</span>
       </div>
       <div class="note" style="margin-top:0;margin-bottom:8px">
-        단독·다가구·노후 빌라는 <b>전용 평당가보다 대지 평당가</b>가 기준입니다. 지번을 넣으면 공개 건축물대장에서 대지면적을 가져와 바로 계산합니다.
+        지번(과 호실)을 넣으면 <b>건축물정보·대지면적 · 매매/호가·전월세 시세 · 실거래가 · 전세보증보험 한도 · 대지 평단가</b>를 한 화면에 모아 보여 줍니다.
       </div>
       <div class="row-flex" style="margin-bottom:8px">
-        <div style="flex:1">
+        <div style="flex:1.7">
           <label class="fld">송파구 지번</label>
           <input id="qJibun" placeholder="예: 석촌동 157-4">
         </div>
-        <button class="btn btn-primary" onclick="quickLandPp()">대지 조회</button>
+        <div style="flex:1">
+          <label class="fld">호실 (선택)</label>
+          <input id="qHo" placeholder="예: 301호">
+        </div>
+        <button class="btn btn-primary" onclick="quickLandPp()">조회</button>
       </div>
       <div id="qPpOut"></div>
     </div>
@@ -881,7 +926,7 @@ let newbuildRef = (nbrAll && nbrAll.per_py) ? Object.assign({}, nbrAll, { dong: 
 let parcel = null;         // 마지막 지번 조회 결과(건축물대장·토지)
 let buyTouched = false;    // 매입가를 손으로 넣었는지
 let RES = null;            // 마지막 수지분석 결과
-let qParcel = null;        // 시세 탭 빠른 대지평당가 조회 결과
+// 시세 탭 통합 조회 상태는 INQ(주소·호실) 하나로 관리합니다.
 
 const S = {
   basis: "deal",
@@ -1054,7 +1099,7 @@ async function loadSise() {
   hint.innerHTML = needLand
     ? `<div class="hint" style="margin-top:8px;padding:9px 11px;background:var(--bg);border:1px dashed var(--line);border-radius:10px">
         <b>대지 평당가로 보세요.</b> ${S.type === "다가구·단독" ? "다가구·단독" : "구축 빌라"} 매매는 건물 값보다 <b>대지면적(평)</b>이 기준입니다.
-        위 <b>🏗️ 대지 평당가 바로 계산</b>에 지번을 넣으면 공개 대장의 대지면적으로 바로 계산됩니다.
+        위 <b>🔎 주소·호실 통합 조회</b>에 지번(과 호실)을 넣으면 공개 대장의 대지면적·대지권으로 바로 계산됩니다.
       </div>`
     : "";
 
@@ -1139,110 +1184,620 @@ async function loadSise() {
   }
 }
 
-/* ---------------- 시세 탭: 대지 평당가 바로 계산 ---------------- */
-async function getParcel(q) {
-  const res = await fetch("/api/calc/parcel?q=" + encodeURIComponent(q));
+/* ---------------- 시세 탭: 🔎 주소·호실 통합 조회 ----------------
+   지번·호실 하나로 건축물정보/대지면적 · 매매·호가·전월세 시세 · 실거래가 ·
+   전세보증보험(HUG) 한도 · 대지 평단가를 한 화면에 모은다.
+   자료는 리더스 홈 서버가 자기 표(내 매물·경쟁 매물·주택)와 같은 인증키로 채운다. */
+const INQ_KEY = "leaders_calc_inq_v1";
+let INQ = (function () {
+  const base = {
+    key: "", q: "", ho: "", d: null, mk: null, deals: null, unit: null, town: null, hug: null,
+    basis: "total", shareM2: 0, shareHh: 0, buy: 0, buyTouched: false, deal: 0, dealPy: 0,
+    official: 0, senior: 0, deposit: 0, officialFrom: ""
+  };
+  try { return Object.assign(base, JSON.parse(localStorage.getItem(INQ_KEY)) || {}); }
+  catch (e) { return base; }
+})();
+
+function inqSave() {
+  const o = {
+    key: INQ.key, q: INQ.q, ho: INQ.ho, basis: INQ.basis,
+    shareM2: INQ.shareM2, shareHh: INQ.shareHh, buy: INQ.buy, buyTouched: INQ.buyTouched,
+    deal: INQ.deal, dealPy: INQ.dealPy, official: INQ.official, senior: INQ.senior,
+    deposit: INQ.deposit, officialFrom: INQ.officialFrom
+  };
+  try { localStorage.setItem(INQ_KEY, JSON.stringify(o)); } catch (e) {}
+}
+function numAt(id) { const el = document.getElementById(id); return el ? (parseFloat(el.value) || 0) : 0; }
+function setVal(id, v) { const el = document.getElementById(id); if (el) el.value = v; }
+function inqLand() { return (INQ.d && INQ.d.land) || {}; }
+function inqBldg() { return (INQ.d && INQ.d.bldg) || {}; }
+function inqInfo() { return (INQ.d && INQ.d.inquiry) || {}; }
+function inqUnit() { return inqInfo().unit || {}; }
+
+async function getParcel(q, ho) {
+  let url = "/api/calc/parcel?q=" + encodeURIComponent(q);
+  if (ho) url += "&ho=" + encodeURIComponent(ho);
+  const res = await fetch(url);
   return await res.json();
+}
+async function getMarketSummary(d) {
+  const i = (d && d.inquiry) || {};
+  const u = i.unit || {};
+  const qs = new URLSearchParams({ dong: i.dong || "", type: i.market_type || "빌라·다세대" });
+  if (u.area_py) qs.set("py", u.area_py);
+  try {
+    const r = await fetch("/api/calc/market-summary?" + qs.toString());
+    return await r.json();
+  } catch (e) { return null; }
+}
+async function getCalcDeals(q, ho) {
+  const qs = new URLSearchParams({ q });
+  if (ho) qs.set("ho", ho);
+  try { return await (await fetch("/api/calc/deals?" + qs.toString())).json(); }
+  catch (e) { return { ok: false, state: "error", note: "실거래를 불러오지 못했습니다." }; }
+}
+async function getCalcUnit(q, ho) {
+  const qs = new URLSearchParams({ q });
+  if (ho) qs.set("ho", ho);
+  try { return await (await fetch("/api/calc/unit?" + qs.toString())).json(); }
+  catch (e) { return { ok: false, state: "error", note: "전유부를 불러오지 못했습니다." }; }
+}
+async function getCalcTown(q, ho) {
+  const qs = new URLSearchParams({ q });
+  if (ho) qs.set("ho", ho);
+  try { return await (await fetch("/api/calc/townprice?" + qs.toString())).json(); }
+  catch (e) { return { ok: false, state: "error", note: "공시가격을 불러오지 못했습니다." }; }
+}
+let __hugTimer = null;
+async function calcHugApi() {
+  const qs = new URLSearchParams({ official: INQ.official || 0, senior: INQ.senior || 0, deposit: INQ.deposit || 0 });
+  try {
+    INQ.hug = await (await fetch("/api/calc/hug?" + qs.toString())).json();
+  } catch (e) { INQ.hug = null; }
+  const box = document.getElementById("hugBox");
+  if (box) box.innerHTML = renderHug();
+  inqSave();
+}
+function onHugInput() {
+  INQ.official = numAt("qOfficial");
+  INQ.senior = numAt("qSenior");
+  INQ.deposit = numAt("qDeposit");
+  clearTimeout(__hugTimer);
+  __hugTimer = setTimeout(calcHugApi, 220);
 }
 
 async function quickLandPp() {
   const q = document.getElementById("qJibun").value.trim();
+  const ho = document.getElementById("qHo").value.trim();
   const out = document.getElementById("qPpOut");
   if (!q) { out.innerHTML = '<div class="err">지번을 입력해 주세요. 예: 석촌동 157-4</div>'; return; }
   out.innerHTML = '<div class="note">공개 건축물대장 조회 중...</div>';
   try {
-    const d = await getParcel(q);
+    const d = await getParcel(q, ho);
     if (!d.ok) { out.innerHTML = `<div class="err">${esc(d.error || "조회 실패")}</div>`; return; }
-    qParcel = d;
-    renderQuickPp();
+    applyInqDefaults(d, q, ho);
+    INQ.deals = null; INQ.unit = null; INQ.town = null;
+    renderInquiry();
+    const meta = document.getElementById("inqMeta");
+    if (meta) meta.textContent = d.cached_at ? `대장 ${d.cached_at}` : "";
+
+    // 시세는 리더스 DB에서, 실거래·전유부·공시가격은 서버 공적장부에서 각각 도착하는 대로 채운다.
+    INQ.mk = await getMarketSummary(d);
+    if (INQ.mk) fillFromMarket();
+    renderInquiry();
+
+    if (INQ.official) calcHugApi();
+    // 조회 중에 다른 물건으로 바뀌면 늦게 도착한 옛 결과는 버린다(다른 집 값이 섞이지 않게).
+    const wantKey = (q || "") + "|" + (ho || "");
+    const pDeals = getCalcDeals(q, ho);
+    const pUnit = getCalcUnit(q, ho);
+    const pTown = getCalcTown(q, ho);
+    pUnit.then(u => {
+      if (INQ.key !== wantKey) return;
+      INQ.unit = u;
+      renderUnitBox();
+      if (!INQ.official && u && u.house_price && u.house_price.priceMan) {
+        INQ.official = u.house_price.priceMan;
+        INQ.officialFrom = "건축HUB 공동주택가격";
+        setVal("qOfficial", INQ.official);
+        calcHugApi();
+      }
+    });
+    pTown.then(t => {
+      if (INQ.key !== wantKey) return;
+      INQ.town = t;
+      renderTownNote();
+      if (t && t.matched && t.priceMan) {
+        INQ.official = t.priceMan;
+        INQ.officialFrom = "공시가격 알리미 " + (t.crtn || "");
+        setVal("qOfficial", INQ.official);
+        calcHugApi();
+      }
+    });
+    pDeals.then(x => {
+      if (INQ.key !== wantKey) return;
+      INQ.deals = x; renderDealBox(); inqSave();
+    });
+    inqSave();
+    const u = inqUnit();
+    if (ho && u.ho && !u.matched) toast("층별 대장에서 " + u.ho + "호 층을 찾지 못했습니다");
   } catch (e) {
     out.innerHTML = '<div class="err">조회 중 오류가 났습니다.</div>';
   }
 }
 
-function renderQuickPp(mode) {
-  if (!qParcel) return;
-  if (mode) { syncQuickPp(mode); return; }
-  const out = document.getElementById("qPpOut");
-  const land = qParcel.land || {}, b = qParcel.bldg || {};
-  const py = Number(land.land_py) || 0;
-  const official = land.price_total || null;
-  const seed = official ? Math.round((official * 1.2) / 10000) : 0;   // 만원 단위 참고값
-  out.innerHTML = `
-    <div class="stat-box" style="margin-bottom:8px">
-      <div class="stat-grid">
-        <div class="stat-item"><div class="k">대지면적</div><div class="v">${fmt2(land.land_m2)}<span class="u">㎡</span></div><div class="k">${fmt1(land.land_py)}평</div></div>
-        <div class="stat-item"><div class="k">용도지역</div><div class="v" style="font-size:13px">${esc(land.zone || "-")}</div><div class="k">${esc(land.road_side || "도로접면 -")}</div></div>
-        <div class="stat-item"><div class="k">공시지가 ${esc(land.price_year || "")}</div><div class="v" style="font-size:13px">${land.price_per_py ? fmtPerPy(land.price_per_py / 10000) + "/평" : "-"}</div><div class="k">${official ? wonLabel(official / 10000) : ""}</div></div>
-        <div class="stat-item"><div class="k">기존 건축물</div><div class="v" style="font-size:13px">${b.found ? esc(b.main_purpose || "-") : "대장 없음"}</div><div class="k">${b.found ? `${b.floors_above || "-"}층 · ${b.approval_year || "-"}년` : ""}</div></div>
-      </div>
-    </div>
-    <div class="grid-2">
-      <div>
-        <label class="fld">매입가 (만원)</label>
-        <input class="num" type="number" id="qBuy" value="${seed}" oninput="renderQuickPp(true)">
-      </div>
-      <div>
-        <label class="fld">대지 평당가 (만원/평)</label>
-        <input class="num" type="number" id="qPpVal" value="${py ? Math.round(seed / py) : 0}" oninput="renderQuickPp('pp')">
-      </div>
-    </div>
-    <div class="pp-hero" style="margin-top:10px">
-      <div class="k">대지 평당가</div>
-      <div class="v"><span id="qPpBig">${py ? fmt2(seed / py) : "-"}</span><span class="u">만원/평</span></div>
-      <div class="sub" id="qPpSub"></div>
-    </div>
-    <button class="btn btn-primary" style="width:100%" onclick="sendToFeasibility()">→ 신축 수지분석으로 보내기</button>
-    <div class="hint">공시지가는 국토교통부 공개 지가(원/㎡) 기준이며, 실제 매매가는 공시지가의 1.2~1.6배 수준에서 형성됩니다. 매입가를 실제 값으로 바꿔 보세요.</div>
-  `;
-  updateQuickSub();
-}
-
-function updateQuickSub() {
-  if (!qParcel) return;
-  const land = qParcel.land || {};
-  const py = Number(land.land_py) || 0;
-  const buy = parseFloat(document.getElementById("qBuy").value) || 0;
-  const big = document.getElementById("qPpBig");
-  const sub = document.getElementById("qPpSub");
-  if (!py) { if (big) big.textContent = "-"; return; }
-  const pp = buy / py;
-  if (big) big.textContent = fmt2(pp);
-  let s = `매입가 <b>${wonLabel(buy)}</b> ÷ 대지 ${fmt1(py)}평`;
-  if (land.price_total) {
-    const ratio = (buy * 10000) / land.price_total;
-    s += ` · 공시지가 대비 <b>${ratio.toFixed(2)}배</b>`;
+function applyInqDefaults(d, q, ho) {
+  const i = d.inquiry || {};
+  const land = d.land || {};
+  const key = (q || "") + "|" + (ho || "");
+  const changed = key !== INQ.key;
+  INQ.d = d; INQ.q = q || ""; INQ.ho = ho || ""; INQ.key = key;
+  if (changed) {
+    // 다른 물건을 조회하면 그 물건에 딸린 값은 비운다
+    INQ.buyTouched = false; INQ.buy = 0;
+    INQ.deal = 0; INQ.dealPy = 0;
+    INQ.official = 0; INQ.senior = 0; INQ.deposit = 0; INQ.officialFrom = "";
+    INQ.shareM2 = 0; INQ.shareHh = 0; INQ.hug = null;
   }
-  if (sub) sub.innerHTML = s;
+  if (!INQ.shareHh) INQ.shareHh = i.households || 0;
+  if (!INQ.shareM2) INQ.shareM2 = i.land_share_m2 || 0;
+  INQ.basis = ((i.collective && i.ho && INQ.shareM2 > 0) || (INQ.basis === "share" && INQ.shareM2 > 0)) ? "share" : "total";
+  if (!INQ.buyTouched) {
+    // 집합건물 호실은 전체 대지로 나눈 값이 뜻이 없어 비워 둔다(대지권을 넣어야 계산).
+    if (!i.collective && land.price_total) INQ.buy = Math.round((land.price_total * 1.2) / 10000);
+    else INQ.buy = 0;
+  }
 }
 
-// renderQuickPp(true): 매입가 → 평당가 / 'pp': 평당가 → 매입가
-function syncQuickPp(src) {
-  const py = Number((qParcel.land || {}).land_py) || 0;
-  if (!py) return;
-  const buyEl = document.getElementById("qBuy");
-  const ppEl = document.getElementById("qPpVal");
-  if (!buyEl || !ppEl) return;
-  if (src === "pp") {
-    const pp = parseFloat(ppEl.value) || 0;
-    buyEl.value = Math.round(pp * py);
+function fillFromMarket() {
+  const mk = INQ.mk || {};
+  const j = mk["전세"] || {};
+  if (!INQ.deposit && j.med) INQ.deposit = Math.round(j.med);
+}
+
+/* ---------- ② 호가 시세 ---------- */
+function mkMetaText(mk) {
+  const parts = [];
+  if (mk && mk.as_of) parts.push("리더스 DB " + mk.as_of);
+  if (mk && mk.type) parts.push(mk.type);
+  return parts.join(" · ");
+}
+function scopeText(b) {
+  if (!b || !b.n) return "표본 없음";
+  const dongs = (b.dongs || []).map(([d, n]) => `${d} ${n}건`).join(", ");
+  return (b.scope || "") + (dongs ? ` · ${dongs}` : "");
+}
+function renderMkBlock() {
+  const mk = INQ.mk;
+  if (!mk) return '<div class="note">시세 자료를 불러오지 못했습니다.</div>';
+  const S = mk["매매"] || {}, J = mk["전세"] || {}, W = mk["월세"] || {};
+  const cell = (k, v, s, gold) => `
+    <div class="mk-cell"><div class="k">${k}</div>
+      <div class="v${gold ? " gold" : ""}">${v}</div><div class="s">${s}</div></div>`;
+  const rng = b => (b.p25 && b.p75) ? `${fmtMan(b.p25)} ~ ${fmtMan(b.p75)}` : (b.min ? `${fmtMan(b.min)} ~ ${fmtMan(b.max)}` : "범위 없음");
+  const rows = [];
+  rows.push(cell("매매 호가(중위)", S.n ? fmtMan(S.med) : "-", S.n ? `${S.n}건 · ${rng(S)}` : "표본 없음", true));
+  rows.push(cell("전세(중위)", J.n ? fmtMan(J.med) : "-", J.n ? `${J.n}건 · ${rng(J)}` : "표본 없음", true));
+  rows.push(cell("월세(중위)", W.n ? `${fmtMan(W.dep_med)} / ${fmtMan(W.rent_med)}` : "-",
+    W.n ? `${W.n}건 · 월세 ${W.rent_min}~${W.rent_max}만` : "표본 없음", false));
+  const per = u => u ? fmtPerPy(u) + "/평" : "-";
+  const rows2 = [];
+  rows2.push(cell("매매 평당(중위)", S.per_py ? per(S.per_py) : "-", S.py_med ? `표본 전용 ${fmt1(S.py_med)}평` : ""));
+  rows2.push(cell("전세 평당(중위)", J.per_py ? per(J.per_py) : "-", J.py_med ? `표본 전용 ${fmt1(J.py_med)}평` : ""));
+  rows2.push(cell("전세가율(평당)", mk.jeonse_ratio ? fmt1(mk.jeonse_ratio) + "%" : "-", "전세 평당가 ÷ 매매 평당가", true));
+  const thin = [S, J, W].filter(b => b && b.n > 0 && b.n < 3).length;
+  let note = `<div class="note">표본 기준 — 매매 ${esc(scopeText(S))}<br>전세 ${esc(scopeText(J))} · 월세 ${esc(scopeText(W))}`;
+  if (S.redev_n) note += `<br>매매 표본 중 재개발·조합원 문구 매물 ${S.redev_n}건 포함(호가 상향 요인)`;
+  if (!S.n && !J.n && !W.n) note += `<br>이 동·유형의 호가 표본이 없습니다. 조건을 넓히거나 위 조건 선택에서 동을 ‘송파 전체’로 보세요.`;
+  if (thin) note += `<br><b style="color:var(--warn)">3건 미만 표본이 있습니다. 참고용으로만 보세요.</b>`;
+  note += `</div>`;
+  return `<div class="mk-grid" style="margin-bottom:8px">${rows.join("")}</div>
+    <div class="mk-grid">${rows2.join("")}</div>${note}`;
+}
+
+/* ---------- ③ 매매 실거래가 ---------- */
+function renderDealBox() {
+  const box = document.getElementById("dealBox");
+  if (!box) return;
+  const D = INQ.deals || {};
+  const bad = (D.items || []).map(d => `
+    <div class="r"><span class="d">${esc(d.dt || "")} · ${esc(d.fl || "")}층${d.py ? " · " + fmt1(d.py) + "평" : ""}${d.u ? " · " + esc(d.u) : ""}</span>
+      <span class="a">${fmtMan(d.a)}${d.py ? `<span style="color:var(--muted);font-weight:600"> · ${fmtPerPy(d.a / d.py)}/평</span>` : ""}</span></div>`).join("");
+  let head = "";
+  if (!INQ.deals) head = '<div class="inq-box">국토부 실거래가 조회 중...</div>';
+  else if (D.state === "ok" && D.n) {
+    head = `<div class="stat-box" style="margin-bottom:8px"><div class="stat-grid">
+      <div class="stat-item"><div class="k">이 지번 실거래</div><div class="v">${D.n}건</div><div class="k">${D.floor_filtered ? "같은 층" : "건물 전체"}</div></div>
+      <div class="stat-item"><div class="k">중위 금액</div><div class="v gold">${D.med ? fmtMan(D.med) : "-"}</div></div>
+      <div class="stat-item"><div class="k">중위 전용평당</div><div class="v gold">${D.per_py ? fmtPerPy(D.per_py) : "-"}</div><div class="k">${D.min && D.max ? fmtMan(D.min) + "~" + fmtMan(D.max) : ""}</div></div>
+      <div class="stat-item"><div class="k">신고 기간</div><div class="v" style="font-size:13px">${esc(D.from || "-")}~${esc(D.to || "-")}</div></div>
+    </div></div>
+    <div class="inq-deal">${bad}</div>`;
   } else {
-    const buy = parseFloat(buyEl.value) || 0;
-    ppEl.value = Math.round(buy / py);
+    head = `<div class="inq-box">${esc(D.note || "국토부 실거래가를 불러오지 못했습니다.")}</div>`;
   }
-  updateQuickSub();
+  box.innerHTML = head;
+  renderDealNote();
+}
+function onDealInput() {
+  INQ.deal = numAt("qDeal");
+  INQ.dealPy = numAt("qDealPy");
+  inqSave();
+  renderDealNote();
+}
+function renderDealNote() {
+  const n = document.getElementById("qDealNote");
+  if (!n) return;
+  if (!INQ.deal) { n.textContent = "확인한 실거래가를 넣으면 평당가와 호가 대비를 계산합니다."; return; }
+  const S = (INQ.mk || {})["매매"] || {};
+  const per = INQ.dealPy > 0 ? INQ.deal / INQ.dealPy : null;
+  let s = `실거래 ${wonLabel(INQ.deal)}`;
+  if (per) s += ` · 전용평당 <b>${fmtPerPy(per)}</b>`;
+  if (per && S.per_py) {
+    const gap = (per / S.per_py - 1) * 100;
+    s += ` — 매매 호가 평당 ${fmtPerPy(S.per_py)} 대비 <b>${gap >= 0 ? "+" : ""}${gap.toFixed(1)}%</b>`;
+  }
+  n.innerHTML = s;
+}
+
+/* ---------- ④ 전세보증보험(HUG) ---------- */
+function renderHug() {
+  const h = INQ.hug;
+  if (!h || !h.official) {
+    return `<div class="note" style="margin-top:8px">공동주택가격(공시가격)을 넣으면 <b>보증 가능 한도</b>가 계산됩니다.
+      공시가격은 지번·호실로 조회하면 <b>공시가격 알리미</b>·건축HUB에서 자동으로 채워 보고, 안 되면
+      <a href="https://www.realtyprice.kr/notice/town/nfSiteLink.htm" target="_blank" rel="noopener" style="color:var(--accent)">부동산공시가격 알리미</a>에서 확인해 넣어 주세요.
+      (연립·다세대 = 공동주택가격, 단독·다가구 = 개별주택가격)</div>`;
+  }
+  let judge = "";
+  if (h.verdict === "senior_over") judge = '<span class="chip chip-warn">가입 불가 · 선순위채권이 주택가격 60% 초과</span>';
+  else if (h.verdict === "cap_over") judge = '<span class="chip chip-warn">가입 불가 · 보증금 7억 초과(수도권)</span>';
+  else if (h.verdict === "unknown") judge = '<span class="chip chip-dim">비교할 전세보증금을 넣으면 판정</span>';
+  else if (h.verdict === "safe") judge = `<span class="chip chip-ok">✓ 가입 가능</span> <span style="font-size:11px;color:var(--muted)">한도 여유 ${fmtMan(h.limit - h.deposit)}</span>`;
+  else judge = `<span class="chip chip-warn">한도 초과 ${fmtMan(h.deposit - h.limit)}</span>`;
+  return `
+    <div class="pp-hero" style="margin-top:8px;padding:11px 12px 9px">
+      <div class="k">보 증 가 능 한 도</div>
+      <div class="v" style="font-size:23px">${h.limit > 0 ? wonLabel(h.limit) : "0"}</div>
+      <div class="sub">공시가격 ${wonLabel(h.official)} × 126% − 선순위 ${wonLabel(h.senior)}</div>
+    </div>
+    <div class="cmp" style="margin-bottom:8px">
+      <div class="cell"><h4>주택가격 (공시가 × 140%)</h4><div class="big" style="font-size:16px">${wonLabel(h.housePrice)}</div>
+        <div class="sub">담보인정비율 90% → 주택가액 ${wonLabel(h.houseValue)}</div></div>
+      <div class="cell"><h4>판정</h4><div style="margin-top:4px">${judge}</div>
+        <div class="sub">비교 보증금 ${h.deposit ? wonLabel(h.deposit) : "미입력"}</div></div>
+    </div>
+    <div class="note">HUG 기준 — 연립·다세대는 <b>공동주택가격 × 140%</b>를 주택가격으로 보고 담보인정비율 <b>90%</b>를 적용해 결과적으로 <b>공시가격의 126%</b>가 한도가 됩니다. 여기서 선순위채권(등기부 을구 근저당 채권최고액)을 빼고, 선순위가 주택가격의 60%를 넘으면 가입이 안 됩니다. 다가구·단독은 다른 세입자 선순위 보증금도 함께 봐야 합니다. 아파트는 KB시세·부동산테크 시세가 먼저 적용되어 이 계산과 달라질 수 있습니다.</div>`;
+}
+
+/* ---------- ⑤ 대지 평단가 ---------- */
+function basisName() { return (INQ.basis === "share" && INQ.shareM2 > 0) ? "대지권" : "대지"; }
+function ppNeedsShare() {
+  const i = inqInfo();
+  return !!(i.collective && i.ho && !(INQ.shareM2 > 0));
+}
+function ppPy() {
+  if (INQ.basis === "share" && INQ.shareM2 > 0) return INQ.shareM2 / PY;
+  return Number(inqLand().land_py) || 0;
+}
+function setPpBasis(b) {
+  INQ.basis = b;
+  inqSave();
+  document.querySelectorAll("#inqBasisSeg button").forEach(x => x.classList.toggle("active", x.dataset.b === b));
+  const box = document.getElementById("shareBox");
+  if (box) { box.innerHTML = renderShareBox(); box.style.display = b === "share" ? "block" : "none"; }
+  updPeHero();
+}
+function renderShareBox() {
+  if (INQ.basis !== "share") return "";
+  const i = inqInfo();
+  const m2 = INQ.shareM2 || 0;
+  const py = m2 ? m2 / PY : 0;
+  const hh = INQ.shareHh || i.households || 0;
+  return `
+    <div class="grid-2" style="margin-bottom:6px">
+      <div><label class="fld">대지권 면적 (㎡)</label>
+        <input class="num" type="number" step="0.01" id="qShareM2" value="${m2 || ""}" oninput="syncShare('m2')"></div>
+      <div><label class="fld">대지권 면적 (평)</label>
+        <input class="num" type="number" step="0.1" id="qSharePy" value="${py ? py.toFixed(1) : ""}" oninput="syncShare('py')"></div>
+    </div>
+    <div class="grid-2" style="margin-bottom:6px">
+      <div><label class="fld">총 세대수 (추정용)</label>
+        <input class="num" type="number" id="qHh" value="${hh || ""}" oninput="syncShare('hh')"></div>
+      <div style="display:flex;align-items:flex-end">
+        <button class="btn btn-outline" style="width:100%" onclick="syncShare('hh')">세대수로 추정</button></div>
+    </div>
+    <div class="note" id="shareNote">${shareNoteText()}</div>`;
+}
+function shareNoteText() {
+  const i = inqInfo();
+  const land = inqLand();
+  const m2 = INQ.shareM2 || 0;
+  const hh = INQ.shareHh || i.households || 0;
+  if (m2) {
+    return `전체 대지 ${fmt2(land.land_m2)}㎡ ÷ ${hh || "?"}세대 = <b>${fmt2(m2)}㎡ (${fmt1(m2 / PY)}평)</b> 참고 추정치입니다. 정확한 대지권 면적은 등기부등본(대지권) 또는 집합건물 건축물대장 전유·공용면적으로 확인해 고쳐 주세요.`;
+  }
+  return `대장에 총 세대수가 없습니다. 세대수를 넣고 [세대수로 추정]을 누르거나, 등기부등본의 대지권 면적을 직접 넣어 주세요.`;
+}
+function syncShare(src) {
+  const land = inqLand();
+  const landM2 = Number(land.land_m2) || 0;
+  if (src === "py") INQ.shareM2 = numAt("qSharePy") * PY;
+  else if (src === "hh") {
+    INQ.shareHh = numAt("qHh");
+    if (landM2 && INQ.shareHh > 0) INQ.shareM2 = landM2 / INQ.shareHh;
+    setVal("qShareM2", INQ.shareM2 ? INQ.shareM2.toFixed(2) : "");
+    setVal("qSharePy", INQ.shareM2 ? (INQ.shareM2 / PY).toFixed(1) : "");
+  } else INQ.shareM2 = numAt("qShareM2");
+  setVal("qSharePy", INQ.shareM2 ? (INQ.shareM2 / PY).toFixed(1) : "");
+  inqSave();
+  const note = document.getElementById("shareNote");
+  if (note) note.innerHTML = shareNoteText();
+  updPeHero();
+  // 수지분석 탭의 대지권 칸과 같은 값으로 맞춘다
+  const fs = document.getElementById("fShareM2");
+  if (fs) {
+    fs.value = INQ.shareM2 ? Number(INQ.shareM2).toFixed(2) : "";
+    const fp = document.getElementById("fSharePy");
+    if (fp) fp.value = INQ.shareM2 ? (INQ.shareM2 / PY).toFixed(1) : "";
+  }
+}
+function onQBuy() {
+  INQ.buy = numAt("qBuy");
+  INQ.buyTouched = true;
+  inqSave();
+  updPeHero();
+  const fb = document.getElementById("fBuyPrice");
+  if (fb) { fb.value = INQ.buy || ""; buyTouched = true; syncBuyPp("buy"); calcFeasibility(); }
+}
+function onQPp() {
+  const pp = numAt("qPpVal");
+  const py = ppPy();
+  INQ.buy = py ? Math.round(pp * py) : 0;
+  INQ.buyTouched = true;
+  setVal("qBuy", INQ.buy || "");
+  inqSave();
+  updPeHero();
+}
+function updPeHero() {
+  const big = document.getElementById("qPpBig");
+  if (!big) return;
+  const py = ppPy();
+  const buy = Number(INQ.buy) || 0;
+  const land = inqLand();
+  const label = basisName();
+  const blocked = ppNeedsShare();
+  big.textContent = (!blocked && py > 0 && buy > 0) ? fmt2(buy / py) : "-";
+  const ppEl = document.getElementById("qPpVal");
+  if (ppEl) ppEl.value = (!blocked && py > 0 && buy > 0) ? Math.round(buy / py) : "";
+  let s;
+  if (blocked) {
+    s = INQ.basis === "share"
+      ? "대지권 면적을 넣으면 호실 대지권 평당가가 계산됩니다"
+      : "집합건물(다대·연립) 호실입니다 — <b>호실 대지권</b>을 고르고 대지권 면적을 넣으면 평당가가 계산됩니다";
+  } else if (py > 0 && buy > 0) {
+    s = `매입가 <b>${wonLabel(buy)}</b> ÷ ${label} ${fmt1(py)}평`;
+    if (INQ.basis === "total" && land.price_total) {
+      s += ` · 공시지가 대비 <b>${((buy * 10000) / land.price_total).toFixed(2)}배</b>`;
+    }
+  } else if (py > 0) {
+    s = `${label} ${fmt1(py)}평 — 매입가를 넣으면 평당가가 계산됩니다`;
+  } else {
+    s = "대지면적을 확인하지 못했습니다";
+  }
+  const sub = document.getElementById("qPpSub");
+  if (sub) sub.innerHTML = s;
+  const note = document.getElementById("buySeedNote");
+  if (note) {
+    if (blocked) {
+      note.innerHTML = "호실 매입가는 위 <b>② 시세</b>의 매매 호가를 표본 동·건수와 함께 보고 정해 주세요. <b>호실 대지권</b>을 고르고 대지권 면적을 넣어야 호실 평단가가 나옵니다.";
+    } else if (!INQ.buyTouched && buy > 0 && INQ.basis === "total") {
+      note.innerHTML = `매입가를 <b>공시지가(총 ${wonLabel((land.price_total || 0) / 10000)}) × 1.2</b>로 채워 두었습니다. 실제 매입가로 바꿔 주세요.`;
+    } else if (INQ.basis === "share" && INQ.shareM2 > 0) {
+      note.innerHTML = "호실 매입가는 위 <b>② 시세</b>의 매매 호가를 표본 동·건수와 함께 보고 정해 주세요.";
+    } else {
+      note.innerHTML = "";
+    }
+  }
+}
+
+/* ---------- ⑥ 호실 전유부 ---------- */
+function renderUnitBox() {
+  const box = document.getElementById("unitBox");
+  if (!box) return;
+  const U = INQ.unit || {};
+  if (!INQ.unit) { box.innerHTML = '<div class="inq-box">건축물대장 전유부 조회 중...</div>'; return; }
+  const u = U.unit;
+  if (U.state === "no_key" || U.state === "empty" || U.state === "slow" || U.state === "no_unit" || U.state === "error") {
+    box.innerHTML = `<div class="inq-box">${esc(U.note || "전유부 자료를 불러오지 못했습니다.")}</div>`;
+    return;
+  }
+  if (!u) { box.innerHTML = '<div class="inq-box">이 호실의 전유부 자료가 없습니다.</div>'; return; }
+  const tot = (u.exclu || 0) + (u.pubuse || 0);
+  box.innerHTML = `
+    <div class="stat-box"><div class="stat-grid">
+      <div class="stat-item"><div class="k">전유면적</div><div class="v">${fmt2(u.exclu)}<span class="u">㎡</span></div><div class="k">${fmt1((u.exclu || 0) / PY)}평</div></div>
+      <div class="stat-item"><div class="k">공용면적</div><div class="v">${u.pubuse ? fmt2(u.pubuse) : "-"}<span class="u">㎡</span></div><div class="k">${u.pubuse ? fmt1(u.pubuse / PY) + "평" : ""}</div></div>
+      <div class="stat-item"><div class="k">전유+공용</div><div class="v gold">${tot ? fmt2(tot) : "-"}<span class="u">㎡</span></div><div class="k">${tot ? fmt1(tot / PY) + "평" : ""}</div></div>
+      <div class="stat-item"><div class="k">층 / 용도</div><div class="v" style="font-size:13px">${esc(u.floor || "-")}</div><div class="k">${esc(u.use || "")}</div></div>
+    </div></div>
+    <div class="note">건축HUB 전유부(호실별 전용·공용면적)에서 받은 값입니다. 호가·매매가의 ‘전용 평당’은 이 전유면적으로 나눠 보세요. 지권(대지 지분)은 전유부에 없어 총세대수로 추정합니다.</div>`;
+}
+function renderTownNote() {
+  const n = document.getElementById("townNote");
+  if (!n) return;
+  const T = INQ.town;
+  if (!T) { n.textContent = ""; return; }
+  if (T.matched && T.priceMan) {
+    n.innerHTML = `공동주택가격을 <b>${esc(T.apt && T.apt.name ? T.apt.name : "공시가격 알리미")}</b> ${esc(T.dongName || "")} ${esc(T.ho || "")}호 ${esc(T.crtn || "")} 기준 <b>${wonLabel(T.priceMan)}</b>으로 채웠습니다${T.diffTxt ? ` (전년 대비 ${esc(T.diffTxt)})` : ""}.`;
+  } else if (T.state === "none") {
+    n.innerHTML = `공시가격 알리미에 이 지번의 공동주택 단지가 없습니다(단독·다가구는 개별주택가격). 아래 알리미에서 직접 확인해 넣어 주세요.`;
+  } else if (T.state === "empty_price") {
+    n.innerHTML = `공시가격 알리미에 이 단지의 호별 가격이 없습니다. 알리미에서 직접 확인해 주세요.`;
+  } else if (T.state === "slow") {
+    n.innerHTML = `공시가격 알리미 응답이 느려 자동으로 채우지 못했습니다. 아래에서 직접 확인해 넣어 주세요.`;
+  } else {
+    n.innerHTML = `공시가격을 자동으로 찾지 못했습니다. 아래 알리미에서 확인해 넣어 주세요.`;
+  }
+}
+
+/* ---------- 전체 그리기 ---------- */
+function renderInquiry() {
+  const out = document.getElementById("qPpOut");
+  if (!out || !INQ.d) return;
+  const d = INQ.d, land = inqLand(), b = inqBldg(), i = inqInfo(), u = inqUnit();
+  const py = Number(land.land_py) || 0;
+  const hoTxt = i.ho ? `${i.ho}호` : "";
+  const kv = (k, v) => (v && v !== "-") ? `<div class="kv-i"><dt>${k}</dt><dd>${v}</dd></div>` : "";
+  const landShare = i.land_share_py
+    ? `${fmt2(i.land_share_m2)}<span class="u">㎡</span><div class="k">${fmt1(i.land_share_py)}평 · 총 ${i.households}세대 기준</div>`
+    : (i.collective ? `<span style="font-size:12px;color:var(--muted)">총세대수 미확인</span>` : "-");
+
+  const unitBox = u.ho ? `
+    <div class="inq-unit">
+      <b>${esc(u.ho)}호</b>
+      ${u.matched
+        ? ` · ${esc(u.floor_label || "")} · 층 면적 ${fmt2(u.area_m2)}㎡ (${fmt1(u.area_py)}평) · ${esc(u.purpose || "")}`
+        : ` · 층별 대장에서 해당 층을 찾지 못했습니다`}
+      <span class="dim">층별 대장의 층 면적입니다(호실 전유면적과 다를 수 있음 — 아래 ⑥ 전유부를 보세요). 대지권 면적은 ${i.land_share_py ? "총세대수로 추정한 참고값" : "등기부등본에서 확인"}.</span>
+    </div>` : "";
+
+  const shareBtn = `
+    <button class="${INQ.basis === "total" ? "active" : ""}" data-b="total" onclick="setPpBasis('total')">대지 전체
+      <small>${py ? fmt1(py) + "평" : "면적 미확인"}</small></button>
+    <button class="${INQ.basis === "share" ? "active" : ""}" data-b="share" onclick="setPpBasis('share')">호실 대지권
+      <small>${INQ.shareM2 ? fmt1(INQ.shareM2 / PY) + "평" : (i.collective ? "면적 넣기" : "집합건물")}</small></button>`;
+
+  out.innerHTML = `
+    <div class="inq-addr">${esc(d.address || d.label || "")}${hoTxt ? ` <span class="ho">${esc(hoTxt)}</span>` : ""}
+      ${d.road_address ? `<div style="font-size:11px;color:var(--muted);font-weight:600;margin-top:2px">${esc(d.road_address)}</div>` : ""}
+    </div>
+
+    <div class="inq-sec">
+      <div class="inq-h">① 건축물정보 · 대지면적 <span>${esc(i.kind || "건축물대장")}</span></div>
+      <div class="stat-box" style="margin-bottom:8px">
+        <div class="stat-grid">
+          <div class="stat-item"><div class="k">대지면적</div><div class="v">${fmt2(land.land_m2)}<span class="u">㎡</span></div><div class="k">${fmt1(land.land_py)}평</div></div>
+          <div class="stat-item"><div class="k">호실 대지권</div><div class="v" style="font-size:15px">${landShare}</div></div>
+          <div class="stat-item"><div class="k">주용도</div><div class="v" style="font-size:13px">${esc(b.main_purpose || "-")}</div><div class="k">${esc(b.etc_purpose || "")}</div></div>
+          <div class="stat-item"><div class="k">사용승인</div><div class="v" style="font-size:13px">${esc(b.use_approval || "-")}</div><div class="k">${b.age != null ? b.age + "년 경과" : ""}</div></div>
+        </div>
+        <div class="stat-grid" style="margin-top:8px">
+          <div class="stat-item"><div class="k">층수</div><div class="v" style="font-size:13px">지상 ${b.floors_above != null ? b.floors_above : "-"} · 지하 ${b.floors_below != null ? b.floors_below : "-"}</div></div>
+          <div class="stat-item"><div class="k">세대 / 가구</div><div class="v" style="font-size:13px">${b.households != null ? b.households : "-"} / ${b.families != null ? b.families : "-"}</div></div>
+          <div class="stat-item"><div class="k">주차 / 승강기</div><div class="v" style="font-size:13px">${b.parking != null ? b.parking : "-"} / ${b.elevator != null ? b.elevator : "-"}</div></div>
+          <div class="stat-item"><div class="k">연면적</div><div class="v" style="font-size:13px">${fmt2(b.gross_m2)}<span class="u">㎡</span></div><div class="k">${fmt1(b.gross_py)}평</div></div>
+        </div>
+      </div>
+      <dl class="kv inq-kv">
+        ${kv("구조", b.structure ? esc(b.structure) : "")}
+        ${kv("건폐율 / 용적률", `${b.bcr != null ? fmt1(b.bcr) : "-"}% / ${b.far != null ? fmt1(b.far) : "-"}%`)}
+        ${kv("용도지역", esc(land.zone || ""))}
+        ${kv("지목 / 도로접면", [land.jimok, land.road_side].filter(Boolean).map(esc).join(" · "))}
+        ${kv("개별공시지가 " + (land.price_year || ""), land.price_per_py ? `${fmtPerPy(land.price_per_py / 10000)}원/평<div class="dim">총 ${wonLabel((land.price_total || 0) / 10000)}</div>` : "")}
+        ${kv("지형 / 형상", [land.terrain, land.shape].filter(Boolean).map(esc).join(" · "))}
+      </dl>
+      ${unitBox}
+      ${(d.floors && d.floors.length) ? `<details style="margin-top:8px" ${u.matched ? "open" : ""}><summary style="font-size:11.5px;color:var(--muted);font-weight:700;cursor:pointer">층별 면적 보기 (${d.floors.length}개 층)</summary>
+        <table class="flr inq-flr" style="margin-top:6px"><tbody>${d.floors.map(f => `<tr class="${u.matched && f.floor === u.floor_label ? "hl" : ""}"><td>${esc(f.floor)}</td><td>${esc(f.purpose || "-")}</td><td class="n">${fmt2(f.area_m2)}㎡ · ${fmt1(f.area_py)}평</td></tr>`).join("")}</tbody></table></details>` : ""}
+    </div>
+
+    <div class="inq-sec">
+      <div class="inq-h">② 호가 시세 · 전월세 예상 <span>${esc(mkMetaText(INQ.mk))}</span></div>
+      <div id="mkBox">${renderMkBlock()}</div>
+    </div>
+
+    <div class="inq-sec">
+      <div class="inq-h">③ 매매 실거래가 <span>국토부 · 최근 6개월</span></div>
+      <div id="dealBox"></div>
+      <div class="grid-2" style="margin-top:8px">
+        <div><label class="fld">확인한 실거래가 (만원)</label>
+          <input class="num" type="number" id="qDeal" value="${INQ.deal || ""}" oninput="onDealInput()"></div>
+        <div><label class="fld">전용면적 (평)</label>
+          <input class="num" type="number" step="0.1" id="qDealPy" value="${INQ.dealPy || ""}" oninput="onDealInput()"></div>
+      </div>
+      <div class="note" id="qDealNote"></div>
+    </div>
+
+    <div class="inq-sec">
+      <div class="inq-h">④ 전세보증보험(HUG) 한도 <span>공동주택가격 반영</span></div>
+      <div class="grid-2">
+        <div><label class="fld">공동주택가격 (공시가격, 만원)</label>
+          <input class="num" type="number" id="qOfficial" value="${INQ.official || ""}" oninput="onHugInput()"></div>
+        <div><label class="fld">선순위 채권최고액 (만원)</label>
+          <input class="num" type="number" id="qSenior" value="${INQ.senior || ""}" oninput="onHugInput()"></div>
+      </div>
+      <div class="grid-2" style="margin-top:8px;margin-bottom:8px">
+        <div><label class="fld">비교할 전세보증금 (만원)</label>
+          <input class="num" type="number" id="qDeposit" value="${INQ.deposit || ""}" oninput="onHugInput()"></div>
+        <div style="display:flex;align-items:flex-end">
+          <a class="btn btn-outline" style="width:100%;text-align:center;text-decoration:none;display:block;line-height:20px"
+             href="https://www.realtyprice.kr/notice/town/nfSiteLink.htm" target="_blank" rel="noopener">🏛️ 공시가격 확인</a></div>
+      </div>
+      <div class="note" id="townNote" style="margin-bottom:6px"></div>
+      <div id="hugBox">${renderHug()}</div>
+    </div>
+
+    <div class="inq-sec">
+      <div class="inq-h">⑤ 대지 평단가 <span>${i.collective ? "호실 대지권 기준 가능" : "대지 전체 기준"}</span></div>
+      <div class="seg" id="inqBasisSeg">${shareBtn}</div>
+      <div id="shareBox" style="display:${INQ.basis === "share" ? "block" : "none"}">${renderShareBox()}</div>
+      <div class="grid-2">
+        <div><label class="fld">매입가 (만원)</label>
+          <input class="num" type="number" id="qBuy" value="${INQ.buy || ""}" oninput="onQBuy()"></div>
+        <div><label class="fld">대지 평당가 (만원/평)</label>
+          <input class="num" type="number" id="qPpVal" oninput="onQPp()"></div>
+      </div>
+      <div class="note" id="buySeedNote"></div>
+      <div class="pp-hero" style="margin-top:10px">
+        <div class="k">대 지   평 당 가</div>
+        <div class="v"><span id="qPpBig">-</span><span class="u">만원/평</span></div>
+        <div class="sub" id="qPpSub"></div>
+      </div>
+      <div class="act-row" style="margin-top:10px">
+        <button class="btn btn-primary" onclick="openBrief()">📋 상담 브리핑 보기</button>
+        <button class="btn btn-gold" onclick="copyBrief()">💬 카톡 요약 복사</button>
+        <button class="btn btn-outline" onclick="sendToFeasibility()">→ 수지분석으로</button>
+      </div>
+    </div>
+
+    <div class="inq-sec">
+      <div class="inq-h">⑥ 호실 전유면적 <span>건축HUB 전유부</span></div>
+      <div id="unitBox"></div>
+    </div>
+
+    <div class="inq-sec">
+      <div class="inq-h">⑦ 자료 출처 · 한계</div>
+      <div class="note" style="margin-top:0">
+        건축물대장·토지·공시지가는 building0.com 공개 자료(90일 저장), 호실 전유부·공동주택가격은 건축HUB(공공데이터포털 인증키),
+        공동주택가격은 부동산공시가격 알리미(realtyprice.kr), 실거래는 국토부 실거래가(최근 6개월·매매), 호가는 리더스 홈 DB(내 매물·경쟁 매물·주택)를 그 자리에서 셉니다.
+        <br>대지권 면적은 <b>총세대수로 나눈 참고 추정</b>입니다. 정확한 값은 등기부등본(대지권) 또는 집합건물 건축물대장 전유·공용면적으로 확인해 주세요.
+        시세는 호가 중위값이라 실제 거래가와 다를 수 있습니다.
+      </div>
+    </div>
+  `;
+  updPeHero();
+  renderDealBox();
+  renderUnitBox();
+  renderTownNote();
 }
 
 function sendToFeasibility() {
-  if (!qParcel) return;
+  if (!INQ.d) return;
   const q = document.getElementById("qJibun").value.trim();
-  const buy = document.getElementById("qBuy") ? document.getElementById("qBuy").value : "";
+  const ho = document.getElementById("qHo").value.trim();
   document.getElementById("fJibun").value = q;
-  if (buy) { document.getElementById("fBuyPrice").value = buy; buyTouched = true; }
+  if (document.getElementById("fHo")) document.getElementById("fHo").value = ho;
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.textContent.indexOf("수지분석") >= 0));
   document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
   document.getElementById("tab-feasibility").classList.add("active");
-  applyParcel(qParcel);
+  applyParcel(INQ.d);
+  if (INQ.buyTouched && INQ.buy) {
+    document.getElementById("fBuyPrice").value = INQ.buy;
+    buyTouched = true;
+    syncBuyPp("buy");
+  }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -1594,24 +2149,52 @@ function applyNewbuildRef(dong) {
   }
 }
 
-/* ---------------- 상담 브리핑 ---------------- */
+/* ---------------- 상담 브리핑 (8개 절) ----------------
+   건축물대장·시세·실거래·HUG 한도·대지 평단가는 통합 조회(INQ)에서,
+   신축 규모·수익성은 수지분석 탭 입력(RES)에서 모아 한 장으로 엮는다. */
 function briefData() {
-  const p = parcel || {};
+  const useInq = !!(INQ.d && (INQ.d.bldg || INQ.d.land));
+  const p = useInq ? INQ.d : (parcel || {});
   const land = p.land || {};
   const b = p.bldg || {};
+  const i = p.inquiry || {};
   const r = RES || calcFeasibility();
-  return { p, land, b, r };
+  const pyTotal = Number(land.land_py) || (parseFloat(document.getElementById("fLandPy").value) || 0);
+  const sharePy = INQ.shareM2 > 0 ? INQ.shareM2 / PY : (i.land_share_py || 0);
+  const useShare = INQ.basis === "share" && sharePy > 0;
+  const py = useShare ? sharePy : pyTotal;
+  const buy = useInq ? (Number(INQ.buy) || 0) : (parseFloat(document.getElementById("fBuyPrice").value) || 0);
+  const mislead = !!(i.collective && i.ho && !(sharePy > 0));
+  return { p, land, b, i, r, py, pyTotal, sharePy, useShare, buy, mislead,
+           mk: INQ.mk, hug: INQ.hug, deals: INQ.deals };
+}
+
+function mkLine(b, kind, rich) {
+  if (!b || !b.n) return "";
+  if (kind === "월세") {
+    const s = `${fmtMan(b.dep_med)} / ${fmtMan(b.rent_med)}`;
+    return rich ? `${s} <span style="color:var(--muted);font-weight:600">(${b.n}건 · 월세 ${b.rent_min}~${b.rent_max}만)</span>` : `${s} (${b.n}건)`;
+  }
+  const rng = (b.p25 && b.p75) ? `${fmtMan(b.p25)} ~ ${fmtMan(b.p75)}` : "";
+  return rich ? `${fmtMan(b.med)} <span style="color:var(--muted);font-weight:600">(${b.n}건${rng ? " · " + rng : ""})</span>`
+    : `${fmtMan(b.med)} (${b.n}건)`;
+}
+
+function hugVerdictText(h) {
+  if (!h || !h.official) return "공동주택가격 미입력";
+  if (h.verdict === "senior_over") return "가입 불가 (선순위 60% 초과)";
+  if (h.verdict === "cap_over") return "가입 불가 (보증금 7억 초과)";
+  if (h.verdict === "unknown") return "보증금 입력 시 판정";
+  if (h.verdict === "safe") return "가입 가능";
+  return "한도 초과";
 }
 
 function briefHTML() {
-  const { p, land, b, r } = briefData();
-  const py = land.land_py || (parseFloat(document.getElementById("fLandPy").value) || 0);
-  const buy = parseFloat(document.getElementById("fBuyPrice").value) || 0;
+  const { p, land, b, i, r, py, pyTotal, sharePy, useShare, buy, mislead, mk, hug, deals } = briefData();
   const pp = py > 0 ? buy / py : 0;
   const today = new Date();
   const dateStr = `${today.getFullYear()}. ${today.getMonth() + 1}. ${today.getDate()}.`;
-
-  const row = (k, v, mono) => v && v !== "-"
+  const row = (k, v, mono) => (v && v !== "-")
     ? `<div class="bp-row"><span class="k">${k}</span><span class="v${mono ? " mono" : ""}">${v}</span></div>` : "";
 
   const exBldg = b.found
@@ -1621,6 +2204,15 @@ function briefHTML() {
     ? `지상 ${b.floors_above}층 / 지하 ${b.floors_below != null ? b.floors_below : "-"}층` : "-";
   const exGross = b.gross_m2 ? `${fmt2(b.gross_m2)}㎡ (${fmt1(b.gross_py)}평)` : "-";
   const exApr = b.use_approval ? `${b.use_approval}${b.age != null ? ` (${b.age}년 경과)` : ""}` : "-";
+
+  const u = i.unit || {};
+  const unitLine = u.ho
+    ? (u.matched ? `${u.ho}호 · ${u.floor_label || ""} · 층 면적 ${fmt2(u.area_m2)}㎡ (${fmt1(u.area_py)}평)`
+      : `${u.ho}호 · 층별 대장 미확인`) : "";
+  const shareLine = sharePy
+    ? `${fmt2(useShare ? INQ.shareM2 : (i.land_share_m2 || sharePy * PY))}㎡ (${fmt1(sharePy)}평)` +
+      (INQ.shareHh || i.households ? ` · 총 ${INQ.shareHh || i.households}세대 추정` : " · 추정")
+    : (i.collective ? "총세대수 미확인 — 등기부등본(대지권)에서 확인" : "");
 
   const official = land.price_per_py ? `
     <div class="bp-two">
@@ -1634,17 +2226,47 @@ function briefHTML() {
 
   const unitTxt = r.mode === "villa" ? `${r.units}세대 (세대당 ${document.getElementById("vUnitPy").value}평)` : `${fmt1(r.netPy)}평 임대`;
 
+  const S = mk ? (mk["매매"] || {}) : {}, J = mk ? (mk["전세"] || {}) : {}, W = mk ? (mk["월세"] || {}) : {};
+  const mkNote = mk
+    ? `${esc(mk.type || "")} · 리더스 DB ${esc(mk.as_of || "")} · 매매 표본 ${S.scope || "-"}` +
+      ((S.dongs || []).length ? "(" + S.dongs.map(x => x[0] + " " + x[1] + "건").join(", ") + ")" : "")
+    : "리더스 DB 시세 미조회(통합 조회를 먼저 실행해 주세요)";
+
+  const D = deals || {};
+  const dealLine = (D.state === "ok" && D.n)
+    ? `${D.n}건 · 중위 ${fmtMan(D.med)} · 전용평당 ${D.per_py ? fmtPerPy(D.per_py) : "-"} (${D.from || "-"}~${D.to || "-"})`
+    : (INQ.deal > 0 ? "" : (D.note || "국토부 실거래 미조회"));
+
+  const hugSec = (hug && hug.official) ? `
+    <div class="bp-two">
+      <div class="bp-cell"><div class="k">보증 가능 한도</div><div class="v gold">${wonLabel(Math.max(0, hug.limit))}</div>
+        <div class="s">공시가격 ${wonLabel(hug.official)} × 126% − 선순위 ${wonLabel(hug.senior)}</div></div>
+      <div class="bp-cell"><div class="k">판정</div><div class="v" style="font-size:14px">${hugVerdictText(hug)}</div>
+        <div class="s">비교 보증금 ${hug.deposit ? wonLabel(hug.deposit) : "미입력"}</div></div>
+    </div>
+    <div class="bp-rows">
+      ${row("공동주택가격(공시가격)", wonLabel(hug.official), true)}
+      ${row("주택가격 (공시가 × 140%)", wonLabel(hug.housePrice), true)}
+      ${row("주택가액 (× 담보인정비율 90%)", wonLabel(hug.houseValue), true)}
+      ${row("선순위 채권최고액", wonLabel(hug.senior), true)}
+      ${row("예상 전세 / 비교 보증금", hug.deposit ? wonLabel(hug.deposit) : "미입력", true)}
+    </div>` : `<div class="bp-rows">${row("보증보험", "공동주택가격 미입력 — 공시가격을 넣으면 126% 한도가 계산됩니다")}</div>`;
+
   return `
     <div class="bp-head">
       <div class="t">상담 브리핑</div>
-      <div class="a">${esc(p.address || document.getElementById("fJibun").value || "대상지")}</div>
+      <div class="a">${esc(p.address || document.getElementById("fJibun").value || "대상지")}${i.ho ? " " + esc(i.ho) + "호" : ""}</div>
       <div class="d">${esc(p.road_address || "")}${p.road_address ? " · " : ""}${dateStr} · 리더스부동산 × 리더스행정사</div>
     </div>
 
     <div class="bp-sec">
       <div class="bp-h">① 대상지 · 건축물대장</div>
       <div class="bp-rows">
-        ${row("대지면적", `${fmt2(land.land_m2 || r.landPy * PY)}㎡ · ${fmt1(py)}평`, true)}
+        ${row("대지면적", `${fmt2(land.land_m2 || pyTotal * PY)}㎡ · ${fmt1(pyTotal)}평`, true)}
+        ${unitLine ? row("호실", esc(unitLine)) : ""}
+        ${shareLine ? row("호실 대지권", shareLine, true) : ""}
+        ${row("총 세대 / 가구", (b.households != null || b.families != null) ? `${b.households != null ? b.households : "-"}세대 / ${b.families != null ? b.families : "-"}가구` : "")}
+        ${row("주차 / 승강기", (b.parking != null || b.elevator != null) ? `${b.parking != null ? b.parking : "-"}대 / ${b.elevator != null ? b.elevator : "-"}대` : "")}
         ${row("용도지역", esc(land.zone || "-"))}
         ${row("지목 / 도로", [land.jimok, land.road_side].filter(Boolean).map(esc).join(" · ") || "-")}
         ${row("기존 용도", exBldg)}
@@ -1658,20 +2280,48 @@ function briefHTML() {
     <div class="bp-sec">
       <div class="bp-h">② 매입가 · 대지 평당가</div>
       <div class="bp-hero">
-        <div class="k">대 지   평 당 가</div>
-        <div class="v">${buy > 0 ? fmt2(pp) : "-"}<span class="u">만원/평</span></div>
-        <div class="sub">${buy > 0 ? `매입가 <b>${wonLabel(buy)}</b> ÷ 대지 ${fmt1(py)}평` : "매입가를 입력하면 계산됩니다"}</div>
+        <div class="k">대 지   평 당 가${useShare && sharePy > 0 ? " (호실 대지권 기준)" : ""}</div>
+        <div class="v">${buy > 0 && !mislead ? fmt2(pp) : "-"}<span class="u">만원/평</span></div>
+        <div class="sub">${mislead ? "호실 대지권 면적을 넣어야 평당가가 계산됩니다" : (buy > 0 ? `매입가 <b>${wonLabel(buy)}</b> ÷ ${useShare ? "대지권" : "대지"} ${fmt1(py)}평` : "매입가를 입력하면 계산됩니다")}</div>
       </div>
       ${official}
       <div class="bp-rows">
         ${row("매입가", buy > 0 ? wonLabel(buy) : "미입력", true)}
-        ${row("대지 평당가", buy > 0 ? ppLabel(pp) : "미입력", true)}
+        ${row("대지 평당가", mislead ? "대지권 면적 입력 필요" : (buy > 0 ? ppLabel(pp) : "미입력"), true)}
+        ${(sharePy > 0 && buy > 0 && pyTotal > 0 && useShare) ? row("대지 전체 기준", ppLabel(buy / pyTotal), true) : ""}
         ${row("토지비", wonLabel(r.landCost), true)}
       </div>
     </div>
 
     <div class="bp-sec">
-      <div class="bp-h">③ 신축 · 개발 예상 규모</div>
+      <div class="bp-h">③ 매매 · 호가 · 전월세 시세</div>
+      <div class="bp-rows">
+        ${row("매매 호가(중위)", mkLine(S, "매매", true), true)}
+        ${row("전세(중위)", mkLine(J, "전세", true), true)}
+        ${row("월세(중위)", mkLine(W, "월세", true), true)}
+        ${row("평당 매매 / 전세", (S.per_py || J.per_py) ? `${S.per_py ? fmtPerPy(S.per_py) : "-"} / ${J.per_py ? fmtPerPy(J.per_py) : "-"}` : "")}
+        ${row("전세가율(평당)", mk && mk.jeonse_ratio ? fmt1(mk.jeonse_ratio) + "%" : "")}
+      </div>
+      <div class="bp-warn">${mkNote}${S.redev_n ? ` · 재개발·조합원 문구 ${S.redev_n}건 포함` : ""}</div>
+    </div>
+
+    <div class="bp-sec">
+      <div class="bp-h">④ 매매 실거래가</div>
+      <div class="bp-rows">
+        ${row("국토부 실거래(이 지번)", dealLine, true)}
+        ${INQ.deal > 0
+          ? row("확인 실거래가", `${wonLabel(INQ.deal)}${INQ.dealPy ? " · 전용 " + fmt1(INQ.dealPy) + "평" : ""}${INQ.dealPy ? " · 평당 " + fmtPerPy(INQ.deal / INQ.dealPy) : ""}`, true)
+          : ""}
+      </div>
+    </div>
+
+    <div class="bp-sec">
+      <div class="bp-h">⑤ 전세보증보험(HUG) 한도</div>
+      ${hugSec}
+    </div>
+
+    <div class="bp-sec">
+      <div class="bp-h">⑥ 신축 · 개발 예상 규모${useShare ? " (대지 전체 기준)" : ""}</div>
       <div class="bp-rows">
         ${row("용도지역 · 상한", `${esc(r.zone)} · 건폐율 ${fmt1(r.bcr)}% / 용적률 ${fmt1(r.far)}%`)}
         ${row("예상 층수", `${r.floors}층 (약 ${r.heightM}m)`)}
@@ -1682,7 +2332,7 @@ function briefHTML() {
     </div>
 
     <div class="bp-sec">
-      <div class="bp-h">④ 예상 수익성</div>
+      <div class="bp-h">⑦ 예상 수익성</div>
       <div class="bp-two">
         <div class="bp-cell"><div class="k">월 임대수익</div><div class="v gold">${fmtMan(r.monthRent)}</div>
           <div class="s">연 ${fmtMan(r.monthRent * 12)}</div></div>
@@ -1699,7 +2349,7 @@ function briefHTML() {
     </div>
 
     <div class="bp-sec">
-      <div class="bp-h">⑤ 리더스 원스톱</div>
+      <div class="bp-h">⑧ 리더스 원스톱</div>
       <div class="bp-foot">
         <div class="t">매입 중개 → 신축 인허가 → 준공 · 임대까지 한 자리에서</div>
         <div class="c">
@@ -1709,7 +2359,8 @@ function briefHTML() {
         </div>
       </div>
       <div class="bp-warn">
-        ※ 본 브리핑은 공개 건축물대장·토지대장·공시지가와 입력 가정치로 계산한 개략 추정입니다.
+        ※ 본 브리핑은 공개 건축물대장·토지대장·공시지가·공동주택가격·국토부 실거래와 리더스 DB 매물 호가, 입력 가정치로 계산한 개략 추정입니다.
+        시세는 매물 호가 중위값으로 실제 거래가와 다를 수 있고, 대지권 면적은 총세대수로 나눈 참고 추정입니다(정확한 값은 등기부등본).
         실제 건축 규모는 「국토의 계획 및 이용에 관한 법률 시행령」 제84·85조와 「서울특별시 도시계획 조례」 제44·48조 상한 안에서
         지구단위계획·정북 일조사선·주차대수·도로 폭에 따라 달라지며, 임대수익은 시장 상황에 따라 변동됩니다.
       </div>
@@ -1718,16 +2369,26 @@ function briefHTML() {
 }
 
 function briefText() {
-  const { p, land, b, r } = briefData();
-  const py = land.land_py || (parseFloat(document.getElementById("fLandPy").value) || 0);
-  const buy = parseFloat(document.getElementById("fBuyPrice").value) || 0;
+  const { p, land, b, i, r, py, pyTotal, sharePy, useShare, buy, mislead, mk, hug, deals } = briefData();
   const pp = py > 0 ? buy / py : 0;
   const L = [];
+  const u = i.unit || {};
   L.push("[리더스부동산 · 상담 브리핑]");
-  L.push("■ 대상지: " + (p.address || document.getElementById("fJibun").value));
+  L.push("■ 대상지: " + (p.address || document.getElementById("fJibun").value || "대상지") + (i.ho ? " " + i.ho + "호" : ""));
   if (p.road_address) L.push("   " + p.road_address);
-  L.push("· 대지 " + fmt2(land.land_m2 || py * PY) + "㎡ (" + fmt1(py) + "평)"
+  L.push("· 대지 " + fmt2(land.land_m2 || pyTotal * PY) + "㎡ (" + fmt1(pyTotal) + "평)"
     + (land.zone ? " · " + land.zone : "") + (land.road_side ? " · " + land.road_side : ""));
+  if (u.ho && u.matched) {
+    L.push("· 호실 " + u.ho + "호: " + (u.floor_label || "") + " · 층 면적 " + fmt2(u.area_m2) + "㎡ (" + fmt1(u.area_py) + "평)");
+  } else if (u.ho) {
+    L.push("· 호실 " + u.ho + "호: 층별 대장 미확인");
+  }
+  if (sharePy > 0) {
+    L.push("· 호실 대지권: " + fmt2(useShare ? INQ.shareM2 : (i.land_share_m2 || sharePy * PY)) + "㎡ (" + fmt1(sharePy) + "평)"
+      + (INQ.shareHh || i.households ? " · 총 " + (INQ.shareHh || i.households) + "세대 추정" : " · 추정"));
+  } else if (i.collective) {
+    L.push("· 호실 대지권: 총세대수 미확인 — 등기부등본(대지권)에서 확인");
+  }
   if (b.found) {
     L.push("· 기존 건축물: " + b.main_purpose
       + " / 지상" + (b.floors_above != null ? b.floors_above : "-") + "·지하" + (b.floors_below != null ? b.floors_below : "-") + "층"
@@ -1737,11 +2398,42 @@ function briefText() {
     L.push("· 기존 건축물: 건축물대장 미확인");
   }
   L.push("");
-  L.push("■ 매입가: " + (buy > 0 ? wonLabel(buy) + " → 대지 평당 " + ppLabel(pp) : "미입력"));
+  L.push("■ 매입가: " + (buy > 0 ? wonLabel(buy) + (mislead ? " (호실 대지권 면적을 넣어야 평당가 계산)" : " → " + (useShare ? "대지권" : "대지") + " 평당 " + ppLabel(pp)) : "미입력"));
   if (land.price_per_py) {
     L.push("· 공시지가 " + (land.price_year || "") + ": " + fmtPerPy(land.price_per_py / 10000) + "원/평 (총 "
       + wonLabel((land.price_total || 0) / 10000) + ")"
-      + (land.price_total ? " → 매입가 " + (buy * 10000 / land.price_total).toFixed(2) + "배" : ""));
+      + (land.price_total && buy > 0 ? " → 매입가 " + (buy * 10000 / land.price_total).toFixed(2) + "배" : ""));
+  }
+  L.push("");
+  const S = mk ? (mk["매매"] || {}) : {}, J = mk ? (mk["전세"] || {}) : {}, W = mk ? (mk["월세"] || {}) : {};
+  L.push("■ 시세 (리더스 DB 호가 중위값" + (mk && mk.as_of ? ", " + mk.as_of : "") + ")");
+  if (S.n) L.push("· 매매 호가: " + fmtMan(S.med) + " (" + S.n + "건, " + (S.scope || "") + ") · 전용평당 "
+    + (S.per_py ? fmtPerPy(S.per_py) : "-"));
+  if (J.n) L.push("· 전세: " + fmtMan(J.med) + " (" + J.n + "건) · 전용평당 " + (J.per_py ? fmtPerPy(J.per_py) : "-"));
+  if (W.n) L.push("· 월세: " + fmtMan(W.dep_med) + " / " + fmtMan(W.rent_med) + " (" + W.n + "건)");
+  if (mk && mk.jeonse_ratio) L.push("· 전세가율(평당): " + fmt1(mk.jeonse_ratio) + "%");
+  if (!S.n && !J.n && !W.n) L.push("· 표본 없음 — 동·유형을 넓혀 다시 조회해 주세요.");
+  if (S.redev_n) L.push("· 매매 표본 중 재개발·조합원 문구 " + S.redev_n + "건 포함");
+  L.push("");
+  const D = deals || {};
+  L.push("■ 매매 실거래 (국토부)");
+  if (D.state === "ok" && D.n) {
+    L.push("· 이 지번 " + D.n + "건 · 중위 " + fmtMan(D.med) + " · 전용평당 " + (D.per_py ? fmtPerPy(D.per_py) : "-")
+      + " (" + (D.from || "-") + "~" + (D.to || "-") + (D.floor_filtered ? ", 같은 층" : "") + ")");
+  } else if (INQ.deal > 0) {
+    L.push("· 확인 실거래가 " + wonLabel(INQ.deal) + (INQ.dealPy ? " · 전용 " + fmt1(INQ.dealPy) + "평 · 평당 " + fmtPerPy(INQ.deal / INQ.dealPy) : ""));
+  } else {
+    L.push("· " + (D.note || "국토부 실거래 미조회"));
+  }
+  L.push("");
+  L.push("■ 전세보증보험(HUG) 한도");
+  if (hug && hug.official) {
+    L.push("· 공동주택가격 " + wonLabel(hug.official) + " → 주택가격(×140%) " + wonLabel(hug.housePrice)
+      + " → 주택가액(90%) " + wonLabel(hug.houseValue));
+    L.push("· 보증 가능 한도 " + wonLabel(Math.max(0, hug.limit)) + " (공시가격 126% − 선순위 " + wonLabel(hug.senior) + ")");
+    L.push("· 비교 보증금 " + (hug.deposit ? wonLabel(hug.deposit) : "미입력") + " → " + hugVerdictText(hug));
+  } else {
+    L.push("· 공동주택가격 미입력 — 공시가격을 넣으면 공시가격 126% 한도가 계산됩니다");
   }
   L.push("");
   L.push("■ 신축 예상 규모 (" + r.zone + " · 건폐율 " + fmt1(r.bcr) + "% / 용적률 " + fmt1(r.far) + "%)");
@@ -1749,19 +2441,20 @@ function briefText() {
   L.push("· 규모: " + (r.mode === "villa" ? r.units + "세대" : fmt1(r.netPy) + "평 임대"));
   L.push("");
   L.push("■ 수익성");
-  L.push("· 월 임대 " + fmtMan(r.monthRent) + "원 / 연 " + wonLabel(r.monthRent * 12) + " (관리비 월 " + fmtMan(r.monthMgmt) + "원)");
+  L.push("· 월 임대 " + fmtMan(r.monthRent) + " / 연 " + wonLabel(r.monthRent * 12) + " (관리비 월 " + fmtMan(r.monthMgmt) + ")");
   L.push("· 총사업비 " + wonLabel(r.landCost + r.buildCost) + " (토지 " + wonLabel(r.landCost) + " + 건축 " + wonLabel(r.buildCost) + ")");
   L.push("· 실투자 " + wonLabel(Math.max(0, r.totalInvest)) + " → Cap Rate " + r.yieldPct.toFixed(2) + "%");
   if (r.marketValue) L.push("· 신축 시세 대비 " + (r.gap >= 0 ? "+" : "") + wonLabel(r.gap) + " (예상 시세 " + wonLabel(r.marketValue) + ")");
   L.push("");
   L.push("■ 문의: 리더스부동산(주현지 대표) · 리더스행정사(황재현 이사)");
   L.push("   서울 송파구 가락로 79 · 매입중개~인허가~임대 원스톱");
-  L.push("※ 공개 대장·공시지가와 가정치 기반 개략 추정, 설계·인허가에 따라 달라집니다.");
+  L.push("※ 공개 대장·공시가격·실거래·호가와 가정치 기반 개략 추정, 설계·인허가에 따라 달라집니다.");
   return L.join("\n");
 }
 
 function openBrief() {
   calcFeasibility();
+  if (INQ.official && !INQ.hug) calcHugApi();
   document.getElementById("briefBody").innerHTML = briefHTML();
   document.getElementById("briefModal").classList.add("open");
   document.body.style.overflow = "hidden";
