@@ -7247,6 +7247,19 @@ CALC_DIR_BANDS = [
     ("ew", "동·서향", {"동향", "서향"}),
     ("north", "북향계열", {"북향", "북동향", "북서향"}),
 ]
+CALC_AGE_BANDS = [
+    ("all", "전체", None, None),
+    ("new", "5년 이내(신축)", None, 5),
+    ("mid", "5~15년(준신축)", 5, 15),
+    ("old", "15년 이상(구축)", 15, None),
+]
+CALC_LAND_BANDS = [
+    ("all", "전체", None, None),
+    ("l3", "3평 미만", None, 3),
+    ("l5", "3~5평", 3, 5),
+    ("l8", "5~8평", 5, 8),
+    ("l99", "8평 이상", 8, None),
+]
 CALC_FLOOR_BANDS = [("전체", "전체 층"), ("지하", "지하"), ("1층", "1층"),
                     ("2층", "2층"), ("3층↑", "3층↑")]
 CALC_FLOOR_CATS = ("지하", "1층", "2층", "3층↑")
@@ -7510,17 +7523,538 @@ def calc_sources(rows):
     return counts
 
 
+# ---------------------------------------------------------------- 국토부 실거래가 (RTMS)
+#
+# 2026-12-16 대표님 요청 — /calc 의 '📊 송파 시세'와 '🏗️ 신축 수지분석 0. 신축 실거래 기준값'에
+# 국토부 실거래가를 연결한다. 인증키는 공적장부가 쓰는 것과 같은 current_datakey() 하나뿐이다
+# (화면 '인증키 설정' → settings.datakey, 없으면 DATA_KEY 환경변수).
+#   · 연립·다세대 매매  RTMSDataSvcRHTrade
+#   · 단독·다가구 매매  RTMSDataSvcSHTrade
+#   · 상업·업무용 매매  RTMSDataSvcNrgTrade   (상가·사무실·건물)
+# 유형 하나가 403(활용신청 전)이나 인증 오류를 돌려줘도 나머지 유형은 그대로 쓴다 — 부분 성공 허용.
+# 받아 둔 거래는 settings 표에 JSON으로 남겨 6시간 재사용한다. 재배포·절전으로 프로세스가 새로
+# 떠도 다시 받지 않고, 첫 화면이 실거래 수집을 기다리느라 느려지지도 않는다(수집은 뒤에서 돈다).
+# 없는 숫자는 만들지 않는다 — 표본이 없으면 화면이 그렇게 말한다.
+
+CALC_MOLIT_TTL = 6 * 3600          # 초 — 6시간마다 새로 받는다
+CALC_MOLIT_MONTHS = 6              # 최근 6개월(계약월 기준)
+CALC_MOLIT_SETTING = "calc_molit_v1"
+CALC_MOLIT_LOCK_SETTING = "calc_molit_lock"
+CALC_MOLIT_PAGE_ROWS = 500
+CALC_MOLIT_MAX_PAGES = 6
+CALC_MOLIT_DEADLINE = 50.0         # 초 — 이 시간을 넘기면 받은 것까지만 쓴다
+CALC_MOLIT_SERIES = (
+    ("RH", "연립·다세대 매매", "RTMSDataSvcRHTrade", "getRTMSDataSvcRHTrade"),
+    ("SH", "단독·다가구 매매", "RTMSDataSvcSHTrade", "getRTMSDataSvcSHTrade"),
+    ("NRG", "상업·업무용 매매", "RTMSDataSvcNrgTrade", "getRTMSDataSvcNrgTrade"),
+)
+CALC_MOLIT_LABEL = {c: l for c, l, _s, _o in CALC_MOLIT_SERIES}
+# 시세 탭 유형 → 실거래 서비스. 오피스텔은 이 세 API에 없다(수집 대상 아님).
+CALC_DEAL_TYPES = {
+    "빌라·다세대": ("RH",),
+    "다가구·단독": ("SH",),
+    "상가": ("NRG",),
+    "사무실": ("NRG",),
+    "건물": ("NRG",),
+    "전체": ("RH", "SH", "NRG"),
+    "오피스텔": (),
+}
+CALC_MOLIT_HOWTO = ("data.go.kr에서 이 API 활용신청을 하면 다음 수집 때 자동으로 채워집니다.")
+_molit_mem = {"data": None}
+_molit_lock = threading.Lock()
+_molit_thread = {"t": None}
+
+
+def molit_http_get(url, params, timeout=9.0):
+    """data.go.kr 1회 호출 — HTTP 상태·resultCode·totalCount를 함께 돌려준다.
+
+    주소에 인증키가 들어가므로 예외 문구(요청 주소가 들어 있다)는 절대 밖으로 내보내지 않고
+    실패 종류만 남긴다.
+    """
+    try:
+        r = requests.get(url, params=params, timeout=(3.5, timeout))
+    except requests.Timeout:
+        return {"status": 0, "code": None, "msg": "응답 지연", "items": [], "total": 0}
+    except Exception as e:  # noqa: BLE001 — 화면·로그에는 실패 종류만 알린다
+        return {"status": 0, "code": None, "msg": f"요청 실패({type(e).__name__})",
+                "items": [], "total": 0}
+    text = r.text or ""
+    code, msg, items = parse_doc(text, r.status_code)
+    total = 0
+    m = (re.search(r'"totalCount"\s*:\s*"?(\d+)"?', text)
+         or re.search(r"<totalCount>\s*(\d+)\s*</totalCount>", text))
+    if m:
+        total = int(m.group(1))
+    return {"status": r.status_code, "code": code, "msg": msg, "items": items, "total": total}
+
+
+def molit_state_of(res):
+    """한 응답 → (상태, 사유). 상태: ok · empty · blocked · auth · error."""
+    st = int(res.get("status") or 0)
+    code = str(res.get("code") or "")
+    if st in (401, 403):
+        return "blocked", f"HTTP {st}"
+    if st >= 400:
+        return "error", f"HTTP {st}"
+    if code in ("00", "000"):
+        return "ok", ""
+    if code in ("20", "21", "22"):
+        return "auth", KEY_ERROR_TXT.get(code, "인증 오류")
+    if code in KEY_ERROR_CODES:
+        # 30 = 이 API에 등록되지 않은 키(활용신청 전) — 403과 같은 뜻으로 본다.
+        state = "blocked" if code == "30" else "auth"
+        return state, (res.get("msg") or KEY_ERROR_TXT.get(code) or "인증 오류")
+    if not code:
+        return "error", (res.get("msg") or "응답을 읽지 못했습니다.")
+    return "error", f"{code} {res.get('msg') or ''}".strip()
+
+
+def molit_deal(it, code):
+    """실거래 1건 → 집계·화면용 짧은 dict. 해제(취소)된 거래나 금액이 없는 건은 None.
+
+    면적·대지 이름이 API마다 달라서(상업·업무용 buildingAr·plottageAr, 연립·다세대
+    excluUseAr·landAr, 단독·다가구 totalFloorAr·landAr) 여러 이름을 차례로 본다.
+    """
+    def g(*keys):
+        for k in keys:
+            v = it.get(k)
+            if v not in (None, ""):
+                return str(v).strip()
+        return ""
+
+    if g("cdealType", "해제여부").upper() in ("O", "Y"):
+        return None
+    amount = as_float(g("dealAmount", "거래금액"))
+    if not amount:
+        return None
+    area = as_float(g("buildingAr", "excluUseAr", "totalFloorAr", "건물면적", "전용면적", "연면적"))
+    land = as_float(g("landAr", "대지권면적")) or as_float(g("plottageAr", "대지면적"))
+    y, m, d = g("dealYear", "년"), g("dealMonth", "월"), g("dealDay", "일")
+    dt = ""
+    if y:
+        dt = "-".join([y, (m.zfill(2) if m else "00"), (d.zfill(2) if d else "00")])
+    yr = g("buildYear", "건축년도")
+    return {
+        "t": code, "d": g("umdNm", "법정동"), "jn": g("jibun", "지번"),
+        "nm": g("aptNm", "mhouseNm", "buildingName", "건물명"),
+        "a": int(round(amount)),
+        "m2": round(area, 1) if area else None,
+        "py": round(area / PYEONG, 1) if area else None,
+        "lpy": round(land / PYEONG, 1) if land else None,
+        "fl": g("floor", "층"),
+        "yr": int(yr) if yr.isdigit() else None,
+        "gb": g("dealingGbn", "거래구분"),
+        "dt": dt,
+        "u": g("buildingUse", "건물주용도"),
+        "bt": g("buildingType", "건물유형"),
+    }
+
+
+def molit_merge_state(states):
+    """계약월별 상태 → 유형 하나의 상태."""
+    states = [s for s in states if s]
+    if not states:
+        return "error"
+    if all(s == "ok" for s in states):
+        return "ok"
+    if any(s == "ok" for s in states):
+        return "partial"
+    for s in ("blocked", "auth", "error", "empty"):
+        if s in states:
+            return s
+    return "error"
+
+
+def molit_fetch_month(key, code, svc, op, ym, deadline):
+    """한 유형·한 계약월 → 정규화한 거래. 여러 장이면 totalCount를 보고 끝까지 넘긴다."""
+    url = f"{RTMS_BASE}/{svc}/{op}"
+    out = {"state": "ok", "note": "", "items": [], "total": 0}
+    page = 1
+    while page <= CALC_MOLIT_MAX_PAGES:
+        if time.time() > deadline:
+            out["state"] = "partial" if out["items"] else "error"
+            out["note"] = "시간이 모자라 일부만 받았습니다."
+            break
+        res = molit_http_get(url, {"serviceKey": key, "LAWD_CD": SIGUNGU_CD,
+                                   "DEAL_YMD": ym, "numOfRows": str(CALC_MOLIT_PAGE_ROWS),
+                                   "pageNo": str(page), "_type": "json"})
+        state, why = molit_state_of(res)
+        if state != "ok":
+            if page == 1:
+                out["state"] = state
+            else:
+                out["state"] = "partial"
+            out["note"] = why
+            break
+        rows = res.get("items") or []
+        out["total"] = res.get("total") or len(rows)
+        for it in rows:
+            one = molit_deal(it, code)
+            if one:
+                out["items"].append(one)
+        if not rows or len(rows) < CALC_MOLIT_PAGE_ROWS:
+            break
+        if out["total"] and page * CALC_MOLIT_PAGE_ROWS >= out["total"]:
+            break
+        page += 1
+    return out
+
+
+def molit_fetch_all(key, months=None):
+    """송파구 실거래 3유형 × 최근 6개월 → 캐시 스냅샷(dict). 유형·달마다 따로 받는다."""
+    months = months or recent_months(CALC_MOLIT_MONTHS)
+    deadline = time.time() + CALC_MOLIT_DEADLINE
+    got = {code: {"states": [], "notes": [], "items": []}
+           for code, _l, _s, _o in CALC_MOLIT_SERIES}
+    tasks = [(code, svc, op, ym) for code, _l, svc, op in CALC_MOLIT_SERIES for ym in months]
+    if tasks:
+        pool = ThreadPoolExecutor(max_workers=6)
+        futs = {pool.submit(molit_fetch_month, key, code, svc, op, ym, deadline): (code, ym)
+                for code, svc, op, ym in tasks}
+        try:
+            for fut in as_completed(futs, timeout=CALC_MOLIT_DEADLINE):
+                code, ym = futs[fut]
+                try:
+                    res = fut.result()
+                except Exception as e:  # noqa: BLE001 — 한 달 실패가 전체를 죽이지 않게
+                    got[code]["states"].append("error")
+                    got[code]["notes"].append(f"{ym} 조회 실패({type(e).__name__})")
+                    continue
+                got[code]["states"].append(res["state"])
+                if res.get("note"):
+                    got[code]["notes"].append(f"{ym} {res['note']}")
+                got[code]["items"].extend(res["items"])
+        except FuturesTimeout:
+            for code, _ym in futs.values():
+                if len(got[code]["states"]) < len(months):
+                    got[code]["notes"].append("시간이 모자라 일부 달을 받지 못했습니다.")
+        pool.shutdown(wait=False)
+
+    series, deals = {}, []
+    for code, label, _svc, _op in CALC_MOLIT_SERIES:
+        info = got[code]
+        state = molit_merge_state(info["states"])
+        if state in ("ok", "empty") and not info["items"]:
+            state = "empty"
+        note = ""
+        if state == "blocked":
+            note = f"{label}는 활용신청이 되어 있지 않아 아직 받을 수 없습니다(403). " + CALC_MOLIT_HOWTO
+        elif state == "auth":
+            note = f"{label}를 인증키 문제로 받지 못했습니다. " + (info["notes"][0] if info["notes"] else "")
+        elif state == "error":
+            note = f"{label}를 받지 못했습니다. " + (info["notes"][0] if info["notes"] else "")
+        elif state == "partial":
+            note = f"{label}는 일부 달만 받았습니다. " + (info["notes"][0] if info["notes"] else "")
+        elif state == "empty":
+            note = f"{label} 최근 {len(months)}개월 신고분이 없습니다."
+        series[code] = {"label": label, "state": state, "n": len(info["items"]), "note": note}
+        deals.extend(info["items"])
+
+    # 같은 거래가 두 달에 걸쳐 오는 경우가 있어 한 번만 센다(해제 거래는 위에서 이미 뺐다).
+    seen, uniq = set(), []
+    for d in deals:
+        k = (d.get("t"), d.get("d"), d.get("jn"), d.get("dt"), d.get("a"),
+             d.get("m2"), d.get("fl"))
+        if k in seen:
+            continue
+        seen.add(k)
+        uniq.append(d)
+    uniq.sort(key=lambda d: (d.get("dt") or ""), reverse=True)
+    months_sorted = sorted(months)
+    return {
+        "at": time.time(),
+        "as_of": now_iso(),
+        "months": months,
+        "from": f"{months_sorted[0][:4]}-{months_sorted[0][4:]}" if months_sorted else None,
+        "to": f"{months_sorted[-1][:4]}-{months_sorted[-1][4:]}" if months_sorted else None,
+        "series": series,
+        "deals": uniq,
+    }
+
+
+def molit_load_saved():
+    """settings 표에 남겨 둔 실거래 캐시를 읽는다(없거나 깨졌으면 None)."""
+    try:
+        raw = get_setting(CALC_MOLIT_SETTING)
+    except Exception:
+        return None
+    if not raw:
+        return None
+    try:
+        saved = json.loads(raw)
+    except Exception:
+        return None
+    if not isinstance(saved, dict) or not isinstance(saved.get("deals"), list):
+        return None
+    try:
+        saved["at"] = float(saved.get("at") or 0)
+    except (TypeError, ValueError):
+        saved["at"] = 0.0
+    return saved
+
+
+def molit_take_lock():
+    """여러 워커가 동시에 받지 않게 2분짜리 표시를 남긴다(설정 표 공유)."""
+    try:
+        v = get_setting(CALC_MOLIT_LOCK_SETTING)
+        if v and time.time() - float(v) < 120:
+            return False
+    except Exception:
+        pass
+    try:
+        set_setting(CALC_MOLIT_LOCK_SETTING, str(time.time()))
+    except Exception:
+        pass
+    return True
+
+
+def molit_start_refresh(force=False):
+    """실거래 수집을 뒤에서 시작한다(이미 돌고 있으면 그 스레드를 돌려준다)."""
+    with _molit_lock:
+        running = _molit_thread.get("t")
+        if running is not None and running.is_alive():
+            return running
+        try:
+            key = current_datakey()
+        except Exception:
+            key = ""
+        if not key:
+            return None
+        if not force and not molit_take_lock():
+            return None
+
+        def work():
+            try:
+                snap = molit_fetch_all(key)
+                _molit_mem["data"] = snap
+                try:
+                    set_setting(CALC_MOLIT_SETTING, json.dumps(snap, ensure_ascii=False))
+                except Exception:
+                    app.logger.warning("국토부 실거래 캐시를 저장하지 못했습니다")
+            except Exception as e:  # noqa: BLE001 — 수집 실패가 화면을 막지 않는다
+                app.logger.warning("국토부 실거래 수집 실패: %s", type(e).__name__)
+
+        t = threading.Thread(target=work, name="molit-refresh", daemon=True)
+        _molit_thread["t"] = t
+        t.start()
+        return t
+
+
+def molit_snapshot(wait=0.0):
+    """지금 있는 실거래 캐시(메모리 → settings). 오래됐으면 뒤에서 새로 받는다.
+
+    wait 초까지만 수집을 기다린다 — 첫 화면이 실거래 수집 때문에 늦어지지 않게 짧게 둔다.
+    """
+    data = _molit_mem.get("data")
+    if data is None:
+        data = molit_load_saved()
+        if data is not None:
+            _molit_mem["data"] = data
+    stale = data is None or (time.time() - float(data.get("at") or 0)) > CALC_MOLIT_TTL
+    if stale:
+        t = molit_start_refresh()
+        if wait and t is not None and t.is_alive():
+            t.join(max(0.1, wait))
+            data = _molit_mem.get("data") or data
+    return data
+
+
+def calc_molit_meta(snap):
+    """화면 머리말 — 실거래 자료 상태. available 은 인증키가 있는지만 본다."""
+    try:
+        has_key = bool(current_datakey())
+    except Exception:
+        has_key = False
+    meta = {"available": has_key, "as_of": None, "count": 0, "from": None, "to": None,
+            "note": "", "blocked": [], "series": {}}
+    if not has_key:
+        meta["note"] = "국토부 실거래가 자료는 아직 연결되지 않았습니다(공공데이터포털 인증키 필요)."
+        return meta
+    if not snap:
+        meta["note"] = "국토부 실거래가를 처음 받아 오는 중입니다. 잠시 뒤 새로고침하면 채워집니다."
+        return meta
+    meta.update(as_of=snap.get("as_of"), count=len(snap.get("deals") or []),
+                **{"from": snap.get("from"), "to": snap.get("to")})
+    meta["series"] = snap.get("series") or {}
+    meta["blocked"] = [v.get("label") for v in meta["series"].values()
+                       if v.get("state") == "blocked"]
+    notes = [v.get("note") for v in meta["series"].values()
+             if v.get("state") in ("blocked", "auth", "error", "partial") and v.get("note")]
+    if notes:
+        meta["note"] = " / ".join(notes)
+    return meta
+
+
+def calc_age_span(year):
+    """준공연도 → 지난 햇수(모르면 None)."""
+    if not year:
+        return None
+    try:
+        return max(0, datetime.now(KST).year - int(year))
+    except (TypeError, ValueError):
+        return None
+
+
+def calc_age_key(year):
+    """준공연도 → 신축(5년 이내)·준신축(5~15년)·구축(15년 이상)."""
+    span = calc_age_span(year)
+    if span is None:
+        return ""
+    if span <= 5:
+        return "new"
+    if span <= 15:
+        return "mid"
+    return "old"
+
+
+def calc_band_range(bands, key):
+    for k, _lbl, lo, hi in bands:
+        if k == key:
+            return lo, hi
+    return None, None
+
+
+def calc_nrg_bucket(deal):
+    """상업·업무용 거래 → 상가·사무실·건물. 건물주용도 글을 보고 나눈다(모르면 건물).
+
+    '건물'은 통건물 매매를 따로 표시하는 항목이 API에 없어, 상가·사무실로 나뉘지 않는
+    거래를 모두 담는다(집계할 때 상가·사무실 거래도 함께 본다 — 화면에 그렇게 적는다).
+    """
+    s = re.sub(r"\s+", "", str(deal.get("u") or ""))
+    if "업무" in s:
+        return "사무실"
+    if any(k in s for k in ("근린생활", "판매", "위락", "숙박", "문화", "관광",
+                            "의료", "교육", "노유자", "운동", "자동차")):
+        return "상가"
+    return "건물"
+
+
+def calc_deal_stats(snap, dong="송파 전체", tp="빌라·다세대", trade="매매",
+                    py_key="all", fl_key="전체", age_key="all", land_key="all",
+                    limit=30):
+    """실거래 캐시 → 조건에 맞는 거래의 표본·중위 전용평당가·대지평당가·금액.
+
+    화면이 기대하는 모양 그대로 {n, per_py, per_land_py, amount, from, to,
+    with_year, with_land, items} 를 돌려주고, 왜 비었는지(note)·상태(state)를 덧붙인다.
+    """
+    res = {"n": 0, "per_py": None, "per_land_py": None, "amount": None,
+           "from": None, "to": None, "with_year": 0, "with_land": 0, "items": [],
+           "state": "", "note": ""}
+    codes = CALC_DEAL_TYPES.get(tp, ())
+    if not codes:
+        res["state"] = "no_type"
+        res["note"] = f"{tp} 실거래는 수집 대상이 아닙니다(연립·다세대·단독·다가구·상업·업무용만)."
+        return res
+    if trade != "매매":
+        res["state"] = "no_trade"
+        res["note"] = "국토부 실거래 자료는 매매만 있습니다. 전세·월세는 매물 호가 탭에서 보세요."
+        return res
+    if not snap or not snap.get("deals"):
+        res["state"] = "no_data" if snap else "loading"
+        res["note"] = ("받아 둔 실거래 자료가 없습니다." if snap
+                       else "국토부 실거래가를 받아 오는 중입니다. 잠시 뒤 새로고침해 주세요.")
+        return res
+
+    py_lo, py_hi = calc_band_range(CALC_PY_BANDS, py_key)
+    land_lo, land_hi = calc_band_range(CALC_LAND_BANDS, land_key)
+    sel = []
+    for d in snap["deals"]:
+        if d.get("t") not in codes:
+            continue
+        if tp in ("상가", "사무실") and calc_nrg_bucket(d) != tp:
+            continue
+        if dong != "송파 전체" and d.get("d") != dong:
+            continue
+        if not calc_in_band(d.get("py"), py_lo, py_hi):
+            continue
+        if land_key != "all" and not calc_in_band(d.get("lpy"), land_lo, land_hi):
+            continue
+        if fl_key != "전체" and calc_floor_cat(d.get("fl")) != fl_key:
+            continue
+        if age_key != "all" and calc_age_key(d.get("yr")) != age_key:
+            continue
+        sel.append(d)
+
+    res["n"] = len(sel)
+    res["per_py"] = calc_median([d["a"] / d["py"] for d in sel if d.get("a") and d.get("py")], 1)
+    res["per_land_py"] = calc_median([d["a"] / d["lpy"] for d in sel if d.get("a") and d.get("lpy")], 1)
+    res["amount"] = calc_median([d["a"] for d in sel if d.get("a")], 0)
+    dates = sorted(d["dt"] for d in sel if d.get("dt"))
+    if dates:
+        res["from"], res["to"] = dates[0], dates[-1]
+    res["with_year"] = sum(1 for d in sel if d.get("yr"))
+    res["with_land"] = sum(1 for d in sel if d.get("lpy"))
+    res["items"] = [{
+        "kind": "매매", "amount": d.get("a"), "py": d.get("py"), "m2": d.get("m2"),
+        "land_py": d.get("lpy"), "fl": d.get("fl"), "year": d.get("yr"),
+        "date": d.get("dt"), "dong": d.get("d"), "name": d.get("nm") or d.get("jn"),
+        "jibun": d.get("jn"), "dealing": d.get("gb"),
+        "type": CALC_MOLIT_LABEL.get(d.get("t"), d.get("t")),
+        "use": d.get("u"),
+    } for d in sel[:limit]]
+    if tp == "건물":
+        res["note"] = "건물은 상업·업무용 매매 전체(상가·사무실 포함)를 함께 집계합니다."
+    if not sel:
+        series = (snap.get("series") or {})
+        blocked = [v.get("label") for c, v in series.items()
+                   if c in codes and v.get("state") == "blocked"]
+        if blocked:
+            res["state"] = "blocked"
+            res["note"] = f"{'·'.join(blocked)}는 활용신청이 되어 있지 않아 아직 못 받습니다(403). " + CALC_MOLIT_HOWTO
+        else:
+            res["state"] = "empty"
+            res["note"] = "이 조건의 실거래가 없습니다. 동·평수대·연식을 넓혀 보세요."
+    return res
+
+
+def calc_newbuild_ref(snap):
+    """신축(준공 5년 이내) 연립·다세대 매매 전용평당가 — 송파 전체 + 동별.
+
+    0. 신축 실거래 기준값 카드와 4. 수지분석 결과의 '신축 시세 대비'가 이 값을 쓴다.
+    표본이 3건 미만인 동은 화면이 '표본 부족·참고용'으로 알린다(값을 지우지는 않는다).
+    """
+    out = {"per_py": None, "n": 0, "dong": "송파 전체", "from": None, "to": None,
+           "state": "", "by_dong": {}, "note": ""}
+    if not snap:
+        out["state"] = "loading"
+        out["note"] = "국토부 실거래가를 받아 오는 중입니다."
+        return out
+    deals = snap.get("deals") or []
+    rh = [d for d in deals if d.get("t") == "RH" and calc_age_key(d.get("yr")) == "new"]
+    if not rh:
+        series = snap.get("series") or {}
+        st = (series.get("RH") or {}).get("state") or "empty"
+        out["state"] = "blocked" if st == "blocked" else "empty"
+        out["note"] = ("연립·다세대 매매 실거래가 아직 열리지 않았습니다(403). " + CALC_MOLIT_HOWTO
+                       if st == "blocked" else
+                       "최근 6개월 연립·다세대 매매 중 준공 5년 이내 거래가 없습니다.")
+        return out
+    out["from"], out["to"] = snap.get("from"), snap.get("to")
+    out["per_py"] = calc_median([d["a"] / d["py"] for d in rh if d.get("a") and d.get("py")], 1)
+    out["n"] = len(rh)
+    out["state"] = "ok"
+    groups = {}
+    for d in rh:
+        if d.get("d") and d.get("py") and d.get("a"):
+            groups.setdefault(d["d"], []).append(d["a"] / d["py"])
+    for dn, vals in groups.items():
+        out["by_dong"][dn] = {"per_py": calc_median(vals, 1), "n": len(vals),
+                              "from": out["from"], "to": out["to"]}
+    return out
+
+
 def calc_load_payload():
     """/calc 첫 화면과 /api/calc/load 가 함께 쓰는 머리말(자료 건수·기준일)."""
     rows = calc_rows()
+    # 실거래 캐시는 settings 에 남아 있으면 곧바로 쓰고, 비었으면 뒤에서 받아 오게 두되
+    # 첫 수집만 2초까지 기다린다(그래도 늦으면 화면이 '받는 중'이라고 말한다).
+    snap = molit_snapshot(wait=2.0)
     return dict(
         as_of=datetime.now(KST).strftime("%Y-%m-%d"),
         total=len(rows),
         sources=calc_sources(rows),
-        # 국토부 실거래가는 공공데이터포털 인증키를 넣어야 받아올 수 있어 아직 미연결이다.
-        # 없는 숫자를 만들어 넣지 않고, 화면이 '자료 미연결'로 표시하게 둔다.
-        molit={"available": False, "as_of": None, "count": 0, "from": None, "to": None,
-               "note": "국토부 실거래가 자료는 아직 연결되지 않았습니다(공공데이터포털 인증키 필요)."},
+        molit=calc_molit_meta(snap),
+        newbuildRef=calc_newbuild_ref(snap),
         retail=calc_retail_presets(rows),
         dongs=CALC_DONGS,
     )
@@ -7535,7 +8069,8 @@ def calc_page():
     except Exception:
         app.logger.exception("수지분석 첫 자료를 만들지 못했습니다")
         initial = dict(as_of=datetime.now(KST).strftime("%Y-%m-%d"), total=0, sources={},
-                       molit={"available": False}, retail={}, dongs=CALC_DONGS)
+                       molit={"available": False}, newbuildRef=calc_newbuild_ref(None),
+                       retail={}, dongs=CALC_DONGS)
     return render_template("calc.html", initial=initial, admin=is_admin())
 
 
@@ -7551,11 +8086,11 @@ def calc_load():
 
 @app.get("/api/calc/sise")
 def calc_sise():
-    """송파 시세 — 리더스 홈 DB(내 매물·경쟁 매물·주택)의 호가를 그때그때 집계한다.
+    """송파 시세 — 리더스 홈 DB(내 매물·경쟁 매물·주택)의 호가와 국토부 실거래를 함께 집계한다.
 
-    미니앱의 고정 스냅샷(market_data)을 걷어내고 실제 표를 읽으므로, 새로 넣은 매물이
-    바로 반영된다. 국토부 실거래(deal) 자리는 비워 두고 n=0 으로 답한다 — 화면이
-    '자료 미연결'로 표시한다.
+    호가(listing)는 미니앱의 고정 스냅샷 대신 실제 표를 읽으므로 새로 넣은 매물이 바로 반영된다.
+    실거래(deal)는 최근 6개월 국토부 실거래 캐시(6시간)에서 동·유형·평수·층·연식·대지권으로
+    걸러 중위값을 낸다. 유형 하나가 403이면 그 유형만 비고 note 에 이유를 적는다.
     """
     init_db()
     dong = clean(request.args.get("dong"), 20) or "송파 전체"
@@ -7579,12 +8114,17 @@ def calc_sise():
         if k == dir_key:
             dir_set = vals
             break
+    age_key = clean(request.args.get("age"), 10) or "all"
+    land_key = clean(request.args.get("land"), 10) or "all"
 
     try:
         rows = calc_rows()
     except Exception:
         app.logger.exception("시세 집계 실패")
         rows = []
+
+    # 국토부 실거래 캐시(없으면 뒤에서 받아 오게 두고 1.5초만 기다린다).
+    snap = molit_snapshot(wait=1.5)
 
     sel = []
     for x in rows:
@@ -7625,21 +8165,25 @@ def calc_sise():
             "agent": x.get("agent"), "src": x.get("src"),
         } for x in ordered[:limit]],
     }
-    deal = {"n": 0, "per_py": None, "per_land_py": None, "amount": None,
-            "from": None, "to": None, "with_year": 0, "with_land": 0, "items": []}
+    deal = calc_deal_stats(snap, dong=dong, tp=tp, trade=trade, py_key=py_key,
+                           fl_key=fl_key, age_key=age_key, land_key=land_key, limit=limit)
     return jsonify(
         ok=True,
         applied={"dong": dong, "type": tp, "trade": trade, "py": py_key,
-                 "dir": dir_key, "fl": fl_key},
-        basis="listing",
+                 "dir": dir_key, "fl": fl_key, "age": age_key, "land": land_key},
+        basis="deal",
         deal=deal,
         listing=listing,
+        molit=calc_molit_meta(snap),
+        newbuildRef=calc_newbuild_ref(snap),
         retail=calc_retail_presets(rows),
         sources=calc_sources(rows),
         total=len(rows),
         as_of=datetime.now(KST).strftime("%Y-%m-%d"),
         bands={"py": [[k, lbl] for k, lbl, _a, _b in CALC_PY_BANDS],
                "dir": [[k, lbl] for k, lbl, _v in CALC_DIR_BANDS],
+               "age": [[k, lbl] for k, lbl, _a, _b in CALC_AGE_BANDS],
+               "land": [[k, lbl] for k, lbl, _a, _b in CALC_LAND_BANDS],
                "fl": [[k, lbl] for k, lbl in CALC_FLOOR_BANDS]},
     )
 
@@ -7974,7 +8518,7 @@ def calc_parcel():
             age_days = None
     if cached and not fresh and age_days is not None and age_days < CALC_PARCEL_TTL_DAYS:
         out = dict(cached)
-        out.update(ok=True, cached=True, cached_at=cached_at[:10])
+        out.update(ok=True, cached=True, cached_at=cached_at[:10], dong=dong)
         return jsonify(out)
 
     payload, err, near = calc_fetch_parcel(dong, lot, san)
@@ -7982,7 +8526,7 @@ def calc_parcel():
         today = datetime.now(KST).strftime("%Y-%m-%d")
         calc_parcel_cache_put(key, payload)
         out = dict(payload)
-        out.update(ok=True, cached=False, cached_at=today)
+        out.update(ok=True, cached=False, cached_at=today, dong=dong)
         return jsonify(out)
 
     if cached:

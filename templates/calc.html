@@ -513,7 +513,7 @@
       <div class="card-title">
         <span>0. 신축 실거래 기준값 (송파 5년 이내 · 연립·다세대 매매)</span>
       </div>
-      <div id="nbrBox" class="note">국토부 실거래가 자료가 아직 연결되지 않아 <b>신축 실거래 기준값</b>은 비어 있습니다. 공공데이터포털 인증키를 연결하면 이 자리에 신축(준공 5년 이내) 전용평당가가 채워지고, 아래 <b>4. 수지분석 결과</b>에 ‘신축 시세 대비’가 함께 나옵니다. 그 전까지는 매입가·공시지가·임대 가정치로만 계산합니다.</div>
+      <div id="nbrBox" class="note">{% set nb = initial.newbuildRef or {} %}{% if not (initial.molit or {}).available %}국토부 실거래가 자료가 아직 연결되지 않아 <b>신축 실거래 기준값</b>은 비어 있습니다. 공공데이터포털 인증키를 연결하면 이 자리에 신축(준공 5년 이내) 전용평당가가 채워지고, 아래 <b>4. 수지분석 결과</b>에 ‘신축 시세 대비’가 함께 나옵니다. 그 전까지는 매입가·공시지가·임대 가정치로만 계산합니다.{% elif nb.per_py %}<b>송파 5년 이내 연립·다세대 매매 {{ nb.n }}건</b> 중위 전용평당가 <b style="color:var(--gold);font-size:15px">{{ '{:,.0f}'.format(nb.per_py) }}만원/평</b> · {{ nb.from or '-' }}~{{ nb.to or '-' }} 신고분{% if nb.n < 3 %} <span style="color:var(--warn);font-weight:700">표본 부족·참고용</span>{% endif %}<br><span style="color:var(--muted)">준공 5년 이내 거래만 셈니다. 아래 <b>4. 수지분석 결과</b>의 ‘신축 시세 대비’가 이 값으로 계산되고, 지번을 조회하면 그 동 기준값으로 바뀝니다.</span>{% else %}{{ nb.note or '국토부 실거래가에서 최근 6개월 연립·다세대 매매 중 준공 5년 이내 거래를 찾지 못했습니다.' }}{% endif %}</div>
     </div>
 
     <div class="card">
@@ -874,7 +874,10 @@
 const initData = window.initialData || { as_of: "-", total: 0, sources: {}, molit: { available: false } };
 const PY = 3.305785;
 let buildMode = "villa";
-let newbuildRef = null;
+// 국토부 신축 기준값 — 서버가 송파 전체 + 동별로 보냅니다(없으면 null).
+let nbrAll = initData.newbuildRef || null;
+let molitOn = !!(initData.molit && initData.molit.available);
+let newbuildRef = (nbrAll && nbrAll.per_py) ? Object.assign({}, nbrAll, { dong: "송파 전체" }) : null;
 let parcel = null;         // 마지막 지번 조회 결과(건축물대장·토지)
 let buyTouched = false;    // 매입가를 손으로 넣었는지
 let RES = null;            // 마지막 수지분석 결과
@@ -1063,7 +1066,14 @@ async function loadSise() {
     const res = await fetch("/api/calc/sise?" + q.toString());
     const d = await res.json();
     const D = d.deal || {}, L = d.listing || {};
+    const molit = d.molit || initData.molit || {};
     if (d.retail) RETAIL = d.retail;
+    if (d.molit) molitOn = !!d.molit.available;
+    if (d.newbuildRef) {
+      nbrAll = d.newbuildRef;
+      applyNewbuildRef((parcel && parcel.dong) || "");
+      if (typeof calcFeasibility === "function") calcFeasibility();
+    }
     const kindName = S.trade === "매매" ? "매매가" : (S.trade === "전세" ? "전세가" : "월세");
     document.getElementById("sPerPyLabel").textContent = "전용평당 " + kindName + "(중위)";
 
@@ -1086,19 +1096,21 @@ async function loadSise() {
       document.getElementById("sPerLand").textContent = D.per_land_py ? fmtPerPy(D.per_land_py) : "-";
       document.getElementById("sMedLabel").textContent = S.trade === "월세" ? "중위 보증금" : "중위 금액";
       document.getElementById("sMed").textContent = D.amount ? fmtMan(D.amount) : "-";
-      document.getElementById("basisMeta").textContent = initData.molit && initData.molit.available
-        ? `국토부 ${initData.molit.from || ""}~${initData.molit.to || ""}`
+      document.getElementById("basisMeta").textContent = molit.available
+        ? `국토부 ${molit.from || ""}~${molit.to || ""} · ${(molit.count || 0).toLocaleString("ko-KR")}건`
         : "자료 미연결";
       document.getElementById("periodText").textContent = D.n
         ? `기준기간 ${D.from || "-"} ~ ${D.to || "-"} · 표본 ${D.n}건 · 준공연도 확인 ${D.with_year || 0}건 · 대지권 확인 ${D.with_land || 0}건`
         : "";
       let warn = "";
-      if (!initData.molit || !initData.molit.available) {
+      if (!molit.available) {
         warn = "국토부 실거래가 자료가 아직 연결되지 않았습니다. 매물 호가 탭은 정상 동작합니다.";
-      } else if (S.type !== "빌라·다세대") {
-        warn = "실거래 자료는 연립·다세대만 수집됩니다. 다가구·단독·기타는 매물 호가 탭에서 보세요.";
+      } else if (D.note && ["no_type", "no_trade", "blocked", "no_data", "loading", "empty"].indexOf(D.state) >= 0) {
+        warn = D.note;
       } else if ((D.n || 0) < 3) {
-        warn = "표본 부족 · 참고용 (3건 미만은 중위값이 흔들립니다)";
+        warn = "표본 부족 · 참고용 (3건 미만은 중위값이 흔들립니다)" + (D.note ? " · " + D.note : "");
+      } else if (D.note) {
+        warn = D.note;
       }
       document.getElementById("dealWarn").innerHTML = warn ? `<div class="warnbox">${warn}</div>` : "";
       listEl.innerHTML = (D.items && D.items.length)
@@ -1297,6 +1309,7 @@ function applyParcel(d) {
       "매입가와 대지 평당가는 서로 자동으로 맞춰집니다. 어느 쪽에 넣어도 됩니다.";
   }
   syncBuyPp("buy");
+  applyNewbuildRef(d.dong || "");
   calcFeasibility();
 }
 
@@ -1550,6 +1563,34 @@ function calcFeasibility() {
   document.getElementById("resMeta").textContent = `${fmt1(bcr * 100)}% / ${fmt1(far * 100)}%`;
   renderPpBox();
   return RES;
+}
+
+/* ---------------- 신축 실거래 기준값 (0번 카드) ---------------- */
+function applyNewbuildRef(dong) {
+  const all = nbrAll || {};
+  let pick = null, label = "송파 전체";
+  const one = (dong && all.by_dong) ? all.by_dong[dong] : null;
+  if (one && one.per_py && one.n >= 3) { pick = one; label = dong; }
+  else if (all.per_py) { pick = all; label = "송파 전체"; }
+  newbuildRef = pick
+    ? { per_py: pick.per_py, n: pick.n, from: pick.from || all.from, to: pick.to || all.to, dong: label }
+    : null;
+
+  const box = document.getElementById("nbrBox");
+  if (!box || !molitOn) return;   // 인증키 없으면 서버가 안내 문구를 넣어 두었다
+  if (newbuildRef) {
+    const weak = newbuildRef.n < 3
+      ? ' <span style="color:var(--warn);font-weight:700">표본 부족·참고용</span>' : "";
+    const fell = (dong && label === "송파 전체")
+      ? ` <span style="color:var(--muted)">(${esc(dong)}는 표본이 적어 송파 전체 기준)</span>` : "";
+    box.innerHTML =
+      `<b>${esc(label)} 5년 이내 연립·다세대 매매 ${newbuildRef.n}건</b> 중위 전용평당가 ` +
+      `<b style="color:var(--gold);font-size:15px">${fmtPerPy(newbuildRef.per_py)}/평</b>` +
+      ` · ${esc(newbuildRef.from || "-")}~${esc(newbuildRef.to || "-")} 신고분${weak}${fell}` +
+      `<br><span style="color:var(--muted)">준공 5년 이내 거래만 셈니다. 아래 <b>4. 수지분석 결과</b>의 ‘신축 시세 대비’가 이 값으로 계산됩니다.</span>`;
+  } else if (all.note) {
+    box.textContent = all.note;
+  }
 }
 
 /* ---------------- 상담 브리핑 ---------------- */
@@ -1891,9 +1932,23 @@ document.getElementById("dbMeta").textContent = molitInfo.available
 (function renderSrcNote() {
   const s = initData.sources || {};
   const n = (k) => (s[k] || 0).toLocaleString("ko-KR");
-  const m = molitInfo.available
-    ? `국토부 실거래(계약일 기준) ${molitInfo.count}건 · ${molitInfo.from}~${molitInfo.to}`
-    : "국토부 실거래가: 아직 연결되지 않음(공공데이터포털 인증키 필요)";
+  let m;
+  if (!molitInfo.available) {
+    m = "국토부 실거래가: 아직 연결되지 않음(공공데이터포털 인증키 필요)";
+  } else if (!molitInfo.count) {
+    m = "국토부 실거래가: " + (molitInfo.note || "받아 오는 중입니다.");
+  } else {
+    const ser = molitInfo.series || {};
+    const parts = ["RH", "SH", "NRG"].filter(c => ser[c]).map(c => {
+      const v = ser[c] || {};
+      const tag = (v.state === "ok" || v.state === "partial") ? `${(v.n || 0).toLocaleString("ko-KR")}건`
+        : (v.state === "blocked" ? "미개방(403)" : (v.state === "empty" ? "0건" : "오류"));
+      return `${v.label || c} ${tag}`;
+    });
+    m = `국토부 실거래(계약일 기준) ${(molitInfo.count || 0).toLocaleString("ko-KR")}건 · ${molitInfo.from}~${molitInfo.to}` +
+      (parts.length ? `<br><span style="color:var(--muted)">${parts.join(" · ")}</span>` : "") +
+      (molitInfo.note ? `<br><span style="color:var(--warn)">${molitInfo.note}</span>` : "");
+  }
   document.getElementById("srcNote").innerHTML =
     `<b>매물 호가</b> — 리더스 홈 DB에서 지금 바로 집계 (기준일 ${initData.as_of || "-"})` +
     `<br>내 매물 ${n("내_매물")}건 · 경쟁 매물 ${n("경쟁_매물")}건 · 주택 ${n("주택")}건 = 합계 ${(initData.total || 0).toLocaleString("ko-KR")}건` +
@@ -1907,7 +1962,10 @@ document.getElementById("fBuyPrice").addEventListener("input", function () { buy
 setBasis(molitInfo.available ? "deal" : "listing");
 if (!molitInfo.available) {
   document.getElementById("basisDealSub").textContent = "자료 연결 대기";
+} else if (!molitInfo.count) {
+  document.getElementById("basisDealSub").textContent = "실거래 받는 중";
 }
+applyNewbuildRef((parcel && parcel.dong) || "");
 syncBuyPp("buy");
 calcFeasibility();
 applyQuickPreset();
