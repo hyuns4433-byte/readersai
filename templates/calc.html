@@ -1004,6 +1004,7 @@ function itemDealRow(it) {
   if (it.land_py) bits.push("대지 " + it.land_py + "평");
   if (it.fl) bits.push(it.fl + "층");
   if (it.year) bits.push(it.year + "년");
+  if (it.use) bits.push(it.use);
   const amt = it.kind === "매매"
     ? fmtMan(it.amount)
     : (it.kind === "월세" ? fmtMan(it.amount) + " / " + fmtMan(it.rent) : fmtMan(it.amount));

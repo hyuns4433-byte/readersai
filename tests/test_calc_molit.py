@@ -194,6 +194,7 @@ def main():
         check(series["SH"]["n"] == 2 and series["NRG"]["n"] == 4, "단독·다가구·상업·업무용은 그대로")
         check("403" in series["RH"]["note"] and "활용신청" in series["RH"]["note"],
               "왜 비었는지(403·활용신청) 화면에 적는다")
+        check(series["RH"].get("reason") == "HTTP 403", "받은 응답의 사유도 함께 남긴다")
         meta = leaders.calc_molit_meta(snap)
         check(meta["available"] is True and meta["count"] == 6,
               f"인증키는 있고 나머지 6건은 쓴다 (실제 {meta['count']})")
@@ -290,6 +291,9 @@ def main():
         check(D["items"][0]["year"] == 2024 and D["items"][0]["fl"] == "3", "준공연도·층")
         check(D["items"][-1]["dealing"] or D["items"][-1]["dealing"] == "", "거래구분 글도 함께")
         check(not any("99999" in str(it) for it in D["items"]), "해제된 거래는 목록에도 없다")
+        check(leaders.calc_jibun_text("1**") == "지번 비공개"
+              and leaders.calc_jibun_text("157-4") == "157-4",
+              "가려진 번지(단독·다가구)는 '지번 비공개'로 보여 준다")
 
         D = sise(dong="석촌동").get("deal") or {}
         check(D.get("n") == 3, f"석촌동만 3건 (실제 {D.get('n')})")

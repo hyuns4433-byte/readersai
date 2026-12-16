@@ -7704,7 +7704,7 @@ def molit_fetch_all(key, months=None):
     """송파구 실거래 3유형 × 최근 6개월 → 캐시 스냅샷(dict). 유형·달마다 따로 받는다."""
     months = months or recent_months(CALC_MOLIT_MONTHS)
     deadline = time.time() + CALC_MOLIT_DEADLINE
-    got = {code: {"states": [], "notes": [], "items": []}
+    got = {code: {"states": [], "notes": [], "items": [], "reason": ""}
            for code, _l, _s, _o in CALC_MOLIT_SERIES}
     tasks = [(code, svc, op, ym) for code, _l, svc, op in CALC_MOLIT_SERIES for ym in months]
     if tasks:
@@ -7723,6 +7723,8 @@ def molit_fetch_all(key, months=None):
                 got[code]["states"].append(res["state"])
                 if res.get("note"):
                     got[code]["notes"].append(f"{ym} {res['note']}")
+                    if res["state"] != "ok" and not got[code].get("reason"):
+                        got[code]["reason"] = res["note"]
                 got[code]["items"].extend(res["items"])
         except FuturesTimeout:
             for code, _ym in futs.values():
@@ -7737,17 +7739,20 @@ def molit_fetch_all(key, months=None):
         if state in ("ok", "empty") and not info["items"]:
             state = "empty"
         note = ""
+        reason = got[code].get("reason") or ""
+        tail = f" ({reason})" if reason else ""
         if state == "blocked":
-            note = f"{label}는 활용신청이 되어 있지 않아 아직 받을 수 없습니다(403). " + CALC_MOLIT_HOWTO
+            note = f"{label}는 활용신청이 되어 있지 않아 아직 받을 수 없습니다{tail}. " + CALC_MOLIT_HOWTO
         elif state == "auth":
-            note = f"{label}를 인증키 문제로 받지 못했습니다. " + (info["notes"][0] if info["notes"] else "")
+            note = f"{label}를 인증키 문제로 받지 못했습니다{tail}. " + (info["notes"][0] if info["notes"] else "")
         elif state == "error":
-            note = f"{label}를 받지 못했습니다. " + (info["notes"][0] if info["notes"] else "")
+            note = f"{label}를 받지 못했습니다{tail}. " + (info["notes"][0] if info["notes"] else "")
         elif state == "partial":
-            note = f"{label}는 일부 달만 받았습니다. " + (info["notes"][0] if info["notes"] else "")
+            note = f"{label}는 일부 달만 받았습니다{tail}. " + (info["notes"][0] if info["notes"] else "")
         elif state == "empty":
             note = f"{label} 최근 {len(months)}개월 신고분이 없습니다."
-        series[code] = {"label": label, "state": state, "n": len(info["items"]), "note": note}
+        series[code] = {"label": label, "state": state, "n": len(info["items"]),
+                        "note": note, "reason": reason}
         deals.extend(info["items"])
 
     # 같은 거래가 두 달에 걸쳐 오는 경우가 있어 한 번만 센다(해제 거래는 위에서 이미 뺐다).
@@ -7929,6 +7934,16 @@ def calc_nrg_bucket(deal):
     return "건물"
 
 
+def calc_jibun_text(jibun):
+    """실거래 지번 글 — 단독·다가구처럼 개인정보로 가려진 번지(1**)는 '지번 비공개'로."""
+    s = str(jibun or "").strip()
+    if not s:
+        return ""
+    if "*" in s or "○" in s:
+        return "지번 비공개"
+    return s
+
+
 def calc_deal_stats(snap, dong="송파 전체", tp="빌라·다세대", trade="매매",
                     py_key="all", fl_key="전체", age_key="all", land_key="all",
                     limit=30):
@@ -7987,8 +8002,9 @@ def calc_deal_stats(snap, dong="송파 전체", tp="빌라·다세대", trade="�
     res["items"] = [{
         "kind": "매매", "amount": d.get("a"), "py": d.get("py"), "m2": d.get("m2"),
         "land_py": d.get("lpy"), "fl": d.get("fl"), "year": d.get("yr"),
-        "date": d.get("dt"), "dong": d.get("d"), "name": d.get("nm") or d.get("jn"),
-        "jibun": d.get("jn"), "dealing": d.get("gb"),
+        "date": d.get("dt"), "dong": d.get("d"),
+        "name": d.get("nm") or calc_jibun_text(d.get("jn")),
+        "jibun": calc_jibun_text(d.get("jn")), "dealing": d.get("gb"),
         "type": CALC_MOLIT_LABEL.get(d.get("t"), d.get("t")),
         "use": d.get("u"),
     } for d in sel[:limit]]
@@ -7996,11 +8012,12 @@ def calc_deal_stats(snap, dong="송파 전체", tp="빌라·다세대", trade="�
         res["note"] = "건물은 상업·업무용 매매 전체(상가·사무실 포함)를 함께 집계합니다."
     if not sel:
         series = (snap.get("series") or {})
-        blocked = [v.get("label") for c, v in series.items()
-                   if c in codes and v.get("state") == "blocked"]
+        blocked = [v for c, v in series.items() if c in codes and v.get("state") == "blocked"]
         if blocked:
             res["state"] = "blocked"
-            res["note"] = f"{'·'.join(blocked)}는 활용신청이 되어 있지 않아 아직 못 받습니다(403). " + CALC_MOLIT_HOWTO
+            res["note"] = (blocked[0].get("note") or
+                            ("·".join(v.get("label") or "" for v in blocked) +
+                             "는 활용신청이 되어 있지 않아 아직 못 받습니다. " + CALC_MOLIT_HOWTO))
         else:
             res["state"] = "empty"
             res["note"] = "이 조건의 실거래가 없습니다. 동·평수대·연식을 넓혀 보세요."
@@ -8025,9 +8042,11 @@ def calc_newbuild_ref(snap):
         series = snap.get("series") or {}
         st = (series.get("RH") or {}).get("state") or "empty"
         out["state"] = "blocked" if st == "blocked" else "empty"
-        out["note"] = ("연립·다세대 매매 실거래가 아직 열리지 않았습니다(403). " + CALC_MOLIT_HOWTO
+        out["note"] = ((series.get("RH") or {}).get("note")
                        if st == "blocked" else
                        "최근 6개월 연립·다세대 매매 중 준공 5년 이내 거래가 없습니다.")
+        if not out["note"]:
+            out["note"] = "연립·다세대 매매 실거래가 아직 열리지 않았습니다. " + CALC_MOLIT_HOWTO
         return out
     out["from"], out["to"] = snap.get("from"), snap.get("to")
     out["per_py"] = calc_median([d["a"] / d["py"] for d in rh if d.get("a") and d.get("py")], 1)
