@@ -436,6 +436,33 @@
   .rtchip[data-on="1"]{background:var(--brass); border-color:var(--brass); color:#2b1f06}
   .rtchip[data-on="1"] b{color:#2b1f06}
   .cfilters{display:grid; gap:6px; margin-bottom:8px}
+  /* ✨ 단독만 — 같은 주소에 이 매물 한 건만 올라온(내 매물·경쟁 매물 통틀어) 매물만 모아 본다 */
+  .solo-row{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+  .solo-toggle{
+    font-family:inherit; font-size:12.5px; font-weight:800; letter-spacing:.2px;
+    color:#7d5410; background:#fdf6e9; border:1px solid #d8b25a; border-radius:999px;
+    padding:7px 12px; cursor:pointer; display:inline-flex; align-items:center; gap:6px;
+    white-space:nowrap;
+  }
+  .solo-toggle b{font-weight:800; font-variant-numeric:tabular-nums; color:#5a4300}
+  .solo-toggle[data-on="1"]{background:#ffdd57; border-color:#e0ad0d; color:#3d2c00; box-shadow:0 0 0 2px rgba(224,173,13,.22)}
+  .solo-toggle[data-on="1"] b{color:#3d2c00}
+  .solo-toggle:active{opacity:.85}
+  .solo-badge{
+    flex:0 0 auto; display:inline-flex; align-items:center; gap:3px;
+    font-size:10.5px; font-weight:800; letter-spacing:.2px; color:#5a4300;
+    background:#ffdd57; border:1px solid #e0ad0d; border-radius:999px;
+    padding:1px 7px; white-space:nowrap;
+  }
+  .addr-line{display:flex; align-items:center; gap:5px; margin:3px 0 0; min-width:0}
+  .addr-line .addr{margin:0; flex:1; min-width:0}
+  @media (prefers-color-scheme: dark){
+    .solo-toggle{color:#f0c078; background:#2a2113; border-color:#8a6a2a}
+    .solo-toggle b{color:#f0c078}
+    .solo-toggle[data-on="1"]{background:#b8870d; border-color:#e0ad0d; color:#1c1400}
+    .solo-toggle[data-on="1"] b{color:#1c1400}
+    .solo-badge{color:#1c1400; background:#e0ad0d; border-color:#f0c24a}
+  }
   .cfilters .tri{display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; min-width:0}
   .cfilters .tri #cDate{grid-column:1 / -1}
   .count2{font-size:12px; color:var(--muted); margin:0 0 9px; line-height:1.5}
@@ -1009,6 +1036,10 @@
     <div class="rtchips" id="rtChips"></div>
 
     <div class="cfilters">
+      <div class="solo-row">
+        <button class="solo-toggle" id="cSolo" type="button" data-on="0" aria-pressed="false"
+                title="같은 주소에 이 매물 한 건만 올라온 단독 매물만 모아 봅니다 (내 매물·경쟁 매물 통틀어)">✨ 단독만 <b id="cSoloN">0</b></button>
+      </div>
       <div class="search-pair">
         <input id="cq" type="search" placeholder="부동산명·주소 숫자·매물번호 (예: 모아, 2667177520)" autocomplete="off" aria-label="부동산명·주소·매물번호 검색">
         <input id="cqPrice" type="search" placeholder="금액 (예: 100, 3000, 2억, 3000/150)" autocomplete="off" aria-label="금액 검색">
@@ -1819,6 +1850,31 @@
     return b;
   }
 
+  /* ✨ 단독 — 이 주소에 이 매물 한 건만 올라와 있다(내 매물·경쟁 매물 통틀어).
+     x.so: '1' 단독(지번·도로명까지 확인) · '2' 단독(추정, 번지 없이 동·건물명만 같음) */
+  function soloBadge(x){
+    if (!x || !x.so || x.st === "노출종료") return null;
+    var b = el("span", "solo-badge", x.so === "2" ? "✨ 단독(추정)" : "✨ 단독");
+    b.title = x.so === "2"
+      ? "번지 없이 동·건물명만 같아 단독으로 추정한 매물입니다 — 원본에서 위치를 확인해 주세요"
+      : "같은 주소에 이 매물 한 건만 올라와 있습니다(내 매물·경쟁 매물 통틀어) — 다른 부동산은 올리지 않은 건입니다";
+    return b;
+  }
+  function soloTotal(items){
+    var n = 0;
+    (items || []).forEach(function(x){ if (x.so && x.st !== "노출종료") n += 1; });
+    return n;
+  }
+  /* 필터 버튼의 켜짐 표시와 건수 */
+  function syncSoloToggle(){
+    var b = $("cSolo");
+    if (!b) return;
+    b.setAttribute("data-on", CV.f.solo ? "1" : "0");
+    b.setAttribute("aria-pressed", CV.f.solo ? "true" : "false");
+    var nb = $("cSoloN");
+    if (nb) nb.textContent = soloTotal(CV.data && CV.data.items);
+  }
+
   function buildCard(l){
     var pkey = "l:" + l.id;
     var gone = l.status === "노출종료";
@@ -2209,12 +2265,12 @@
   }
 
   /* ── 경쟁 매물 ── */
-  var CCOLS = ["n","r","d","a","la","ln","t","b","tr","p","e","py","f","dr","cd","s","el","u","sd","st","gd"];
+  var CCOLS = ["n","r","d","a","la","ln","t","b","tr","p","e","py","f","dr","cd","s","el","u","sd","st","gd","so"];
   var CSTATUS = ["노출중", "노출종료"];
   var CV = {
     loaded: false, busy: false, data: null, cur: [], sel: null, err: "",
     date: "", picked: false, placeOpen: false, selCard: null,
-    f: { q: "", qPrice: "", realtor: "", dong: "", type: "", trade: "", floor: "", pycat: "", elev: "", status: "" }
+    f: { q: "", qPrice: "", realtor: "", dong: "", type: "", trade: "", floor: "", pycat: "", elev: "", status: "", solo: false }
   };
 
   function loadPrefsC(){
@@ -2232,6 +2288,7 @@
         if (typeof p.pycat === "string" && (!p.pycat || PY_CATS.indexOf(p.pycat) >= 0)) CV.f.pycat = p.pycat;
         if (typeof p.elev === "string" && (!p.elev || ELEV_CATS.indexOf(p.elev) >= 0)) CV.f.elev = p.elev;
         if (typeof p.status === "string" && CSTATUS.indexOf(p.status) >= 0) CV.f.status = p.status;
+        CV.f.solo = !!p.solo;
       }
     } catch(e){}
   }
@@ -2239,14 +2296,15 @@
     try {
       sessionStorage.setItem("leaders.cprefs", JSON.stringify({
         dong: CV.f.dong, type: CV.f.type, trade: CV.f.trade,
-        floor: CV.f.floor, pycat: CV.f.pycat, elev: CV.f.elev, status: CV.f.status
+        floor: CV.f.floor, pycat: CV.f.pycat, elev: CV.f.elev, status: CV.f.status,
+        solo: !!CV.f.solo
       }));
     } catch(e){}
   }
 
   function anyCompFilter(){
     var f = CV.f;
-    return !!(f.q || f.qPrice || f.realtor || f.dong || f.type || f.trade || f.floor || f.pycat || f.elev || f.status ||
+    return !!(f.q || f.qPrice || f.realtor || f.dong || f.type || f.trade || f.floor || f.pycat || f.elev || f.status || f.solo ||
               (CV.date && CV.date !== "all"));
   }
   function syncCompReset(){
@@ -2257,6 +2315,7 @@
     var needReload = !!(CV.date && CV.date !== "all");
     CV.f.q = ""; CV.f.qPrice = ""; CV.f.realtor = ""; CV.f.dong = ""; CV.f.type = "";
     CV.f.trade = ""; CV.f.floor = ""; CV.f.pycat = ""; CV.f.elev = ""; CV.f.status = "";
+    CV.f.solo = false;
     CV.date = "all";
     CV.sel = null;
     if ($("cq")) $("cq").value = "";
@@ -2476,6 +2535,7 @@
     var q = CV.f.q.trim().toLowerCase();
     var pq = (CV.f.qPrice || "").trim();
     var out = ((CV.data && CV.data.items) || []).filter(function(x){
+      if (CV.f.solo && !x.so) return false;
       if (CV.f.realtor && x.r !== CV.f.realtor) return false;
       if (CV.f.dong && x.d !== CV.f.dong) return false;
       if (CV.f.type && x.t !== CV.f.type) return false;
@@ -2554,7 +2614,11 @@
     head.appendChild(el("span", "tag", [x.t, x.tr].filter(Boolean).join(" · ")));
     body.appendChild(head);
 
-    body.appendChild(el("p", "addr", x.a || "위치 미확인 (좌표 없음)"));
+    var aline = el("div", "addr-line");
+    var sb = soloBadge(x);
+    if (sb) aline.appendChild(sb);
+    aline.appendChild(el("p", "addr", x.a || "위치 미확인 (좌표 없음)"));
+    body.appendChild(aline);
 
     var p = String(x.p || "");
     var cut = p.indexOf("/");
@@ -2790,6 +2854,9 @@
     var ct = $("cCount");
     if (!d.total){
       ct.textContent = "";
+    } else if (CV.f.solo){
+      ct.textContent = "✨ 단독 " + CV.cur.length + "건 / 전체 " + d.total + "건" +
+        (CV.cur.length ? " · 매물을 누르면 지도에 위치가 표시됩니다" : "");
     } else if (CV.f.realtor){
       var m = {};
       CV.cur.forEach(function(x){ m[x.d] = (m[x.d] || 0) + 1; });
@@ -2825,6 +2892,7 @@
       CV.sel = null;
     }
     if (CV.placeOpen && CV.cur.indexOf(CV.sel) < 0) closePlace();
+    syncSoloToggle();
     syncCompReset();
   }
 
@@ -2858,6 +2926,8 @@
     if (CV.fromSnap) meta += " · 저장된 목록";
     var gone = (d.items || []).filter(function(x){ return x.st === "노출종료"; }).length;
     if (gone) meta += " · 계약·종료 " + gone + "건";
+    var solo = soloTotal(d.items);
+    if (solo) meta += " · ✨ 단독 " + solo + "건";
     if (CV.err) meta += " · ⚠ 새로 고치지 못했습니다: " + CV.err;
     return meta;
   }
@@ -6001,6 +6071,14 @@
     $("cq").addEventListener("input", function(e){ CV.f.q = e.target.value; savePrefsC(); renderCompList(); });
     $("cqPrice").addEventListener("input", function(e){ CV.f.qPrice = e.target.value; savePrefsC(); renderCompList(); });
     if ($("cReset")) $("cReset").addEventListener("click", resetCompFilters);
+    if ($("cSolo")) $("cSolo").addEventListener("click", function(){
+      CV.f.solo = !CV.f.solo;
+      savePrefsC();
+      renderCompList();
+      toast(CV.f.solo
+        ? "✨ 단독 매물만 모았습니다 — " + CV.cur.length + "건"
+        : "단독 필터를 풀었습니다");
+    });
     $("cRealtor").addEventListener("change", function(e){ pickRealtor(e.target.value); });
     $("cDong").addEventListener("change", function(e){ CV.f.dong = e.target.value; savePrefsC(); renderCompList(); });
     $("cType").addEventListener("change", function(e){ CV.f.type = e.target.value; savePrefsC(); renderCompList(); });

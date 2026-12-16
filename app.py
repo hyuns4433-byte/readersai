@@ -911,11 +911,13 @@ def comp_item(r):
         "el": norm_elevator(r.get("elevator")) or elevator_from_text(r["memo"]),
         "u": naver_article_url(r["article_no"], r["source_url"]), "sd": r["snap_date"],
         "st": (r.get("status") or COMP_STATUS_ON), "gd": (r.get("gone_date") or ""),
+        "so": "",
     }
 
 
+# `so` — ✨ 단독 표시('' 없음 · '1' 단독 · '2' 단독(추정)). 맨 뒤에 붙여 예전 저장본과도 맞춘다.
 COMP_COLS = ["n", "r", "d", "a", "la", "ln", "t", "b", "tr", "p", "e", "py",
-             "f", "dr", "cd", "s", "el", "u", "sd", "st", "gd"]
+             "f", "dr", "cd", "s", "el", "u", "sd", "st", "gd", "so"]
 
 
 # ---------------------------------------------------------------- 로그인
@@ -5415,6 +5417,123 @@ def _comp_recent_cte():
     return cte, (cutoff,), cutoff
 
 
+# ---------------------------------------------------------------- ✨ 단독 매물
+#
+# 같은 주소(지번·도로명)에 이 매물 하나만 올라와 있으면 `단독`으로 본다.
+# 우리(`내 매물`)와 경쟁 부동산을 함께 세므로, 우리도 올린 주소는 단독이 아니다.
+# 번지가 없어 주소를 특정할 수 없을 때는 같은 동·위치(건물명) 글자로 묶어 `단독(추정)`으로 본다.
+# 화면(`경쟁 매물` 탭)이 `so` 칸을 그대로 배지·필터로 쓴다: '' 없음 · '1' 단독 · '2' 단독(추정).
+
+_SOLO_CACHE = {"stamp": None, "counts": {}}
+_SOLO_LOCK = threading.Lock()
+
+_ROAD_SOLO_RE = re.compile(
+    r"([가-힣]{2,8}(?:로|길)(?:\d+)?(?:길)?)\s*(\d{1,4}(?:-\d{1,4})?)(?![가-힣\d-])"
+)
+# 동·가·로·길 이름에 붙은 숫자(45길·오금로17길)는 번지가 아니다.
+_LOT_SOLO_RE = re.compile(r"(?<![가-힣\d-])(\d{1,4}(?:-\d{1,4})?)(?![가-힣\d-])")
+_DONG_SOLO_RE = re.compile(r"([가-힣]{2,4}동)")
+
+
+def _solo_norm(addr):
+    """주소 비교용 글자 — 시·구 이름과 띄어쓰기·번지 표기 차이를 지운다."""
+    s = re.sub(r"\s+", " ", str(addr or "")).strip()
+    s = re.sub(r"^(서울특별시|서울시|서울)\s*", "", s)
+    s = re.sub(r"^송파구\s*", "", s)
+    s = re.sub(r"\s*-\s*", "-", s)
+    s = s.replace("번지", "")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _solo_key(dong, addr):
+    """(열쇠, 번지까지 확인했는지).
+
+    - 도로명+건물번호(백제고분로7길 53) → 'A:백제고분로7길 53'
+    - 동+지번(잠실동 242-9) → 'A:잠실동 242-9'
+    - 번지가 없으면 동+위치 글자(오금로17길) → 'B:방이동|오금로17길' (추정)
+    """
+    a = _solo_norm(addr)
+    if not a:
+        return "", False
+    dong = str(dong or "").strip()
+    m = _ROAD_SOLO_RE.search(a)
+    if m:
+        road = re.sub(r"\s+", "", m.group(1))
+        return "A:%s %s" % (road, m.group(2)), True
+    m = _LOT_SOLO_RE.search(a)
+    if m:
+        d = dong
+        if not d:
+            dm = _DONG_SOLO_RE.search(a)
+            d = dm.group(1) if dm else ""
+        if d:
+            return "A:%s %s" % (d, m.group(1)), True
+    dm = _DONG_SOLO_RE.search(a)
+    d = dong or (dm.group(1) if dm else "")
+    return "B:%s|%s" % (d, a), False
+
+
+def _solo_stamp():
+    """자료가 바뀌었는지 싼 값으로 확인하는 지문(건수·노출종료 건수·마지막 저장 시각)."""
+    try:
+        c = q("SELECT COUNT(*) AS n, MAX(synced_at) AS s FROM competitors")[0]
+        cg = q("SELECT COUNT(*) AS n FROM competitors WHERE status=?", (COMP_STATUS_GONE,))[0]
+        ln = q("SELECT COUNT(*) AS n, MAX(updated_at) AS u FROM listings")[0]
+        lg = q("SELECT COUNT(*) AS n FROM listings WHERE status=?", (LISTING_STATUS_GONE,))[0]
+        return (c["n"], c["s"] or "", cg["n"], ln["n"], ln["u"] or "", lg["n"])
+    except Exception:
+        return None
+
+
+def solo_counts():
+    """주소 열쇠별 건수 — 최근 30일 경쟁 매물(매물번호 병합·노출중) + 내 매물(노출종료 제외).
+
+    목록을 그릴 때마다 다시 세지 않도록 자료 지문(_solo_stamp)이 같으면 기억한 값을 쓴다.
+    """
+    stamp = _solo_stamp()
+    if stamp is not None:
+        with _SOLO_LOCK:
+            if _SOLO_CACHE["stamp"] == stamp:
+                return _SOLO_CACHE["counts"]
+    counts = {}
+    try:
+        cte, cparams, _cutoff = _comp_recent_cte()
+        rows = q(cte + "SELECT dong, addr, status FROM dedup WHERE rn=1", cparams) if cte else []
+    except Exception:
+        rows = []
+    for r in rows:
+        if str(r["status"] or COMP_STATUS_ON) == COMP_STATUS_GONE:
+            continue
+        key, _sure = _solo_key(r["dong"], r["addr"])
+        if key:
+            counts[key] = counts.get(key, 0) + 1
+    try:
+        for r in q("SELECT dong, addr, status FROM listings"):
+            if str(r["status"] or "") == LISTING_STATUS_GONE:
+                continue
+            key, _sure = _solo_key(r["dong"], r["addr"])
+            if key:
+                counts[key] = counts.get(key, 0) + 1
+    except Exception:
+        pass
+    if stamp is not None:
+        with _SOLO_LOCK:
+            _SOLO_CACHE["stamp"] = stamp
+            _SOLO_CACHE["counts"] = counts
+    return counts
+
+
+def comp_solo(addr, dong, status="", counts=None):
+    """이 매물의 단독 표시 — '' 없음 · '1' 단독 · '2' 단독(추정)."""
+    if str(status or COMP_STATUS_ON) == COMP_STATUS_GONE:
+        return ""
+    counts = solo_counts() if counts is None else counts
+    key, sure = _solo_key(dong, addr)
+    if not key or counts.get(key, 0) != 1:
+        return ""
+    return "1" if sure else "2"
+
+
 def comp_payload(day="", limit=2500, offset=0):
     """경쟁 매물 목록.
 
@@ -5464,6 +5583,12 @@ def comp_payload(day="", limit=2500, offset=0):
         f"{prefix} SELECT * {source} {order} LIMIT ? OFFSET ?",
         params + (limit, offset),
     )
+    scounts = solo_counts()
+    items_out = []
+    for r in rows:
+        it = comp_item(r)
+        it["so"] = comp_solo(r["addr"], r["dong"], r["status"], scounts)
+        items_out.append([it[k] for k in COMP_COLS])
     by_realtor = [
         {"name": r["realtor"], "n": r["n"]}
         for r in one("SELECT realtor, COUNT(*) AS n", "GROUP BY realtor")
@@ -5475,7 +5600,7 @@ def comp_payload(day="", limit=2500, offset=0):
     last = one("SELECT MAX(synced_at) AS s")
     return dict(
         ok=True, date=day_out, dates=dates_out, total=total, cols=COMP_COLS,
-        items=[[comp_item(r)[k] for k in COMP_COLS] for r in rows],
+        items=items_out,
         offset=offset, limit=limit,
         by_realtor=by_realtor, by_dong=by_dong, by_type=by_type, by_trade=by_trade,
         synced_at=(last[0]["s"] if last and last[0]["s"] else ""),
