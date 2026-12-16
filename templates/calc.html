@@ -1288,10 +1288,13 @@ async function quickLandPp() {
     renderInquiry();
 
     if (INQ.official) calcHugApi();
+    // 조회 중에 다른 물건으로 바뀌면 늦게 도착한 옛 결과는 버린다(다른 집 값이 섞이지 않게).
+    const wantKey = (q || "") + "|" + (ho || "");
     const pDeals = getCalcDeals(q, ho);
     const pUnit = getCalcUnit(q, ho);
     const pTown = getCalcTown(q, ho);
     pUnit.then(u => {
+      if (INQ.key !== wantKey) return;
       INQ.unit = u;
       renderUnitBox();
       if (!INQ.official && u && u.house_price && u.house_price.priceMan) {
@@ -1302,6 +1305,7 @@ async function quickLandPp() {
       }
     });
     pTown.then(t => {
+      if (INQ.key !== wantKey) return;
       INQ.town = t;
       renderTownNote();
       if (t && t.matched && t.priceMan) {
@@ -1311,7 +1315,10 @@ async function quickLandPp() {
         calcHugApi();
       }
     });
-    pDeals.then(x => { INQ.deals = x; renderDealBox(); inqSave(); });
+    pDeals.then(x => {
+      if (INQ.key !== wantKey) return;
+      INQ.deals = x; renderDealBox(); inqSave();
+    });
     inqSave();
     const u = inqUnit();
     if (ho && u.ho && !u.matched) toast("층별 대장에서 " + u.ho + "호 층을 찾지 못했습니다");
