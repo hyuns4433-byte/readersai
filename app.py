@@ -8919,7 +8919,11 @@ def calc_townprice():
     }
     if matched:
         price_won = int(matched.get("price") or 0)
-        out.update(matched=True, ho=matched.get("ho"), dongName=matched.get("dong"),
+        # 알리미가 동 이름을 '?????'로 주는 단지가 있다(사이트 응답 문제) — 그럴 땐 동은 빼고 보여 준다.
+        dn = str(matched.get("dong") or "").strip()
+        if not any("\uac00" <= ch <= "\ud7a3" for ch in dn):
+            dn = ""
+        out.update(matched=True, ho=matched.get("ho"), dongName=dn,
                    crtn=matched.get("crtn"), price=price_won,
                    priceMan=int(round(price_won / 10000)) if price_won else 0,
                    priceTxt=matched.get("priceTxt") or _won_kr(price_won),
