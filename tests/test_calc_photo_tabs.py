@@ -8,6 +8,7 @@
   [4] 평수·층·방향 필터와 중위값(평당·금액), 내 매물 먼저 정렬.
   [5] 지번 대장 — 90일 캐시(lookups)와 '다른 필지 캐시를 보여 주지 않기'.
   [6] 사진첩 저장 — 매물당 4장까지만, 형식·키 확인, 덮어쓰기/이어 붙이기.
+  [6-2] 사진첩 지우기 — 1장 삭제(index)·전체 비우기·검증·비로그인 401.
   [7] 사진 정리함 매물 찾기 — mine:{id} · article:{매물번호} 키와 사진 수.
   [8] GPS → 주소 변환 연결(실제 외부 호출 없이).
   [9] 기존 기능 회귀 — /healthz · /api/load · 공유 링크 · 사진첩 조회.
@@ -104,6 +105,12 @@ def main():
         check(guest.get(path).status_code == 401, f"손님 {path} → 401")
     check(guest.post("/api/property-photos", json={"key": "mine:1", "photos": [JPEG]}
                      ).status_code == 401, "손님 POST /api/property-photos → 401")
+    check(guest.post("/api/property-photos", json={"key": "mine:1", "mode": "clear"}
+                     ).status_code == 401, "손님 POST /api/property-photos mode:clear → 401")
+    check(guest.post("/api/property-photos", json={"key": "mine:1", "mode": "delete", "index": 0}
+                     ).status_code == 401, "손님 POST /api/property-photos mode:delete → 401")
+    check(guest.delete("/api/property-photos?key=mine:1").status_code == 401,
+          "손님 DELETE /api/property-photos → 401")
     check(guest.post("/api/photo/geocode", json={"points": []}).status_code == 401,
           "손님 POST /api/photo/geocode → 401")
 
@@ -129,6 +136,10 @@ def main():
     check("PHOTOS_MAX = 4" in html, "매물당 사진은 4컷까지")
     check("/api/property-photos" in html and "/api/photo/listings" in html,
           "사진 정리함이 사진첩 저장·매물 찾기 API를 부른다")
+    check("btnClearAlbum" in html and "사진첩 비우기" in html,
+          "사진첩 비우기 버튼이 있다")
+    check('class="xdel"' in html and "mode: 'delete'" in html,
+          "사진첩 사진마다 × 삭제 버튼을 그리고 서버에 1장 삭제를 보낸다")
 
     code, html = page(c, "/")
     check(code == 200, "매물판 200")
@@ -298,6 +309,75 @@ def main():
                  headers=PIN).status_code == 200, "경쟁 매물(article:번호)에도 붙는다")
     check(c.post("/api/property-photos", json={"key": "article:2667402500", "photos": [JPEG]},
                  headers=PIN).status_code == 200, "주택(article:번호)에도 붙는다")
+
+    print("[6-2] 사진첩 지우기 — 1장 삭제 · 전체 비우기 · 인증")
+    # 지금 mine_key 사진첩 = [other, JPEG] 2장
+    r = c.post("/api/property-photos", json={"key": mine_key, "mode": "delete", "index": 0}, headers=PIN)
+    j = r.get_json() or {}
+    check(r.status_code == 200 and j.get("ok") is True and j.get("removed") == 1 and j.get("stored") == 1,
+          "POST mode:delete index:0 → 앞의 사진 1장만 지운다(1장 남음)")
+    j = (c.get(f"/api/property-photos?keys={mine_key}", headers=PIN).get_json() or {})
+    check((j["items"].get(mine_key) or []) == [JPEG], "남은 사진은 뒤에 있던 사진 그대로")
+    r = c.post("/api/property-photos", json={"key": mine_key, "mode": "delete", "index": 5}, headers=PIN)
+    check(r.status_code == 400, "범위 밖 index → 400")
+    r = c.post("/api/property-photos", json={"key": mine_key, "mode": "delete", "index": -1}, headers=PIN)
+    check(r.status_code == 400, "음수 index → 400")
+    r = c.post("/api/property-photos", json={"key": mine_key, "mode": "delete", "index": "abc"}, headers=PIN)
+    check(r.status_code == 400, "숫자가 아닌 index → 400")
+    r = c.post("/api/property-photos", json={"key": mine_key, "mode": "delete"}, headers=PIN)
+    check(r.status_code == 400, "index 없이 mode:delete → 400")
+    r = c.post("/api/property-photos", json={"key": "아무키", "mode": "clear"}, headers=PIN)
+    check(r.status_code == 400, "모양이 틀린 키로 비우기 → 400")
+    r = c.post("/api/property-photos", json={"key": "mine:999999", "mode": "clear"}, headers=PIN)
+    check(r.status_code == 404, "없는 매물 키로 비우기 → 404")
+    j = (c.get(f"/api/property-photos?keys={mine_key}", headers=PIN).get_json() or {})
+    check((j["items"].get(mine_key) or []) == [JPEG], "거절된 요청은 사진첩을 그대로 둔다")
+
+    r = c.post("/api/property-photos", json={"key": mine_key, "photos": [other], "mode": "append"}, headers=PIN)
+    check(r.status_code == 200 and (r.get_json() or {}).get("stored") == 2, "다시 1장 이어 붙여 2장")
+    r = c.delete("/api/property-photos", json={"key": mine_key, "index": 1}, headers=PIN)
+    j = r.get_json() or {}
+    check(r.status_code == 200 and j.get("removed") == 1 and j.get("stored") == 1,
+          "DELETE /api/property-photos index:1 → 뒤 사진 1장 지운다")
+    r = c.delete(f"/api/property-photos?key={mine_key}&index=0", headers=PIN)
+    check(r.status_code == 200 and (r.get_json() or {}).get("stored") == 0, "DELETE index:0 → 마지막 사진 삭제")
+    j = (c.get(f"/api/property-photos?keys={mine_key}", headers=PIN).get_json() or {})
+    check(not (j["items"].get(mine_key)), "마지막 사진을 지우면 사진첩이 비고 응답에서 빠진다")
+    check(not leaders.q("SELECT pkey FROM property_photos WHERE pkey=?", (mine_key,)),
+          "마지막 사진을 지우면 property_photos 빈 행도 남기지 않는다")
+    other_key_photos = ((c.get("/api/property-photos?keys=article:2667892878", headers=PIN).get_json() or {})
+                        .get("items", {}).get("article:2667892878") or [])
+    check(len(other_key_photos) == 1, "다른 매물 사진첩은 그대로다")
+    r = c.post("/api/property-photos", json={"key": mine_key, "mode": "delete", "index": 0}, headers=PIN)
+    check(r.status_code == 404, "빈 사진첩에서 1장 삭제 → 404")
+
+    r = c.post("/api/property-photos", json={"key": mine_key, "photos": [other, JPEG], "mode": "replace"},
+               headers=PIN)
+    check(r.status_code == 200 and (r.get_json() or {}).get("stored") == 2, "비우기 시험용으로 2장 다시 저장")
+    r = c.post("/api/property-photos", json={"key": mine_key, "mode": "clear"}, headers=PIN)
+    j = r.get_json() or {}
+    check(r.status_code == 200 and j.get("ok") is True and j.get("removed") == 2 and j.get("stored") == 0,
+          "POST mode:clear → 사진 2장 모두 비운다")
+    j = (c.get(f"/api/property-photos?keys={mine_key}", headers=PIN).get_json() or {})
+    check(not (j["items"].get(mine_key)), "비운 사진첩은 조회에서 빠진다")
+    check(not leaders.q("SELECT pkey FROM property_photos WHERE pkey=?", (mine_key,)),
+          "비운 사진첩은 property_photos 행도 남기지 않는다")
+    r = c.post("/api/property-photos", json={"key": mine_key, "mode": "clear"}, headers=PIN)
+    check(r.status_code == 200 and (r.get_json() or {}).get("removed") == 0,
+          "이미 빈 사진첩 비우기는 200 · removed 0")
+    r = c.delete(f"/api/property-photos?key={mine_key}", headers=PIN)
+    check(r.status_code == 200 and (r.get_json() or {}).get("removed") == 0,
+          "key만 있는 DELETE(전체 비우기)도 200")
+    r = c.delete("/api/property-photos", headers=PIN)
+    check(r.status_code == 400, "key 없는 DELETE → 400")
+    r = c.delete("/api/property-photos?key=mine:999999", headers=PIN)
+    check(r.status_code == 404, "없는 매물 키 DELETE → 404")
+
+    # 뒤 시험([7]·[10])이 기대하는 대로 [other, JPEG] 2장으로 되돌려 둔다.
+    c.post("/api/property-photos", json={"key": mine_key, "photos": [other], "mode": "replace"}, headers=PIN)
+    c.post("/api/property-photos", json={"key": mine_key, "photos": [JPEG], "mode": "append"}, headers=PIN)
+    j = (c.get(f"/api/property-photos?keys={mine_key}", headers=PIN).get_json() or {})
+    check((j["items"].get(mine_key) or []) == [other, JPEG], "지우기 시험 뒤 사진첩 원래대로 복구")
 
     print("[7] 사진 정리함 매물 찾기")
     j = (c.get("/api/photo/listings", headers=PIN).get_json() or {})

@@ -120,6 +120,19 @@
     opacity: 0;
   }
   .ph.on .chk { opacity: 1; background: var(--gold); color: #16202f; border-color: var(--gold); }
+  /* 사진첩에 저장된 사진 1장 지우기 — 사진 오른쪽 위 × */
+  .ph .xdel {
+    position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; border: 1.5px solid rgba(255,255,255,.92);
+    background: rgba(13,20,32,.66); color: #fff; font-size: 16px; font-weight: 800;
+    line-height: 1; box-shadow: 0 1px 3px rgba(0,0,0,.28); opacity: .92;
+  }
+  .ph .xdel:hover, .ph .xdel:focus-visible { background: var(--danger); border-color: var(--danger); opacity: 1; }
+  @media (prefers-color-scheme: dark) {
+    .ph .xdel { background: rgba(255,122,107,.92); color: #12161f; border-color: rgba(18,22,31,.92); }
+    .ph .xdel:hover, .ph .xdel:focus-visible { background: var(--danger); border-color: var(--danger); color: #12161f; }
+  }
   .ph .cap {
     font-size: 10px; color: var(--muted); padding: 3px 2px 1px; line-height: 1.25;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -172,6 +185,9 @@
   .hint { font-size: 11.5px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
   .act-row { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
   .act-row button { flex: 1 1 150px; }
+  .act-row button.del { flex: 1 1 100%; border-color: var(--danger); color: var(--danger); }
+  .act-row button.del:hover, .act-row button.del:focus-visible { background: var(--danger); color: #fff; }
+  .act-row button[hidden] { display: none; }
   .album-title { font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 12px; }
 
   .toast {
@@ -245,6 +261,7 @@
       <div class="act-row">
         <button id="btnAttach" class="primary">선택한 사진 사진첩에 저장</button>
         <button id="btnAttachAdd" class="ghost">기존 사진에 이어 붙이기</button>
+        <button id="btnClearAlbum" class="del ghost" hidden>사진첩 비우기</button>
       </div>
     </div>
   </section>
@@ -474,8 +491,17 @@ function updatePickedHead() {
     `<br><span style="opacity:.75">사진첩 키 ${esc(it.key)}</span>`;
   $('albumTitle').textContent = `이 매물 사진첩 (${album.length}/${PHOTOS_MAX}장)`;
   $('albumGrid').innerHTML = album.length
-    ? album.map((src) => `<div class="ph"><img src="${src}" alt="사진첩 사진" loading="lazy"></div>`).join('')
+    ? album.map((src, i) => `<div class="ph"><img src="${src}" alt="사진첩 사진 ${i + 1}" loading="lazy">`
+        + `<button type="button" class="xdel" data-idx="${i}" aria-label="사진 ${i + 1} 삭제" title="이 사진만 지우기">×</button></div>`).join('')
     : '<div class="empty" style="grid-column:1/-1">아직 붙인 사진이 없습니다.</div>';
+  Array.prototype.forEach.call($('albumGrid').querySelectorAll('.xdel'), (b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      deleteAlbumPhoto(Number(b.getAttribute('data-idx')));
+    };
+  });
+  $('btnClearAlbum').hidden = album.length === 0;
+  $('btnClearAlbum').disabled = album.length === 0;
 }
 
 /* ── 사진 올리기 ───────────────────────────────────────────────────── */
@@ -641,10 +667,54 @@ async function attach(mode) {
     btn.disabled = false;
   }
 }
+/* ── 사진첩 사진 지우기(서버 property_photos) ──────────────────────── */
+async function albumRemove(body) {
+  if (!picked) throw new Error('사진첩을 고칠 매물을 먼저 골라 주세요');
+  const res = await fetch('/api/property-photos', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(Object.assign({ key: picked.key }, body)),
+  });
+  let j = {};
+  try { j = await res.json(); } catch (err) { /* 아래에서 오류로 처리 */ }
+  if (!res.ok || !j.ok) throw new Error((j && j.error) || '사진첩을 고치지 못했습니다');
+  return j;
+}
+async function deleteAlbumPhoto(idx) {
+  if (!picked || !(idx >= 0)) return;
+  if (!confirm('이 사진 1장을 매물사진첩에서 지울까요?\n지운 사진은 되돌릴 수 없습니다.')) return;
+  try {
+    const j = await albumRemove({ mode: 'delete', index: idx });
+    await loadAlbum();
+    updatePickedHead();
+    toast(`사진 1장을 지웠습니다 (${j.stored || 0}장 남음)`);
+    searchListings();
+  } catch (err) {
+    toast(err.message || '사진을 지우지 못했습니다');
+  }
+}
+async function clearAlbum() {
+  if (!picked || !album.length) return;
+  if (!confirm(`이 매물의 사진첩 사진 ${album.length}장을 모두 비울까요?\n지운 사진은 되돌릴 수 없습니다.`)) return;
+  const btn = $('btnClearAlbum');
+  btn.disabled = true;
+  try {
+    const j = await albumRemove({ mode: 'clear' });
+    await loadAlbum();
+    updatePickedHead();
+    toast(`사진첩을 비웠습니다 (${j.removed || 0}장)`);
+    searchListings();
+  } catch (err) {
+    toast(err.message || '사진첩을 비우지 못했습니다');
+    updatePickedHead();
+  }
+}
+
 $('btnSearch').onclick = searchListings;
 $('listQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchListings(); } });
 $('btnAttach').onclick = () => attach('replace');
 $('btnAttachAdd').onclick = () => attach('append');
+$('btnClearAlbum').onclick = clearAlbum;
 
 /* ── 처음 열 때: 이 폰에 남아 있는 사진 되살리기 ────────────────────── */
 (async function init() {

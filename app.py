@@ -1372,9 +1372,53 @@ def property_key_listed(key):
     return False
 
 
+def _photo_index(raw):
+    """화면이 보낸 사진 순번(0부터) — 0 이상의 정수만 받는다(음수·소수·참거짓은 거른다)."""
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if raw >= 0 else None
+    if isinstance(raw, str) and re.fullmatch(r"\d{1,2}", raw.strip()):
+        return int(raw.strip())
+    return None
+
+
+def _property_photos_remove(key, mode, index_raw=None):
+    """매물사진첩에서 사진 한 장("delete" + index) 또는 전부("clear")를 지운다.
+
+    응답: {ok, key, removed: 지운 장수, stored: 남은 장수}
+    마지막 사진까지 지우면 빈 행을 남기지 않고 property_photos 행 자체를 지운다.
+    """
+    existing = stored_property_photos([key]).get(key) or []
+    if mode == "delete":
+        index = _photo_index(index_raw)
+        if index is None:
+            return jsonify(ok=False, error="몇 번째 사진을 지울지 index(0부터)를 숫자로 보내 주세요."), 400
+        if not existing:
+            return jsonify(ok=False, error="이 매물 사진첩에는 지울 사진이 없습니다."), 404
+        if index >= len(existing):
+            return jsonify(ok=False, error="지울 사진을 찾지 못했습니다. 사진첩을 새로 불러온 뒤 다시 해 주세요."), 400
+        remaining = existing[:index] + existing[index + 1:]
+        removed = 1
+    else:
+        remaining = []
+        removed = len(existing)
+    try:
+        if remaining:
+            x("UPDATE property_photos SET photos=?, updated_at=? WHERE pkey=?",
+              (json.dumps(remaining[:SHARE_MAX_PHOTOS], ensure_ascii=False), now_iso(), key))
+        else:
+            x("DELETE FROM property_photos WHERE pkey=?", (key,))
+    except Exception:
+        app.logger.exception("매물사진첩 삭제 실패: %s", key)
+        return jsonify(ok=False, error="사진첩에서 지우지 못했습니다. 잠시 뒤 다시 해 주세요."), 500
+    return jsonify(ok=True, key=key, removed=removed, stored=len(remaining),
+                   photos_max=SHARE_MAX_PHOTOS)
+
+
 @app.post("/api/property-photos")
 def api_property_photos_save():
-    """📸 매물사진 정리함에서 고른 사진(최대 4컷)을 그 매물의 사진첩에 붙인다.
+    """📸 매물사진 정리함에서 고른 사진(최대 4컷)을 그 매물의 사진첩에 붙이거나 지운다.
 
     사진은 이미 화면(브라우저)에서 400px JPEG로 줄여 보낸다 — 고화질 원본은 올리지도,
     쌓지도 않는다. 서버는 형식·크기를 다시 확인하고 매물 하나에 SHARE_MAX_PHOTOS(4)장까지만
@@ -1382,14 +1426,21 @@ def api_property_photos_save():
 
     body: {key: "mine:12"|"article:2667892878", photos: ["data:image/jpeg;base64,…"],
            mode: "replace"(기본) | "append"}
+          사진 지우기: {key, mode: "delete", index: 0부터} → 그 사진 한 장만
+                       {key, mode: "clear"} → 그 매물 사진첩 전부 비우기
     """
     init_db()
     d = request.get_json(silent=True) or {}
+    mode = str(d.get("mode") or "").strip().lower()
+    removing = mode in ("clear", "delete")
     key = clean_property_key(d.get("key"))
     if not key:
-        return jsonify(ok=False, error="사진을 붙일 매물을 먼저 골라 주세요."), 400
+        return jsonify(ok=False, error=("지울 매물을 먼저 골라 주세요." if removing
+                                        else "사진을 붙일 매물을 먼저 골라 주세요.")), 400
     if not property_key_listed(key):
         return jsonify(ok=False, error="그 매물을 매물판에서 찾지 못했습니다. 매물을 다시 골라 주세요."), 404
+    if removing:
+        return _property_photos_remove(key, mode, d.get("index"))
     raw = d.get("photos")
     if not isinstance(raw, list) or not raw:
         return jsonify(ok=False, error="저장할 사진이 없습니다."), 400
@@ -1397,7 +1448,7 @@ def api_property_photos_save():
     if not photos:
         return jsonify(ok=False, error="사진 형식을 읽지 못했습니다. JPEG·PNG·WebP 사진만 붙일 수 있습니다."), 400
     photos = photos[:SHARE_MAX_PHOTOS]
-    if (str(d.get("mode") or "").strip().lower()) == "append":
+    if mode == "append":
         keep = stored_property_photos([key]).get(key) or []
         merged = list(keep)
         for p in photos:
@@ -1408,6 +1459,31 @@ def api_property_photos_save():
     if not saved:
         return jsonify(ok=False, error="사진첩에 저장하지 못했습니다. 잠시 뒤 다시 해 주세요."), 500
     return jsonify(ok=True, key=key, stored=len(photos), photos_max=SHARE_MAX_PHOTOS)
+
+
+@app.delete("/api/property-photos")
+def api_property_photos_delete():
+    """매물사진첩에서 사진을 지운다(DELETE 메서드).
+
+    DELETE /api/property-photos?key=mine:12&index=1  → 1번(index, 0부터) 사진 한 장만
+    DELETE /api/property-photos?key=mine:12          → 그 매물 사진첩 전부 비우기
+    body에 JSON {key, index}로 보내도 된다.
+    POST /api/property-photos의 mode:"delete"|"clear"와 같은 일을 한다.
+    """
+    init_db()
+    d = request.get_json(silent=True) or {}
+    key = clean_property_key(d.get("key") or request.args.get("key"))
+    if not key:
+        return jsonify(ok=False, error="지울 매물을 먼저 골라 주세요."), 400
+    if not property_key_listed(key):
+        return jsonify(ok=False, error="그 매물을 매물판에서 찾지 못했습니다. 매물을 다시 골라 주세요."), 404
+    if "index" in d:
+        mode, raw_index = "delete", d.get("index")
+    elif "index" in request.args:
+        mode, raw_index = "delete", request.args.get("index")
+    else:
+        mode, raw_index = "clear", None
+    return _property_photos_remove(key, mode, raw_index)
 
 
 # ---------------------------------------------------------------- 리더스 명함 3종
