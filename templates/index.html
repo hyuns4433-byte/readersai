@@ -1574,7 +1574,7 @@
   /* ── 면적은 항상 평과 ㎡를 함께 보여 준다 ── */
   var PYEONG_M2 = 3.305785;
   var FLOOR_CATS = ["1층", "2층 이상", "지하", "건물전체"];
-  var PY_CATS = ["~10평", "10~20평", "20~40평", "40~70평", "70평 이상"];
+  var PY_CATS = ["~10평", "10~20평", "20~40평", "40~70평", "70~100평", "100평 이상"];
   var ELEV_CATS = ["있음", "없음", "미확인"];
 
   function f1(v){
@@ -1623,7 +1623,8 @@
     if (n <= 20) return "10~20평";
     if (n <= 40) return "20~40평";
     if (n <= 70) return "40~70평";
-    return "70평 이상";
+    if (n < 100) return "70~100평";
+    return "100평 이상";
   }
   function pyOfListing(l){
     var p = Number(l.pyeong) || 0;
