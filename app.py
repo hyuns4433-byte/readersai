@@ -9271,6 +9271,7 @@ def map_listing_payload():
         "comp_total": 0, "comp_geo": 0, "mine_total": 0, "mine_geo": 0,
     }
     scounts = solo_counts()
+    comp_items, mine_items = [], []
 
     # ── 경쟁 매물: 최근 30일을 매물번호로 합친 것 중 노출중만
     cte, cparams, _cutoff = _comp_recent_cte()
@@ -9295,8 +9296,6 @@ def map_listing_payload():
         ad = clean(r.get("addr"), 160)
         dg = clean(r.get("dong"), 20)
         no = clean(r.get("article_no"), 40) or article_no_text(r.get("source_url"))
-        keys = _solo_keys(dg, ad, la, ln)
-        sn = int(scounts.get(keys[0], 0)) if keys else 0
         so = comp_solo(ad, dg, r.get("status"), scounts, la, ln)
         dp, rt, ptxt = _map_price(r.get("price"))
         py = as_float(r.get("pyeong"))
@@ -9312,10 +9311,10 @@ def map_listing_payload():
             "p": ptxt, "dp": dp, "rt": rt, "py": py,
             "f": clean(r.get("floor"), 20),
             "el": norm_elevator(r.get("elevator")) or elevator_from_text(r.get("memo") or ""),
-            "so": so, "sn": max(sn, 1), "s": memo,
+            "so": so, "sn": 1, "s": memo,
         }
-        out["comp"].append([item[k] for k in MAP_COMP_COLS])
-    out["comp_geo"] = len(out["comp"])
+        comp_items.append(item)
+    out["comp_geo"] = len(comp_items)
 
     # ── 내 매물: 노출종료 빼고, 좌표가 있는 것만
     try:
@@ -9333,8 +9332,6 @@ def map_listing_payload():
         dg = clean(r.get("dong"), 20)
         ad = clean(r.get("addr"), 120)
         no = article_no_text(r.get("source_url"))
-        keys = _solo_keys(dg, ad)
-        sn = int(scounts.get(keys[0], 0)) if keys else 0
         dp, rt, ptxt = _map_price(r.get("price"))
         item = {
             "id": r.get("id"), "n": no,
@@ -9343,10 +9340,37 @@ def map_listing_payload():
             "t": _map_type(r.get("type")), "tr": _map_trade(r.get("trade")),
             "p": ptxt, "dp": dp, "rt": rt, "py": as_float(r.get("pyeong")),
             "f": clean(r.get("floor"), 20), "el": norm_elevator(r.get("elevator")),
-            "r": "리더스부동산", "sn": max(sn, 1), "s": clean(r.get("memo"), 200),
+            "r": "리더스부동산", "sn": 1, "s": clean(r.get("memo"), 200),
         }
-        out["mine"].append([item[k] for k in MAP_MINE_COLS])
-    out["mine_geo"] = len(out["mine"])
+        mine_items.append(item)
+    out["mine_geo"] = len(mine_items)
+
+    # 같은 좌표(소수 5자리 ≈ 1m)에 올린 서로 다른 중개업소 수.
+    # (기존 단독 판별의 주소 열쇠는 '문정동 일대 (37.…)` 같은 어림 주소를 한 묶음으로
+    #  합쳐 버려 '같은 주소 263곳'처럼 부풀 수 있어, 지도 팝업에는 좌표 묶음으로 센다.)
+    by_coord = {}
+    for it in comp_items:
+        ck = "%.5f,%.5f" % (it["la"], it["ln"])
+        by_coord.setdefault(ck, set()).add(it["r"] or ("_anon_" + str(it["n"])))
+    for it in mine_items:
+        ck = "%.5f,%.5f" % (it["la"], it["ln"])
+        by_coord.setdefault(ck, set()).add("리더스부동산")
+    for it in comp_items:
+        it["sn"] = max(len(by_coord.get("%.5f,%.5f" % (it["la"], it["ln"]), ())), 1)
+    # 내 매물의 지오코딩 좌표는 경쟁 매물 좌표와 1~2m 달라 같은 좌표 묶음에 안 잡히므로,
+    # 내 매물만 지번 주소(동+번지)가 같은 경쟁 매물 중개업소 수로 '같은 주소 N곳'을 센다.
+    jibun = {}
+    jibun_re = re.compile(r"([가-힣]{2,4}동)\s*(\d{1,4}(?:-\d{1,4})?)")
+    for it in comp_items:
+        m = jibun_re.search(it["a"] or "")
+        if m:
+            jibun.setdefault((m.group(1), m.group(2)), set()).add(it["r"] or ("_anon_" + str(it["n"])))
+    for it in mine_items:
+        m = jibun_re.search(it["a"] or "")
+        names = jibun.get((m.group(1), m.group(2)), set()) if m else set()
+        it["sn"] = max(1, 1 + len(names))
+    out["comp"] = [[it[k] for k in MAP_COMP_COLS] for it in comp_items]
+    out["mine"] = [[it[k] for k in MAP_MINE_COLS] for it in mine_items]
     return out
 
 
