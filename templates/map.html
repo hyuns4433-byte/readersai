@@ -397,6 +397,7 @@
   }
 
   function applyFilters(opts) {
+    if (MAPBOX.map && MAPBOX.map.closePopup) MAPBOX.map.closePopup();
     var q = String(S.q || '').trim().toLowerCase().replace(/\s+/g, ' ');
     var qns = q.replace(/\s+/g, '');
     var vis = [];
@@ -556,25 +557,42 @@
 
   /* ── 보이는 영역의 핀만 그린다(4천 건이어도 가볍게) ──
      화면에 핀이 아주 많고 멀리서 보는 중이면 색깔 점으로 줄이고, 확대하거나
-     검색·필터로 250개 이하로 좁히면 예시 그대로 금액 배지를 보여 준다. */
+     검색·필터로 250개 이하로 좁히면 예시 그대로 금액 배지를 보여 준다.
+     매번 전부 지우지 않고 바뀐 핀만 걷어내고 더한다 — 팝업이 화면 안으로
+     들어오도록 지도가 조금 움직일 때도 열린 팝업과 그 핀이 닫히지 않는다. */
+  var ACTIVE_MARKERS = {};
+
   function drawVisible() {
     if (!MAPBOX.map || !MAPBOX.layer) return;
-    MAPBOX.layer.clearLayers();
     var compact = (MAPBOX.map.getZoom() < 16 && VISIBLE_GROUPS.length > 250);
     if (MAPBOX.compact !== compact) {
       MAPBOX.compact = compact;
+      if (MAPBOX.map.closePopup) MAPBOX.map.closePopup();
       for (var z = 0; z < VISIBLE_GROUPS.length; z++) VISIBLE_GROUPS[z].marker = null;
     }
     var hint = $('zoomHint');
     if (hint) hint.hidden = !(compact && VISIBLE_GROUPS.length > 0);
-    if (!VISIBLE_GROUPS.length) return;
     var b = MAPBOX.map.getBounds().pad(0.2);
+    var want = {};
     for (var i = 0; i < VISIBLE_GROUPS.length; i++) {
       var g = VISIBLE_GROUPS[i];
-      if (!b.contains([g.la, g.ln])) continue;
-      if (!g.marker) g.marker = makeMarker(g, compact);
-      g.marker.addTo(MAPBOX.layer);
+      if (b.contains([g.la, g.ln])) want[g.ckey] = g;
     }
+    Object.keys(ACTIVE_MARKERS).forEach(function (k) {
+      var m = ACTIVE_MARKERS[k];
+      var w = want[k];
+      if (w && w.marker === m) return;   // 아직 화면 안, 같은 핀 → 그대로 둔다
+      MAPBOX.layer.removeLayer(m);
+      delete ACTIVE_MARKERS[k];
+    });
+    Object.keys(want).forEach(function (k) {
+      var g = want[k];
+      if (!g.marker) g.marker = makeMarker(g, compact);
+      if (ACTIVE_MARKERS[k] !== g.marker) {
+        g.marker.addTo(MAPBOX.layer);
+        ACTIVE_MARKERS[k] = g.marker;
+      }
+    });
   }
 
   function fitToVisible() {
