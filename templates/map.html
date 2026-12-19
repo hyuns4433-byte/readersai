@@ -1,0 +1,766 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>🗺️ 임장지도 · 리더스부동산</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --navy: #1d2638;
+    --gold: #c9a66b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body {
+    font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+    display: flex; flex-direction: column;
+    height: 100vh; height: 100dvh; overflow: hidden;
+    background: #e2e8f0; color: #0f172a;
+  }
+
+  /* ── 리더스 홈 도구 줄 (매물판·수지분석·사진정리함과 같은 자리) ── */
+  .tooldock {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 8px 12px;
+    background: var(--navy); border-bottom: 1px solid rgba(255,255,255,.12);
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .tooldock::-webkit-scrollbar { display: none; }
+  .tooldock a {
+    flex: 0 0 auto; font-size: 12.5px; font-weight: 700; text-decoration: none;
+    color: #cfd8ea; border: 1px solid rgba(255,255,255,.2); border-radius: 999px;
+    padding: 6px 11px; white-space: nowrap;
+  }
+  .tooldock a.on { background: var(--gold); color: #16202f; border-color: var(--gold); }
+  .tooldock a.back { border-color: transparent; color: #9fb0cc; padding-left: 4px; }
+
+  /* ── 검색·필터 바 ── */
+  #topbar {
+    flex: 0 0 auto; z-index: 1000;
+    background: #1e293b; color: #fff;
+    padding: 7px 12px 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.25);
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .bar-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .row1 { padding-bottom: 6px; border-bottom: 1px solid #334155; }
+  .bar-label { font-size: 11px; color: #94a3b8; font-weight: 800; margin-right: 2px; letter-spacing: .02em; }
+  .unit { font-size: 11.5px; color: #cbd5e1; white-space: nowrap; }
+  .inp-search {
+    flex: 1 1 220px; min-width: 150px; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid #475569; background: #0f172a; color: #f8fafc;
+    font-size: 13px; font-family: inherit; outline: none;
+  }
+  .inp-search:focus, .inp-num:focus, select:focus { border-color: #38bdf8; }
+  .inp-search::placeholder, .inp-num::placeholder { color: #94a3b8; }
+  .inp-num {
+    width: 76px; padding: 5px 7px; border-radius: 6px;
+    border: 1px solid #475569; background: #0f172a; color: #f8fafc;
+    font-size: 12px; text-align: right; font-family: inherit; outline: none;
+  }
+  .inp-num.sm { width: 56px; }
+  .inp-num.wide { width: 108px; text-align: left; }
+  select.sel-filter {
+    padding: 5px 6px; border-radius: 6px; border: 1px solid #475569;
+    background: #0f172a; color: #f8fafc; font-size: 12px; font-weight: 700;
+    font-family: inherit; max-width: 180px; outline: none;
+  }
+  .btn {
+    border: none; padding: 6px 10px; border-radius: 7px; cursor: pointer;
+    font-size: 12px; font-weight: 700; color: #e2e8f0; background: #334155;
+    font-family: inherit; transition: background .12s, box-shadow .12s; white-space: nowrap;
+  }
+  .btn:hover { background: #475569; }
+  .btn.on { color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.9); }
+  #floorBar .btn.on { background: #0284c7; }
+  #btnMine.on { background: #d97706; }
+  #btnSolo.on { background: #ffdd57; color: #3d2c00; box-shadow: 0 0 0 2px rgba(255,221,87,.4); }
+  #btnReset { background: #475569; }
+  .count-pill {
+    margin-left: auto; background: #0ea5e9; color: #fff; padding: 3px 10px;
+    border-radius: 12px; font-size: 12px; font-weight: 800; white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── 지도 ── */
+  #map { flex: 1 1 auto; min-height: 0; width: 100%; background: #f1f5f9; z-index: 1; }
+
+  .pin-wrap { background: none !important; border: none !important; width: 0 !important; height: 0 !important; overflow: visible !important; }
+  .pin-outer {
+    position: absolute; left: 0; top: 0; transform: translate(-50%, -50%);
+    display: flex; align-items: center; white-space: nowrap;
+  }
+  .pin-badge {
+    padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 800;
+    color: #fff; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.4);
+    border: 1.5px solid #fff; display: inline-block; font-variant-numeric: tabular-nums;
+  }
+  .pin-more {
+    background: #0f172a; color: #fde047; border: 1.5px solid #fff; border-radius: 10px;
+    padding: 1px 5px; font-size: 10px; font-weight: 800; margin-left: -4px; white-space: nowrap;
+  }
+  .bg-1f { background: #15803d; }
+  .bg-b1 { background: #7e22ce; }
+  .bg-2f { background: #2563eb; }
+  .bg-3f { background: #1d4ed8; }
+  .bg-whole { background: #c2410c; }
+  .bg-mine { background: #475569; opacity: .92; }
+
+  /* 멀리서 볼 때(핀이 아주 많을 때)는 색깔 점으로 — 확대하면 금액 배지 */
+  .pin-dot {
+    display: inline-block; width: 16px; height: 16px; border-radius: 50%;
+    border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45);
+  }
+  .pin-dot-n {
+    display: inline-block; margin-left: -4px; background: #0f172a; color: #fde047;
+    border: 1.5px solid #fff; border-radius: 9px; padding: 0 4px; font-size: 10px;
+    font-weight: 800; line-height: 14px;
+  }
+  #zoomHint {
+    position: fixed; left: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 1100;
+    background: rgba(15,23,42,.86); color: #fff; font-size: 11.5px; font-weight: 700;
+    padding: 6px 11px; border-radius: 999px; pointer-events: none;
+  }
+  #zoomHint[hidden] { display: none; }
+
+  /* ── 핀 클릭 팝업 ── */
+  .map-popup .leaflet-popup-content-wrapper { border-radius: 10px; }
+  .map-popup .leaflet-popup-content { margin: 10px 12px; }
+  .popup-card { font-size: 12.5px; line-height: 1.55; color: #0f172a; }
+  .popup-count {
+    font-size: 12px; color: #0c4a6e; background: #e0f2fe; border: 1px solid #7dd3fc;
+    border-radius: 6px; padding: 3px 7px; margin-bottom: 4px; text-align: center;
+  }
+  .popup-item { padding: 6px 0; border-top: 1px dashed #cbd5e1; }
+  .popup-item:first-child { border-top: 0; }
+  .popup-item.mine { background: #fff7e6; margin: 0 -8px; padding: 6px 8px; border-radius: 8px; }
+  .popup-title {
+    font-size: 13.5px; font-weight: 800; margin-bottom: 3px; color: #0f172a;
+    border-bottom: 1px solid #e2e8f0; padding-bottom: 3px;
+  }
+  .popup-title .pt-sub { font-weight: 600; color: #475569; font-size: 12px; }
+  .mini-badge {
+    display: inline-block; background: #475569; color: #fff; font-size: 10px;
+    padding: 1px 5px; border-radius: 4px; margin-right: 4px; vertical-align: middle;
+  }
+  .mini-badge.mine { background: #d97706; }
+  .p-row { display: flex; gap: 6px; font-size: 12px; line-height: 1.5; }
+  .p-row b { flex: 0 0 64px; color: #475569; font-weight: 700; }
+  .p-row span { flex: 1; min-width: 0; word-break: break-word; }
+  .p-mgmt { font-style: normal; color: #64748b; }
+  .p-memo {
+    margin-top: 3px; background: #f1f5f9; border-radius: 6px; padding: 4px 6px;
+    font-size: 11.5px; color: #334155; white-space: pre-wrap; word-break: break-word;
+    max-height: 64px; overflow: auto;
+  }
+  .popup-links { margin-top: 6px; display: flex; gap: 5px; flex-wrap: wrap; }
+  .popup-links a {
+    flex: 1; min-width: 110px; text-align: center; padding: 6px 8px; border-radius: 6px;
+    text-decoration: none; font-weight: 800; font-size: 11.5px; color: #fff; white-space: nowrap;
+  }
+  .lnk-naver-map { background: #03c75a; }
+  .lnk-naver-land { background: #2563eb; }
+
+  /* ── 안내(로딩·빈 결과) ── */
+  #loading, #emptyMsg {
+    position: fixed; left: 50%; top: 52%; transform: translate(-50%, -50%);
+    background: rgba(15,23,42,.88); color: #fff; padding: 12px 18px;
+    border-radius: 12px; font-size: 13px; font-weight: 700; z-index: 1200;
+    text-align: center; line-height: 1.6; box-shadow: 0 8px 24px rgba(0,0,0,.25);
+    max-width: calc(100vw - 32px);
+  }
+  #emptyMsg small { font-weight: 500; color: #cbd5e1; }
+  #loading[hidden], #emptyMsg[hidden] { display: none; }
+  #loading a { color: #7dd3fc; }
+
+  @media (max-width: 700px) {
+    #topbar { padding: 6px 8px 7px; gap: 4px; }
+    .bar-label { display: none; }
+    .inp-search { flex: 1 1 100%; }
+    .inp-num { width: 68px; }
+    .inp-num.sm { width: 50px; }
+    .inp-num.wide { width: 92px; }
+    select.sel-filter { max-width: 132px; }
+    .btn { padding: 5px 8px; font-size: 11.5px; }
+    .count-pill { padding: 2px 8px; font-size: 11.5px; }
+    .tooldock { padding: 6px 8px; }
+    .popup-links a { min-width: 96px; }
+  }
+</style>
+</head>
+<body>
+<nav class="tooldock" aria-label="리더스 홈 도구">
+  <a class="back" href="/">← 매물판</a>
+  <a href="/calc">🧮 수지분석</a>
+  <a href="/photo">📸 사진정리함</a>
+  <a class="on" href="/map" aria-current="page">🗺️ 임장지도</a>
+</nav>
+
+<div id="topbar">
+  <div class="bar-row row1">
+    <input type="search" id="qSearch" class="inp-search" placeholder="🔍 주소·건물·키워드·매물번호 검색" autocomplete="off" enterkeyhint="search" aria-label="주소·건물·키워드·매물번호 검색">
+    <span class="unit">보증금≤</span>
+    <input type="number" id="maxDep" class="inp-num" placeholder="무제한" min="0" step="100" inputmode="numeric" aria-label="보증금 상한(만원)">
+    <span class="unit">만</span>
+    <span class="unit">월세≤</span>
+    <input type="number" id="maxRent" class="inp-num" placeholder="무제한" min="0" step="10" inputmode="numeric" aria-label="월세 상한(만원)">
+    <span class="unit">만</span>
+    <button type="button" class="btn on" id="btnMine" data-on="1" aria-pressed="true" title="내 매물도 지도에 함께 표시합니다">📁 내 매물 함께 보기</button>
+    <button type="button" class="btn" id="btnSolo" data-on="0" aria-pressed="false" title="경쟁 매물 중 부동산 1~2곳만 올린 ✨ 단독 매물만 봅니다">✨ 단독만</button>
+    <button type="button" class="btn" id="btnReset" title="모든 검색·필터를 처음 상태로 되돌립니다">초기화</button>
+    <span class="count-pill" id="cntPill">표시 중: 0건</span>
+  </div>
+
+  <div class="bar-row row2" id="floorBar">
+    <span class="bar-label">층별</span>
+    <button type="button" class="btn on" data-floor="">전체</button>
+    <button type="button" class="btn" data-floor="1F">🟢 1층만</button>
+    <button type="button" class="btn" data-floor="B1">🟣 지하(B1~)</button>
+    <button type="button" class="btn" data-floor="2F">🔵 2층</button>
+    <button type="button" class="btn" data-floor="3F">🔵 3층 이상</button>
+    <button type="button" class="btn" data-floor="WHOLE">🟠 통건물</button>
+  </div>
+
+  <div class="bar-row row3" id="detailBar">
+    <span class="bar-label">상세</span>
+    <select id="selDong" class="sel-filter" aria-label="동 선택"><option value="">동 선택 · 전체</option></select>
+    <select id="selType" class="sel-filter" aria-label="유형 선택">
+      <option value="">유형 · 전체</option>
+      <option value="상가">상가</option>
+      <option value="사무실">사무실</option>
+      <option value="건물">건물</option>
+    </select>
+    <select id="selTrade" class="sel-filter" aria-label="거래 선택">
+      <option value="">거래 · 전체</option>
+      <option value="월세">월세</option>
+      <option value="매매">매매</option>
+    </select>
+    <span class="unit">전용평수</span>
+    <input type="number" id="minPy" class="inp-num sm" placeholder="0" min="0" step="1" inputmode="decimal" aria-label="최소 전용평수">
+    <span class="unit">~</span>
+    <input type="number" id="maxPy" class="inp-num sm" placeholder="무제한" min="0" step="1" inputmode="decimal" aria-label="최대 전용평수">
+    <span class="unit">평</span>
+    <select id="selRealtor" class="sel-filter" aria-label="부동산 선택"><option value="">부동산 · 전체</option></select>
+    <input type="search" id="realtorKw" class="inp-num wide" placeholder="부동산 검색" autocomplete="off" aria-label="부동산 이름 검색">
+  </div>
+</div>
+
+<div id="map" role="application" aria-label="임장지도"></div>
+<div id="zoomHint" hidden>🔍 확대하면 매물 금액 배지가 보입니다</div>
+<div id="emptyMsg" hidden>조건에 맞는 매물이 없습니다.<br><small>검색어나 필터를 바꿔 보세요.</small></div>
+<div id="loading">임장지도 자료를 불러오는 중…</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var PYEONG = 3.305785;
+  var MAPBOX = { map: null, layer: null, compact: null };
+  var DATA = { compCols: [], mineCols: [], comp: [], mine: [] };
+  var ALL = [];
+  var VISIBLE_GROUPS = [];
+  var S = {
+    q: '', maxDep: 0, maxRent: 0, showMine: true, solo: false,
+    floor: '', dong: '', type: '', trade: '', minPy: 0, maxPy: 0,
+    realtor: '', realtorKw: ''
+  };
+
+  function $(id) { return document.getElementById(id); }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+
+  function fmtNum(n) {
+    if (n == null || !isFinite(n)) return '-';
+    return Number(n).toLocaleString('ko-KR');
+  }
+
+  function fmtPy(p) {
+    if (p == null || !isFinite(p)) return '';
+    var r = Math.round(Number(p) * 10) / 10;
+    return (r % 1 === 0) ? String(r) : r.toFixed(1);
+  }
+
+  /* ── 주소·층 도우미 ── */
+  function stripSeoul(a) {
+    return String(a == null ? '' : a)
+      .replace(/^서울(특별시|시)?\s*/, '').replace(/^송파구\s*/, '').trim();
+  }
+  function dongShort(d) { return String(d == null ? '' : d).replace(/동$/, ''); }
+
+  function addrLabel(x) {
+    var a = stripSeoul(x.a);
+    if (!a) return x.d || '';
+    if (a.indexOf('동') < 0 && !/^서울/.test(String(x.a || ''))) return (x.d ? x.d + ' ' : '') + a;
+    return a;
+  }
+
+  function naverSearchAddr(x) {
+    var base = stripSeoul(x.a).replace(/\s*일대\s*\(.*\)\s*$/, '').trim();
+    var d = x.d || '';
+    if (!base) base = d;
+    var full = (/동\s/.test(base) || /동$/.test(base)) ? base : (d + ' ' + base).trim();
+    if (full.indexOf('서울') !== 0) full = '서울 송파구 ' + full;
+    return full.trim();
+  }
+
+  function mineBunji(x) {
+    var a = stripSeoul(x.a);
+    var d = x.d || '';
+    if (d && a.indexOf(d) === 0) a = a.slice(d.length).trim();
+    return a || x.a || '';
+  }
+
+  function floorInfo(f, t) {
+    var s = String(f == null ? '' : f).trim();
+    var label = '', cat = '';
+    if (/^전체/.test(s)) {
+      label = '전체'; cat = 'WHOLE';
+    } else {
+      var cur = s.split('/')[0].trim();
+      var up = cur.toUpperCase();
+      var isB = up.charAt(0) === 'B' || up.charAt(0) === '-' ||
+                cur.indexOf('지하') >= 0 || cur.indexOf('지층') >= 0;
+      var n = parseInt(up.replace(/[^\d]/g, ''), 10);
+      if (isB || n === 0) { cat = 'B1'; label = cur || 'B1'; }
+      else if (!isFinite(n)) { cat = ''; label = cur || '-'; }
+      else if (n === 1) { cat = '1F'; label = '1층'; }
+      else if (n === 2) { cat = '2F'; label = '2층'; }
+      else { cat = '3F'; label = n + '층'; }
+    }
+    if (t === '건물') cat = 'WHOLE';
+    return { cat: cat, label: label };
+  }
+
+  function catClass(cat) {
+    if (cat === '1F') return 'bg-1f';
+    if (cat === 'B1') return 'bg-b1';
+    if (cat === '2F') return 'bg-2f';
+    if (cat === '3F') return 'bg-3f';
+    if (cat === 'WHOLE') return 'bg-whole';
+    return 'bg-2f';
+  }
+
+  /* ── 자료 준비 ── */
+  function prepCommon(o) {
+    o.kind = o.kind || 'c';
+    o.d = o.d || ''; o.t = o.t || ''; o.tr = o.tr || '';
+    o.la = Number(o.la); o.ln = Number(o.ln);
+    o.dp = (o.dp === null || o.dp === undefined || o.dp === '' || !isFinite(Number(o.dp))) ? null : Number(o.dp);
+    o.rt = (o.rt === null || o.rt === undefined || o.rt === '' || !isFinite(Number(o.rt))) ? 0 : Number(o.rt);
+    o.py = (o.py === null || o.py === undefined || o.py === '' || !isFinite(Number(o.py))) ? null : Number(o.py);
+    o.sn = Number(o.sn) || 1;
+    o.fl = floorInfo(o.f, o.t);
+    o.addrShow = addrLabel(o);
+    o.ckey = o.la.toFixed(5) + ',' + o.ln.toFixed(5);
+    o.blob = [o.a, o.d, o.name, o.r, o.n, o.p, o.t, o.tr, o.f, o.s].join(' ')
+      .toLowerCase().replace(/\s+/g, ' ').trim();
+    o.blobNS = o.blob.replace(/\s+/g, '');
+    return o;
+  }
+
+  function prepComp(arr) {
+    var o = { kind: 'c' };
+    for (var i = 0; i < DATA.compCols.length; i++) o[DATA.compCols[i]] = arr[i];
+    o.id = 'c:' + (o.n || (o.la + ',' + o.ln));
+    return prepCommon(o);
+  }
+
+  function prepMine(arr) {
+    var o = { kind: 'm' };
+    for (var i = 0; i < DATA.mineCols.length; i++) o[DATA.mineCols[i]] = arr[i];
+    o.id = 'm:' + o.id;
+    return prepCommon(o);
+  }
+
+  /* ── 필터 ── */
+  function matches(x, q, qns) {
+    if (!S.showMine && x.kind === 'm') return false;
+    if (S.solo && x.kind === 'c' && !x.so) return false;
+    if (S.floor && x.fl.cat !== S.floor) return false;
+    if (S.dong && x.d !== S.dong) return false;
+    if (S.type && x.t !== S.type) return false;
+    if (S.trade && x.tr !== S.trade) return false;
+    if (S.maxDep > 0 && (x.dp == null || x.dp > S.maxDep)) return false;
+    if (S.maxRent > 0 && (!(x.rt > 0) || x.rt > S.maxRent)) return false;
+    if (S.minPy > 0 && !(x.py != null && x.py >= S.minPy)) return false;
+    if (S.maxPy > 0 && !(x.py != null && x.py <= S.maxPy)) return false;
+    if (S.realtor && x.r !== S.realtor) return false;
+    if (S.realtorKw && String(x.r || '').toLowerCase().indexOf(S.realtorKw) < 0) return false;
+    if (q && x.blob.indexOf(q) < 0 && x.blobNS.indexOf(qns) < 0) return false;
+    return true;
+  }
+
+  function applyFilters(opts) {
+    var q = String(S.q || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    var qns = q.replace(/\s+/g, '');
+    var vis = [];
+    for (var i = 0; i < ALL.length; i++) {
+      if (matches(ALL[i], q, qns)) vis.push(ALL[i]);
+    }
+    VISIBLE_GROUPS = buildGroups(vis);
+    updateCount(vis);
+    drawVisible();
+    if (opts && opts.fit) fitToVisible();
+  }
+
+  function updateCount(vis) {
+    var mine = 0, comp = 0;
+    for (var i = 0; i < vis.length; i++) { if (vis[i].kind === 'm') mine++; else comp++; }
+    var pill = $('cntPill');
+    pill.textContent = '표시 중: ' + fmtNum(vis.length) + '건 / 전체 ' + fmtNum(ALL.length) + '건';
+    pill.title = '경쟁 매물 ' + fmtNum(comp) + '건 · 내 매물 ' + fmtNum(mine) + '건';
+    var em = $('emptyMsg');
+    if (em) em.hidden = (vis.length > 0);
+  }
+
+  /* ── 핀 배지·팝업 글 ── */
+  function compBadgeText(x) {
+    var txt = '[' + dongShort(x.d) + ' ' + (x.fl.label || '-') + '] ' + (x.p || '금액 미상');
+    if (x.py != null) txt += ' (' + fmtPy(x.py) + '평)';
+    return txt;
+  }
+
+  function mineBadgeText(x) {
+    var t = '[내매물] ' + dongShort(x.d) + ' ' + mineBunji(x) +
+            ' (' + (x.fl.label || '-') + (x.py != null ? '·' + fmtPy(x.py) + '평' : '') + ')';
+    return t.replace(/\s+/g, ' ').trim();
+  }
+
+  function badgeHtml(x) {
+    if (x.kind === 'm') {
+      return '<span class="pin-badge bg-mine">' + esc(mineBadgeText(x)) + '</span>';
+    }
+    return '<span class="pin-badge ' + catClass(x.fl.cat) + '">' + esc(compBadgeText(x)) + '</span>';
+  }
+
+  function amt(t) {
+    t = String(t == null ? '' : t).trim();
+    if (!t) return '';
+    return /억/.test(t) ? t : t + '만';
+  }
+
+  function priceLine(x) {
+    var p = String(x.p || '').trim();
+    var cut = p.indexOf('/');
+    if (cut > 0) {
+      return '보증금 ' + amt(p.slice(0, cut)) + ' / 월세 ' + amt(p.slice(cut + 1));
+    }
+    if (!p) return '-';
+    if (x.tr === '매매' || x.tr === '전세') return x.tr + ' ' + p;
+    return '보증금 ' + amt(p);
+  }
+
+  function mgmtText(s) {
+    s = String(s || '');
+    if (!s) return '';
+    var m = s.match(/관리비\s*(?:약\s*)?(\d+(?:\.\d+)?)\s*(?:만)?/);
+    if (m) return '관리비 ' + m[1] + '만';
+    if (s.indexOf('관리비포함') >= 0 || s.indexOf('관리비 포함') >= 0) return '관리비 포함';
+    return '';
+  }
+
+  function itemCardHtml(x) {
+    var mine = x.kind === 'm';
+    var h = '<div class="popup-item' + (mine ? ' mine' : '') + '">';
+    var sub = [];
+    if (x.fl.label) sub.push(x.fl.label);
+    if (x.py != null) sub.push(fmtPy(x.py) + '평');
+    h += '<div class="popup-title">' +
+         (mine ? '<span class="mini-badge mine">내 매물</span>' : '') +
+         '📍 ' + esc(x.addrShow || x.d || '주소 미상') +
+         (sub.length ? ' <span class="pt-sub">' + esc(sub.join(' · ')) + '</span>' : '') +
+         '</div>';
+    if (mine && x.name && x.name !== x.addrShow) {
+      h += '<div class="p-row"><b>물건</b><span>' + esc(x.name) + '</span></div>';
+    }
+    h += '<div class="p-row"><b>유형·거래</b><span>' + esc([x.t, x.tr].filter(Boolean).join(' · ') || '-') + '</span></div>';
+    var mg = mgmtText(x.s);
+    var mgLine = (x.tr === '매매') ? '' : (mg || '관리비 미기재');
+    h += '<div class="p-row"><b>금액</b><span>' + esc(priceLine(x)) +
+         (mgLine ? ' <em class="p-mgmt">(' + esc(mgLine) + ')</em>' : '') + '</span></div>';
+    h += '<div class="p-row"><b>엘베</b><span>' + esc(x.el || '미확인') + '</span></div>';
+    var rl = (x.r || '부동산 미상') + (x.sn > 1 ? ' · 같은 주소 ' + x.sn + '곳' : '');
+    h += '<div class="p-row"><b>중개업소</b><span>' + esc(rl) + '</span></div>';
+    if (x.n) h += '<div class="p-row"><b>매물번호</b><span>' + esc(x.n) + '</span></div>';
+    if (x.s) h += '<div class="p-memo">' + esc(x.s) + '</div>';
+    h += '<div class="popup-links">';
+    h += '<a class="lnk-naver-map" target="_blank" rel="noopener" href="https://map.naver.com/p/search/' +
+         encodeURIComponent(naverSearchAddr(x)) + '">🟢 네이버 거리뷰</a>';
+    if (x.n) {
+      h += '<a class="lnk-naver-land" target="_blank" rel="noopener" href="https://fin.land.naver.com/articles/' +
+           encodeURIComponent(x.n) + '">🏢 매물 원문</a>';
+    }
+    h += '</div></div>';
+    return h;
+  }
+
+  function popupHtml(g) {
+    var h = '<div class="popup-card">';
+    if (g.items.length > 1) {
+      h += '<div class="popup-count">📍 이 위치에 매물 <b>' + g.items.length + '건</b></div>';
+    }
+    for (var i = 0; i < g.items.length; i++) h += itemCardHtml(g.items[i]);
+    h += '</div>';
+    return h;
+  }
+
+  /* ── 같은 좌표 묶기 (소수 5자리 ≈ 1m) ── */
+  function buildGroups(vis) {
+    var byKey = {}, out = [];
+    for (var i = 0; i < vis.length; i++) {
+      var x = vis[i];
+      var g = byKey[x.ckey];
+      if (!g) { g = byKey[x.ckey] = { ckey: x.ckey, la: x.la, ln: x.ln, items: [] }; out.push(g); }
+      g.items.push(x);
+    }
+    for (var j = 0; j < out.length; j++) {
+      var gr = out[j];
+      var mines = [], comps = [];
+      for (var k = 0; k < gr.items.length; k++) {
+        (gr.items[k].kind === 'm' ? mines : comps).push(gr.items[k]);
+      }
+      gr.items = mines.concat(comps);           // 팝업에서는 내 매물을 위에
+      gr.primary = comps[0] || mines[0];       // 배지는 경쟁 매물 우선
+      gr.extra = gr.items.length - 1;
+      gr.fullBadge = badgeHtml(gr.primary) + (gr.extra > 0 ? '<span class="pin-more">+' + gr.extra + '</span>' : '');
+      gr.dotBadge = '<span class="pin-dot ' + (gr.primary.kind === 'm' ? 'bg-mine' : catClass(gr.primary.fl.cat)) + '"></span>' +
+                    (gr.extra > 0 ? '<span class="pin-dot-n">' + gr.items.length + '</span>' : '');
+      gr.marker = null;
+    }
+    return out;
+  }
+
+  function makeMarker(g, compact) {
+    var inner = compact ? g.dotBadge : g.fullBadge;
+    var icon = L.divIcon({
+      className: 'pin-wrap',
+      html: '<div class="pin-outer">' + inner + '</div>',
+      iconSize: [0, 0]
+    });
+    var m = L.marker([g.la, g.ln], { icon: icon, riseOnHover: true });
+    m.bindPopup(function () { return popupHtml(g); }, {
+      maxWidth: Math.min(400, (window.innerWidth || 360) - 44),
+      minWidth: 260,
+      maxHeight: 440,
+      className: 'map-popup',
+      autoPanPadding: [22, 22]
+    });
+    return m;
+  }
+
+  /* ── 보이는 영역의 핀만 그린다(4천 건이어도 가볍게) ──
+     화면에 핀이 아주 많고 멀리서 보는 중이면 색깔 점으로 줄이고, 확대하거나
+     검색·필터로 250개 이하로 좁히면 예시 그대로 금액 배지를 보여 준다. */
+  function drawVisible() {
+    if (!MAPBOX.map || !MAPBOX.layer) return;
+    MAPBOX.layer.clearLayers();
+    var compact = (MAPBOX.map.getZoom() < 16 && VISIBLE_GROUPS.length > 250);
+    if (MAPBOX.compact !== compact) {
+      MAPBOX.compact = compact;
+      for (var z = 0; z < VISIBLE_GROUPS.length; z++) VISIBLE_GROUPS[z].marker = null;
+    }
+    var hint = $('zoomHint');
+    if (hint) hint.hidden = !(compact && VISIBLE_GROUPS.length > 0);
+    if (!VISIBLE_GROUPS.length) return;
+    var b = MAPBOX.map.getBounds().pad(0.2);
+    for (var i = 0; i < VISIBLE_GROUPS.length; i++) {
+      var g = VISIBLE_GROUPS[i];
+      if (!b.contains([g.la, g.ln])) continue;
+      if (!g.marker) g.marker = makeMarker(g, compact);
+      g.marker.addTo(MAPBOX.layer);
+    }
+  }
+
+  function fitToVisible() {
+    if (!MAPBOX.map || !VISIBLE_GROUPS.length) return;
+    var pts = [];
+    for (var i = 0; i < VISIBLE_GROUPS.length; i++) pts.push([VISIBLE_GROUPS[i].la, VISIBLE_GROUPS[i].ln]);
+    if (pts.length === 1) { MAPBOX.map.setView(pts[0], 17, { animate: false }); return; }
+    MAPBOX.map.fitBounds(L.latLngBounds(pts), { padding: [46, 46], maxZoom: 17, animate: false });
+  }
+
+  /* ── 화면 조종 ── */
+  function numVal(id) {
+    var v = parseFloat($(id).value);
+    return (isFinite(v) && v > 0) ? v : 0;
+  }
+
+  function setFloor(btn) {
+    var bar = $('floorBar');
+    var btns = bar.querySelectorAll('button[data-floor]');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('on', btns[i] === btn);
+    S.floor = btn.getAttribute('data-floor') || '';
+    applyFilters(false);
+  }
+
+  var qTimer = null;
+  function onSearchInput() {
+    S.q = $('qSearch').value || '';
+    if (qTimer) clearTimeout(qTimer);
+    qTimer = setTimeout(function () {
+      var hasQ = String(S.q).trim().length > 0;
+      applyFilters({ fit: hasQ });
+    }, 260);
+  }
+
+  function resetAll() {
+    S.q = ''; S.maxDep = 0; S.maxRent = 0; S.showMine = true; S.solo = false;
+    S.floor = ''; S.dong = ''; S.type = ''; S.trade = ''; S.minPy = 0; S.maxPy = 0;
+    S.realtor = ''; S.realtorKw = '';
+    $('qSearch').value = '';
+    $('maxDep').value = ''; $('maxRent').value = '';
+    $('minPy').value = ''; $('maxPy').value = '';
+    $('selDong').value = ''; $('selType').value = ''; $('selTrade').value = '';
+    $('selRealtor').value = ''; $('realtorKw').value = '';
+    $('btnMine').classList.add('on'); $('btnMine').setAttribute('data-on', '1'); $('btnMine').setAttribute('aria-pressed', 'true');
+    $('btnSolo').classList.remove('on'); $('btnSolo').setAttribute('data-on', '0'); $('btnSolo').setAttribute('aria-pressed', 'false');
+    var btns = $('floorBar').querySelectorAll('button[data-floor]');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('on', (btns[i].getAttribute('data-floor') || '') === '');
+    applyFilters({ fit: true });
+  }
+
+  function bindControls() {
+    $('qSearch').addEventListener('input', onSearchInput);
+    $('qSearch').addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        if (qTimer) clearTimeout(qTimer);
+        S.q = $('qSearch').value || '';
+        applyFilters({ fit: String(S.q).trim().length > 0 });
+      }
+    });
+    $('maxDep').addEventListener('input', function () { S.maxDep = numVal('maxDep'); applyFilters(false); });
+    $('maxRent').addEventListener('input', function () { S.maxRent = numVal('maxRent'); applyFilters(false); });
+    $('minPy').addEventListener('input', function () { S.minPy = numVal('minPy'); applyFilters(false); });
+    $('maxPy').addEventListener('input', function () { S.maxPy = numVal('maxPy'); applyFilters(false); });
+
+    $('btnMine').addEventListener('click', function () {
+      S.showMine = !S.showMine;
+      this.classList.toggle('on', S.showMine);
+      this.setAttribute('data-on', S.showMine ? '1' : '0');
+      this.setAttribute('aria-pressed', S.showMine ? 'true' : 'false');
+      applyFilters(false);
+    });
+    $('btnSolo').addEventListener('click', function () {
+      S.solo = !S.solo;
+      this.classList.toggle('on', S.solo);
+      this.setAttribute('data-on', S.solo ? '1' : '0');
+      this.setAttribute('aria-pressed', S.solo ? 'true' : 'false');
+      applyFilters(false);
+    });
+    $('btnReset').addEventListener('click', resetAll);
+
+    $('floorBar').addEventListener('click', function (ev) {
+      var b = ev.target.closest ? ev.target.closest('button[data-floor]') : null;
+      if (b) setFloor(b);
+    });
+    $('selDong').addEventListener('change', function () {
+      S.dong = this.value || '';
+      applyFilters({ fit: !!S.dong });
+    });
+    $('selType').addEventListener('change', function () { S.type = this.value || ''; applyFilters(false); });
+    $('selTrade').addEventListener('change', function () { S.trade = this.value || ''; applyFilters(false); });
+    $('selRealtor').addEventListener('change', function () { S.realtor = this.value || ''; applyFilters(false); });
+    $('realtorKw').addEventListener('input', function () {
+      S.realtorKw = String(this.value || '').trim().toLowerCase();
+      applyFilters(false);
+    });
+  }
+
+  function fillSelects() {
+    var byD = {}, byR = {};
+    for (var i = 0; i < ALL.length; i++) {
+      var x = ALL[i];
+      if (x.d) byD[x.d] = (byD[x.d] || 0) + 1;
+      if (x.kind === 'c' && x.r) byR[x.r] = (byR[x.r] || 0) + 1;
+    }
+    var selD = $('selDong');
+    Object.keys(byD).sort(function (a, b) { return byD[b] - byD[a] || a.localeCompare(b); })
+      .forEach(function (d) {
+        var o = document.createElement('option');
+        o.value = d; o.textContent = d + ' (' + byD[d] + ')';
+        selD.appendChild(o);
+      });
+    var selR = $('selRealtor');
+    Object.keys(byR).sort(function (a, b) { return byR[b] - byR[a] || a.localeCompare(b); })
+      .forEach(function (r) {
+        var o = document.createElement('option');
+        o.value = r; o.textContent = r + ' (' + byR[r] + ')';
+        selR.appendChild(o);
+      });
+  }
+
+  function showLoadError(msg, link) {
+    var box = $('loading');
+    box.hidden = false;
+    box.innerHTML = '<div>' + esc(msg) + '</div>' +
+      (link ? '<div style="margin-top:6px"><a href="' + esc(link) + '">다시 로그인하기</a></div>' : '');
+  }
+
+  function onData(d) {
+    DATA.compCols = d.comp_cols || [];
+    DATA.mineCols = d.mine_cols || [];
+    DATA.comp = (d.comp || []).map(prepComp);
+    DATA.mine = (d.mine || []).map(prepMine);
+    ALL = DATA.comp.concat(DATA.mine);
+    fillSelects();
+    $('loading').hidden = true;
+    applyFilters({ fit: true });
+  }
+
+  function init() {
+    if (typeof L === 'undefined') {
+      showLoadError('지도 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.');
+      return;
+    }
+    MAPBOX.map = L.map('map', {
+      center: [37.505, 127.105], zoom: 14,
+      zoomControl: true, attributionControl: true
+    });
+    var carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19, subdomains: 'abcd',
+      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    });
+    var osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '&copy; OpenStreetMap'
+    });
+    carto.addTo(MAPBOX.map);
+    L.control.layers({ '🧭 밝은 도로 지도': carto, '🗺️ OpenStreetMap': osm }, null, {
+      collapsed: (window.innerWidth || 800) < 720, position: 'topright'
+    }).addTo(MAPBOX.map);
+    MAPBOX.layer = L.layerGroup().addTo(MAPBOX.map);
+    MAPBOX.map.on('moveend zoomend', drawVisible);
+    MAPBOX.map.on('popupopen', function () {
+      // 팝업이 열릴 때 Leaflet 이 크기를 다시 재도록(글자 크기·줄바꿈)
+      setTimeout(function () { MAPBOX.map.invalidateSize(); }, 50);
+    });
+    bindControls();
+
+    fetch('/api/map-listings', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+      .then(function (r) {
+        if (r.status === 401) { showLoadError('로그인이 필요합니다.', '/login?next=/map'); throw new Error('auth'); }
+        if (!r.ok) { throw new Error('자료를 불러오지 못했습니다 (' + r.status + ')'); }
+        return r.json();
+      })
+      .then(function (d) {
+        if (!d || d.ok !== true) throw new Error((d && d.error) || '자료를 불러오지 못했습니다');
+        onData(d);
+      })
+      .catch(function (e) {
+        if (e && e.message === 'auth') return;
+        showLoadError((e && e.message) || '자료를 불러오지 못했습니다. 잠시 후 새로고침해 주세요.');
+      });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>

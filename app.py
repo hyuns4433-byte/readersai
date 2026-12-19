@@ -13,6 +13,7 @@
 
 import io
 import base64
+import gzip
 import hashlib
 import hmac
 import json
@@ -86,6 +87,41 @@ def _secret_key():
 
 
 app.secret_key = _secret_key()
+
+_GZIP_TYPES = ("application/json", "text/html", "text/css", "application/javascript", "text/javascript")
+
+
+@app.after_request
+def _gzip_response(resp):
+    """글자 응답(JSON·HTML 등)을 gzip 으로 줄여 보낸다.
+
+    임장지도 자료가 1MB 를 넘어 휴대폰에서 느리므로, 브라우저가 gzip 을 받겠다고 하면
+    약 1/4 크기로 압축해 보낸다. 파일 내려받기(엑셀·PDF)처럼 그대로 흘려보내는 응답은 건드리지 않는다.
+    """
+    try:
+        if resp.status_code != 200 or resp.direct_passthrough:
+            return resp
+        if "gzip" not in (request.headers.get("Accept-Encoding") or "").lower():
+            return resp
+        if resp.headers.get("Content-Encoding"):
+            return resp
+        mt = (resp.mimetype or "").lower()
+        if mt not in _GZIP_TYPES and not mt.endswith("+json"):
+            return resp
+        data = resp.get_data()
+        if len(data) < 800:
+            return resp
+        gz = gzip.compress(data, 5)
+        if len(gz) >= len(data):
+            return resp
+        resp.set_data(gz)
+        resp.headers["Content-Encoding"] = "gzip"
+        resp.headers["Content-Length"] = str(len(gz))
+        resp.headers["Vary"] = "Accept-Encoding"
+    except Exception:
+        pass
+    return resp
+
 app.config.update(
     SESSION_COOKIE_NAME="leaders_session",
     SESSION_COOKIE_HTTPONLY=True,
@@ -359,6 +395,7 @@ SCHEMA_SQLITE = [
         note TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
         gone_date TEXT NOT NULL DEFAULT '',
+        lat REAL, lng REAL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)""",
@@ -473,6 +510,7 @@ SCHEMA_PG = [
         note TEXT NOT NULL DEFAULT '',
         source_url TEXT NOT NULL DEFAULT '',
         gone_date TEXT NOT NULL DEFAULT '',
+        lat DOUBLE PRECISION, lng DOUBLE PRECISION,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)""",
@@ -580,12 +618,27 @@ def _add_column(table, col):
         app.logger.warning("%s.%s 마이그레이션 건너뜀: %s", table, col, e)
 
 
+def _add_column_real(table, col):
+    """운영 중인 DB에 숫자 칸(내 매물 좌표 lat·lng)을 하나 붙인다(이미 있으면 건너뛴다)."""
+    try:
+        if USE_PG:
+            x(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} DOUBLE PRECISION")
+        else:
+            have = {r["name"] for r in q(f"PRAGMA table_info({table})")}
+            if col not in have:
+                x(f"ALTER TABLE {table} ADD COLUMN {col} REAL")
+    except Exception as e:  # 이미 있거나 권한이 없어도 서비스는 뜨게 둔다
+        app.logger.warning("%s.%s 마이그레이션 건너뜀: %s", table, col, e)
+
+
 def migrate_listings():
     """이미 운영 중인 DB에 새 칸(임대인·임차인·전화·권리금·간략 메모·엘리베이터)을 자동으로 붙인다."""
     for col in ("landlord", "landlord_phone", "tenant", "tenant_phone", "key_money", "note"):
         _add_column("listings", col)
     _add_column("listings", "elevator")
     _add_column("listings", "gone_date")   # '노출종료'로 표시한 날 (30일 뒤 정리 기준)
+    _add_column_real("listings", "lat")    # 임장지도 핀 좌표 (지번 주소로 지오코딩)
+    _add_column_real("listings", "lng")
     _add_column("competitors", "elevator")
 
 
@@ -862,6 +915,8 @@ def row_dict(r):
         "source_url": r["source_url"],
         "article_no": article_no_text(r["source_url"]),
         "gone_date": (r.get("gone_date") or ""),
+        "lat": as_float(r.get("lat")),
+        "lng": as_float(r.get("lng")),
         "created_at": r["created_at"],
         "updated_at": r["updated_at"],
     }
@@ -1071,7 +1126,7 @@ def logout():
 
 
 LISTING_NEW_COLS = ("landlord", "landlord_phone", "tenant", "tenant_phone", "key_money", "note",
-                    "elevator", "gone_date")
+                    "elevator", "gone_date", "lat", "lng")
 
 
 def listing_columns():
@@ -9109,6 +9164,245 @@ def photo_page():
     return render_template("photo.html", admin=is_admin(),
                            photos_max=SHARE_MAX_PHOTOS,
                            photo_max_kb=int(SHARE_PHOTO_MAX_BYTES / 1024))
+
+
+# ---------------------------------------------------------------- 🗺️ 임장지도
+#
+# 경쟁 매물(최근 30일 병합·노출중·좌표 있음)과 내 매물(노출종료 제외·좌표 있음)을
+# 한 화면 지도에 핀으로 올린다. 화면이 검색·필터를 바로 돌릴 수 있게 전체 목록을
+# 한 번에 내려주고(`/api/map-listings`), 내 매물 좌표는 지번 주소로 지오코딩해
+# `POST /api/map/coords` 로 채운다.
+
+MAP_TYPE_MAP = {"상가점포": "상가", "빌딩": "건물", "빌라": "건물"}
+MAP_TRADE_MAP = {"단기임대": "월세"}
+MAP_COORD_BOX = (37.4, 37.6, 127.0, 127.2)   # 송파구 일대(위도·경도) — 밖의 좌표는 핀으로 쓰지 않는다
+# 경쟁 매물 지도용 칸(배열로 내려 크기를 줄인다). 기존 comp_item 의 짧은 이름을 따른다.
+MAP_COMP_COLS = ["n", "r", "d", "a", "la", "ln", "t", "tr", "p", "dp", "rt", "py",
+                 "f", "el", "so", "sn", "s"]
+MAP_MINE_COLS = ["id", "n", "name", "a", "d", "la", "ln", "t", "tr", "p", "dp", "rt", "py",
+                 "f", "el", "r", "sn", "s"]
+_MAP_EOK_RE = re.compile(r"(\d[\d,]*)\s*억")
+_MAP_AMT_RE = re.compile(r"^(?:\d[\d,]*\s*억(?:\s*[\d,]+)?|\d[\d,]*)")
+
+
+def _map_coord(v):
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        return None
+    return n
+
+
+def _map_valid_coord(lat, lng):
+    """송파구 일대에서 지도에 찍을 수 있는 좌표인지(0·바깥 좌표는 뺀다)."""
+    la, ln = _map_coord(lat), _map_coord(lng)
+    if la is None or ln is None:
+        return False
+    return MAP_COORD_BOX[0] <= la <= MAP_COORD_BOX[1] and MAP_COORD_BOX[2] <= ln <= MAP_COORD_BOX[3]
+
+
+def _map_manwon(text):
+    """금액 글자 → 만원 숫자. '2억 5,000' → 25000 · '1,893억' → 18,930,000 · '3,000' → 3000."""
+    s = str(text or "").strip()
+    if not s.replace(",", "").strip():
+        return None
+    total, found, rest = 0.0, False, s
+    m = _MAP_EOK_RE.search(s)
+    if m:
+        try:
+            total += float(m.group(1).replace(",", "")) * 10000
+            found = True
+        except ValueError:
+            pass
+        rest = s[m.end():]
+    m2 = re.search(r"(\d[\d,]*)", rest)
+    if m2:
+        try:
+            total += float(m2.group(1).replace(",", ""))
+            found = True
+        except ValueError:
+            pass
+    return total if found else None
+
+
+def _map_price(price):
+    """가격 글자 → (보증금/매매가 만원, 월세 만원, 깔끔한 표시 글자).
+
+    네이버 자료에는 가격 뒤에 건물설명이 붙어 있는 줄이 있다('3,000/230사무실2017.04…').
+    금액처럼 생긴 앞부분만 남기고, 억 단위가 섞인 월세('13억 8,000/1억 690')도 숫자로 바꾼다.
+    """
+    p = str(price or "").strip()
+    if not p:
+        return None, 0, ""
+    cut = p.find("/")
+    if cut >= 0:
+        left_raw, right_raw = p[:cut].strip(), p[cut + 1:].strip()
+        ml = _MAP_AMT_RE.match(left_raw)
+        left = ml.group(0).strip() if ml else left_raw
+        mr = _MAP_AMT_RE.match(right_raw)
+        right = mr.group(0).strip() if mr else ""
+        text = (left + "/" + right) if right else left
+    else:
+        left_raw = p
+        ml = _MAP_AMT_RE.match(left_raw)
+        left = ml.group(0).strip() if ml else left_raw
+        right = ""
+        text = left
+    dp = _map_manwon(left)
+    rt = _map_manwon(right) if right else 0
+    return dp, (rt or 0), clean(text, 60)
+
+
+def _map_type(t):
+    t = clean(t, 20)
+    return MAP_TYPE_MAP.get(t, t)
+
+
+def _map_trade(tr):
+    tr = clean(tr, 10)
+    return MAP_TRADE_MAP.get(tr, tr)
+
+
+def map_listing_payload():
+    """🗺️ 임장지도에 올릴 활성 매물 — 경쟁 매물(좌표 있음) + 내 매물(좌표 있음)."""
+    out = {
+        "comp_cols": MAP_COMP_COLS, "comp": [],
+        "mine_cols": MAP_MINE_COLS, "mine": [],
+        "comp_total": 0, "comp_geo": 0, "mine_total": 0, "mine_geo": 0,
+    }
+    scounts = solo_counts()
+
+    # ── 경쟁 매물: 최근 30일을 매물번호로 합친 것 중 노출중만
+    cte, cparams, _cutoff = _comp_recent_cte()
+    comp_rows = []
+    if cte:
+        try:
+            comp_rows = q(
+                cte + "SELECT * FROM dedup WHERE rn=1 "
+                "ORDER BY snap_date DESC, LENGTH(article_no) DESC, article_no DESC, id DESC",
+                cparams,
+            )
+        except Exception:
+            app.logger.exception("임장지도 경쟁 매물 조회 실패")
+            comp_rows = []
+    for r in comp_rows:
+        if str(r.get("status") or COMP_STATUS_ON) == COMP_STATUS_GONE:
+            continue
+        out["comp_total"] += 1
+        la, ln = _map_coord(r.get("lat")), _map_coord(r.get("lng"))
+        if not _map_valid_coord(la, ln):
+            continue
+        ad = clean(r.get("addr"), 160)
+        dg = clean(r.get("dong"), 20)
+        no = clean(r.get("article_no"), 40) or article_no_text(r.get("source_url"))
+        keys = _solo_keys(dg, ad, la, ln)
+        sn = int(scounts.get(keys[0], 0)) if keys else 0
+        so = comp_solo(ad, dg, r.get("status"), scounts, la, ln)
+        dp, rt, ptxt = _map_price(r.get("price"))
+        py = as_float(r.get("pyeong"))
+        if py is None:
+            area = as_float(r.get("area_excl"))
+            py = round(area / PYEONG, 1) if area else None
+        memo = clean(r.get("memo"), 160)
+        item = {
+            "n": no, "r": clean(r.get("realtor"), 80), "d": dg, "a": ad,
+            "la": round(la, 7), "ln": round(ln, 7),
+            "t": _map_type(r.get("type") or r.get("btype")),
+            "tr": _map_trade(r.get("trade")),
+            "p": ptxt, "dp": dp, "rt": rt, "py": py,
+            "f": clean(r.get("floor"), 20),
+            "el": norm_elevator(r.get("elevator")) or elevator_from_text(r.get("memo") or ""),
+            "so": so, "sn": max(sn, 1), "s": memo,
+        }
+        out["comp"].append([item[k] for k in MAP_COMP_COLS])
+    out["comp_geo"] = len(out["comp"])
+
+    # ── 내 매물: 노출종료 빼고, 좌표가 있는 것만
+    try:
+        lrows = q("SELECT * FROM listings")
+    except Exception:
+        app.logger.exception("임장지도 내 매물 조회 실패")
+        lrows = []
+    for r in lrows:
+        if str(r.get("status") or "") == LISTING_STATUS_GONE:
+            continue
+        out["mine_total"] += 1
+        la, ln = _map_coord(r.get("lat")), _map_coord(r.get("lng"))
+        if not _map_valid_coord(la, ln):
+            continue
+        dg = clean(r.get("dong"), 20)
+        ad = clean(r.get("addr"), 120)
+        no = article_no_text(r.get("source_url"))
+        keys = _solo_keys(dg, ad)
+        sn = int(scounts.get(keys[0], 0)) if keys else 0
+        dp, rt, ptxt = _map_price(r.get("price"))
+        item = {
+            "id": r.get("id"), "n": no,
+            "name": clean(r.get("name"), 80), "a": ad, "d": dg,
+            "la": round(la, 7), "ln": round(ln, 7),
+            "t": _map_type(r.get("type")), "tr": _map_trade(r.get("trade")),
+            "p": ptxt, "dp": dp, "rt": rt, "py": as_float(r.get("pyeong")),
+            "f": clean(r.get("floor"), 20), "el": norm_elevator(r.get("elevator")),
+            "r": "리더스부동산", "sn": max(sn, 1), "s": clean(r.get("memo"), 200),
+        }
+        out["mine"].append([item[k] for k in MAP_MINE_COLS])
+    out["mine_geo"] = len(out["mine"])
+    return out
+
+
+@app.get("/map")
+def map_page():
+    """🗺️ 임장지도 — 경쟁 매물·내 매물을 한 지도에서 검색·필터·팝업으로 본다(로그인 필요)."""
+    init_db()
+    return render_template("map.html", admin=is_admin())
+
+
+@app.get("/api/map-listings")
+def map_listings():
+    init_db()
+    return jsonify(ok=True, **map_listing_payload())
+
+
+@app.post("/api/map/coords")
+def map_coords_save():
+    """내 매물 좌표(lat·lng) 저장 — 지번 주소로 지오코딩한 좌표를 한 번에 넣는다.
+
+    본문: {"items": [{"id": 371, "lat": 37.5058, "lng": 127.0989}, ...]}
+    송파구 일대 밖 좌표·없는 id 는 건너뛰고, 남은(좌표 없는 활성 매물) 건수를 함께 돌려준다.
+    """
+    init_db()
+    d = request.get_json(silent=True) or {}
+    items = d.get("items")
+    if not isinstance(items, list) or not items:
+        return jsonify(ok=False, error="items가 비어 있습니다."), 400
+    if len(items) > 2000:
+        return jsonify(ok=False, error="한 번에 2000건까지 저장합니다."), 400
+    have = {r["id"] for r in q("SELECT id FROM listings")}
+    upd, skipped = [], []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        try:
+            lid = int(it.get("id"))
+        except (TypeError, ValueError):
+            skipped.append(it.get("id"))
+            continue
+        la, ln = _map_coord(it.get("lat")), _map_coord(it.get("lng"))
+        if lid not in have or not _map_valid_coord(la, ln):
+            skipped.append(lid if lid in have else it.get("id"))
+            continue
+        upd.append((round(la, 7), round(ln, 7), lid))
+    updated = 0
+    with tx():
+        for la, ln, lid in upd:
+            updated += x("UPDATE listings SET lat=?, lng=? WHERE id=?", (la, ln, lid))
+    rows = q("SELECT status, lat, lng FROM listings")
+    remaining = sum(
+        1 for r in rows
+        if str(r.get("status") or "") != LISTING_STATUS_GONE and not _map_valid_coord(r.get("lat"), r.get("lng"))
+    )
+    return jsonify(ok=True, requested=len(items), updated=updated,
+                   skipped=skipped[:50], remaining=remaining, synced_at=now_iso())
 
 
 # ---------------------------------------------------------------- 실행
