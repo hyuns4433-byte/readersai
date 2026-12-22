@@ -2079,9 +2079,9 @@ def create_share():
     days = max(0, min(days, SHARE_EXPIRE_MAX_DAYS))
     expires_at = ("" if days == 0 else
                   (datetime.now(KST) + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S"))
-    hv = d.get("hide_exact_addr", True)
+    hv = d.get("hide_exact_addr", False)
     if hv is None:
-        hide = True
+        hide = False
     elif isinstance(hv, str):
         hide = hv.strip().lower() not in ("", "0", "false", "no", "off", "n")
     else:

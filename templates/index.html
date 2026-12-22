@@ -1444,7 +1444,7 @@
       </div>
       <div class="fld">
         <label>손님에게 보이는 범위</label>
-        <label class="chk"><input id="shareHide" type="checkbox" checked> 상세 번지수 가리기 <em>권장</em></label>
+        <label class="chk"><input id="shareHide" type="checkbox"> 상세 번지수 가리기 <em>필요시</em></label>
       </div>
     </div>
     <div class="hint">0일이면 기간 제한 없이 열립니다. 번지수를 가리면 주소의 지번이 '일대'로 바뀌고, 지도 핀도 동네 블록 기준으로 옮겨 보입니다. 우리 매물의 '네이버 광고 보기' 버튼은 번지 가리기가 켜져 있어도 상세 화면에 표시되며, 타 부동산(공동중개) 매물 링크는 우회 계약 방지를 위해 숨겨집니다.</div>
@@ -6463,7 +6463,7 @@
     if ($("shareClient")) $("shareClient").value = "";
     if ($("sharePin")) $("sharePin").value = "";
     if ($("shareDays")) $("shareDays").value = "14";
-    if ($("shareHide")) $("shareHide").checked = true;
+    if ($("shareHide")) $("shareHide").checked = false;
     resetShareCards();
     resetShareLayout();
     renderSharePhotos();
@@ -6487,7 +6487,7 @@
       client_name: $("shareClient") ? $("shareClient").value.trim() : "",
       pin: $("sharePin") ? $("sharePin").value.trim() : "",
       expires_days: days === "" ? 14 : Math.max(0, Math.min(365, Number(days) || 0)),
-      hide_exact_addr: $("shareHide") ? $("shareHide").checked : true,
+      hide_exact_addr: $("shareHide") ? $("shareHide").checked : false,
       cards: selectedShareCards(),
       layout: selectedShareLayout(),
       items: Array.from(PICKED.entries()).map(function(e){
@@ -6626,11 +6626,15 @@
     $("shareNative").addEventListener("click", async function(){
       if (!lastShareUrl || !navigator.share) return;
       try {
-        await navigator.share({
+        var shareText = lastShareKakao || "";
+        var shareData = {
           title: $("shareTitle").value.trim() || "리더스 홈 추천 매물",
-          text: lastShareKakao || undefined,
-          url: lastShareUrl
-        });
+          text: shareText || undefined
+        };
+        if (!shareText || shareText.indexOf(lastShareUrl) === -1) {
+          shareData.url = lastShareUrl;
+        }
+        await navigator.share(shareData);
       } catch(e){}
     });
   }

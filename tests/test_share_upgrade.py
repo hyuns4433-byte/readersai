@@ -104,13 +104,15 @@ def main():
     admin = leaders.app.test_client()
     login(admin)
 
-    print("[1] 예전 방식({title, items}) 그대로 — 기본값은 14일·번지 가리기·비밀번호 없음")
-    j = make_share(admin, title="방이동·석촌동 추천 상가")
+    print("[1] 예전 방식({title, items}) 그대로 — 기본값은 14일·번지 공개(필요시 가림)·비밀번호 없음")
+    j_def = make_share(admin, title="기본값 확인")
+    check(j_def["hide_exact_addr"] is False, "기본으로 상세 번지수 가리기 꺼짐(주소 공개)")
+    j = make_share(admin, title="방이동·석촌동 추천 상가", hide_exact_addr=True)
     sid = j["id"]
     check(j["count"] == 2, "건수 2")
     check(j["url"].endswith(f"/s/{sid}"), "url 이 /s/<id>")
     check(j["has_pin"] is False, "비밀번호 없음")
-    check(j["hide_exact_addr"] is True, "기본으로 상세 번지수 가리기 켜짐")
+    check(j["hide_exact_addr"] is True, "필요시 번지수 가리기 켜짐")
     check(bool(j["expires_at"]), f"만료일 자동 지정 ({j['expires_at'][:10]})")
     check(j["url"] in j["kakao_text"] and "리더스부동산" in j["kakao_text"],
           "카톡 브리핑 문구에 링크·상호")
@@ -198,7 +200,7 @@ def main():
     code4b, body4b = page(guest, sid4)
     check("석촌동" not in body4b, "틀린 뒤에도 잠김")
     r = guest.post(f"/s/{sid4}/unlock", data={"pin": "1234"}, follow_redirects=True)
-    check(r.status_code == 200 and "석촌동 일대" in r.get_data(as_text=True),
+    check(r.status_code == 200 and "석촌동 274-2" in r.get_data(as_text=True),
           "맞는 비밀번호 → 브리핑 열림")
     r = guest.post(f"/s/{sid4}/react", json={"idx": 1, "action": "want", "value": True})
     check(r.status_code == 200, "열린 뒤에는 반응을 남길 수 있다")
@@ -240,7 +242,7 @@ def main():
     check(row["view_count"] >= 1 and row["last_viewed_at"], "조회수·마지막 열람 시각")
     check(row["url"].endswith(f"/s/{sid5}"), "목록에 링크 주소")
     check(rows[sid4]["has_pin"] is True, "목록에 비밀번호 여부")
-    check(rows[sid5]["hide_exact_addr"] is True, "목록에 번지 가리기 여부")
+    check(rows[sid5]["hide_exact_addr"] is False, "목록에 번지 가리기 여부")
 
     anon = leaders.app.test_client()
     check(anon.get("/api/shares").status_code == 401, "로그인 없이는 목록 401")
@@ -575,7 +577,7 @@ def main():
     check("1/4층" in body13 and "15.0평(49.6㎡)" in body13 and "엘베 있음" in body13,
           "3줄: 층·전용평수(평+㎡)·엘베")
     check("권리금 3,000" in body13, "3줄: 핵심 태그(권리금)")
-    check('class="cl2">석촌동 일대 1층 상가<' in body13, "2줄: 핵심 위치·제목 한 줄")
+    check('class="cl2">석촌동 274-2 1층 상가<' in body13, "2줄: 핵심 위치·제목 한 줄")
     check("white-space:nowrap" in body13.split(".cl2{")[1].split("}")[0]
           and "text-overflow:ellipsis" in body13.split(".cl2{")[1].split("}")[0],
           "2줄은 한 줄 말넄임")
@@ -703,7 +705,7 @@ def main():
     codet, bodyt = page(leaders.app.test_client(), j14t["id"])
     check(codet == 200 and "data:image/jpeg;base64," in bodyt, "thumb 한 장으로 보내도 사진으로 담는다")
 
-    j14h = make_share(admin, title="사진 가림", items=[dict(ITEMS13[0], photos=[TINY_JPEG])])
+    j14h = make_share(admin, title="사진 가림", items=[dict(ITEMS13[0], photos=[TINY_JPEG])], hide_exact_addr=True)
     codeh, bodyh = page(leaders.app.test_client(), j14h["id"])
     check(codeh == 200 and "data:image/jpeg;base64," in bodyh and "274-2" not in bodyh,
           "번지 가림 링크에서도 사진은 보이고 지번은 그대로 가린다")
