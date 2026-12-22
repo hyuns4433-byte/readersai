@@ -416,6 +416,7 @@
   .cprice{font-size:16px; font-weight:800; color:var(--navy); letter-spacing:-.3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .ctype{flex:0 0 auto; font-size:13px; font-weight:800; color:#39404F; background:var(--chip); border:1px solid var(--line); border-radius:6px; padding:1px 6px}
   .cl2{display:block; font-size:14px; font-weight:700; color:#333A48; line-height:1.45; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:3px}
+  .clines .caddr{display:block; margin:1px 0 0; font-size:13px; font-weight:700; color:var(--muted); line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .cl3{display:flex; flex-wrap:wrap; align-items:center; gap:3px 5px; min-width:0; margin-top:3px; font-size:13px; font-weight:700; color:var(--muted); line-height:1.4; white-space:nowrap; overflow:hidden}
   .cl3 i{font-style:normal; color:#B9BFCC}
   .cchip{flex:0 0 auto; font-size:13px; font-weight:800; color:#5E4B22; background:#FBF7EE; border:1px solid #EFE4CC; border-radius:5px; padding:0 5px}
@@ -658,6 +659,7 @@
                 {% if it.type %}<span class="ctype">{{ it.type }}</span>{% endif %}
               </span>
               <span class="cl2">{{ it.name or it.addr or '추천 매물' }}</span>
+              {% if it.addr and it.name and it.addr != it.name %}<span class="caddr">{{ it.addr }}</span>{% endif %}
               <span class="cl3">
                 {% for s in specs %}<span>{{ s }}</span>{% if not loop.last %}<i>·</i>{% endif %}{% endfor %}
                 {% if it.key_money %}{% if specs %}<i>·</i>{% endif %}<span class="cchip">권리금 {{ it.key_money }}</span>{% endif %}

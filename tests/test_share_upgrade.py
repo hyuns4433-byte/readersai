@@ -852,6 +852,62 @@ def main():
     check(hz["columns"]["ok"] is True and "table.property_photos" not in hz["columns"]["missing"],
           "healthz가 property_photos 표를 확인한다")
 
+    print("[18] 컴팩트형 주소 표시 — 이름이 있어도 요약·펼침에 주소(가림 여부 그대로)")
+    ITEMS18 = [
+        {"mine": True, "name": "석촌동 274-2 1층 상가", "addr": "송파구 석촌동 274-2",
+         "dong": "석촌동", "type": "상가", "trade": "월세", "price": "2,000/150",
+         "pyeong": 15.0, "floor": "1/4", "memo": "대로변 코너. 주차 1대.",
+         "lat": 37.5015, "lng": 127.0960},
+        {"mine": False, "name": "방이동 122-17 3룸", "addr": "송파구 방이동 122-17",
+         "dong": "방이동", "type": "사무실", "trade": "매매", "price": "12억",
+         "area_excl": 99.0, "floor": "3/5", "lat": 37.5110, "lng": 127.1170},
+    ]
+
+    def row_of(body, idx):
+        return body.split(f'<article class="crow" data-idx="{idx}"')[1].split("</article>")[0]
+
+    # ① 번지 가리기를 끈 컴팩트 링크 — 전체 주소가 요약 줄과 펼침 맨 위에 보인다
+    j18 = make_share(admin, title="컴팩트 주소", items=ITEMS18, hide_exact_addr=False)
+    check(j18["layout"] == "compact", "컴팩트형 링크")
+    code18, body18 = page(leaders.app.test_client(), j18["id"])
+    check(code18 == 200, f"컴팩트 주소 화면 {code18}")
+    r18 = row_of(body18, 1)
+    check('class="cl2">석촌동 274-2 1층 상가<' in r18, "요약 물건명 줄은 그대로")
+    check('<span class="caddr">송파구 석촌동 274-2</span>' in r18,
+          "요약 물건명 아래 주소 줄에 전체 주소(가리기 끔)")
+    check('<p class="caddr">📍 송파구 석촌동 274-2</p>' in r18,
+          "펼침 맨 위 주소 줄에 전체 주소(가리기 끔)")
+    check('<span class="caddr">송파구 방이동 122-17</span>' in row_of(body18, 2),
+          "2번 매물도 주소 줄이 보인다")
+    check('.clines .caddr{' in body18 and '.caddr{margin:10px 0 0' in body18,
+          "요약 주소 줄(.clines .caddr)·펼침 주소 줄(.caddr) 스타일이 있다")
+
+    # ② 번지 가리기를 켠 컴팩트 링크 — 마스킹된 주소만, 실제 번지는 어디에도 없다
+    j18h = make_share(admin, title="컴팩트 주소 가림", items=ITEMS18, hide_exact_addr=True)
+    check(j18h["hide_exact_addr"] is True, "번지 가리기 켜짐")
+    code18h, body18h = page(leaders.app.test_client(), j18h["id"])
+    check(code18h == 200, f"컴팩트 가림 화면 {code18h}")
+    r18h = row_of(body18h, 1)
+    check("274-2" not in body18h and "122-17" not in body18h,
+          "가림 링크에는 실제 번지가 화면 어디에도 없다")
+    check('<span class="caddr">송파구 석촌동 일대</span>' in r18h,
+          "요약 주소 줄에는 마스킹된 주소(석촌동 일대)만")
+    check('<p class="caddr">📍 송파구 석촌동 일대</p>' in r18h,
+          "펼침 주소 줄에도 마스킹된 주소만")
+    check('<span class="caddr">송파구 방이동 일대</span>' in row_of(body18h, 2),
+          "2번 매물 주소도 마스킹된다")
+
+    # ③ 물건명이 없거나 주소와 같으면 주소 줄을 겹쳐 넣지 않는다
+    j18e = make_share(admin, title="컴팩트 주소 겹침", hide_exact_addr=False, items=[
+        {"name": "", "addr": "송파구 잠실동 12-3", "type": "상가", "trade": "월세",
+         "price": "1,000/100", "floor": "1/5"},
+        {"name": "송파구 잠실동 12-3", "addr": "송파구 잠실동 12-3", "type": "상가",
+         "trade": "월세", "price": "1,000/100", "floor": "1/5"},
+    ])
+    _, body18e = page(leaders.app.test_client(), j18e["id"])
+    check('<span class="caddr">' not in body18e, "물건명=주소이거나 비어 있으면 요약 주소 줄을 겹치지 않는다")
+    check(body18e.count('<p class="caddr">') == 2, "펼침 주소 줄은 두 매물 모두 한 번씩")
+
     print("\n모두 통과")
 
 
