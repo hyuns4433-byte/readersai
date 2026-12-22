@@ -6478,7 +6478,7 @@
     $("shareGen").disabled = false;
     $("shareGen").textContent = "링크 생성";
     $("shareActs").hidden = true;
-    $("shareNative").hidden = !navigator.share;
+    $("shareNative").hidden = false;
   }
   /* 브리핑 링크 만들 때 함께 보내는 값 — 고객명·4자리 비밀번호·유효기간·번지 가리기.
      비워 두면 서버 기본값(14일, 번지 가리기 켜짐)으로 만든다. */
@@ -6503,19 +6503,25 @@
       })
     };
   }
-  function shareNativeNow(){
-    if (!lastShareUrl || !navigator.share) return;
+  async function shareNativeNow(){
+    if (!lastShareUrl){
+      toast("먼저 링크를 생성해 주세요.");
+      return;
+    }
+    if (!navigator.share || typeof navigator.share !== "function"){
+      copyText(lastShareKakao || lastShareUrl, "이 화면에서는 공유창을 열 수 없어 카톡 문구를 복사했어요. 카톡에 붙여 넣어 주세요.");
+      return;
+    }
+    var shareText = lastShareKakao || lastShareUrl;
+    var shareTitle = ($("shareTitle") && $("shareTitle").value.trim()) || "리더스 홈 추천 매물";
+    var shareData = { title: shareTitle, text: shareText };
+    if (shareText.indexOf(lastShareUrl) === -1) shareData.url = lastShareUrl;
     try {
-      var shareText = lastShareKakao || "";
-      var shareData = {
-        title: $("shareTitle").value.trim() || "리더스 홈 추천 매물",
-        text: shareText || undefined
-      };
-      if (!shareText || shareText.indexOf(lastShareUrl) === -1) {
-        shareData.url = lastShareUrl;
-      }
-      navigator.share(shareData).catch(function(){});
-    } catch(e){}
+      await navigator.share(shareData);
+    } catch(e){
+      if (e && e.name === "AbortError") return;
+      copyText(lastShareKakao || lastShareUrl, "공유창을 열지 못해 카톡 문구를 복사했어요. 카톡에 붙여 넣어 주세요.");
+    }
   }
   function fillShareResult(j){
     lastShareId = j.id;
@@ -6526,8 +6532,7 @@
     $("shareResult").hidden = false;
     $("shareGen").hidden = true;
     $("shareActs").hidden = false;
-    $("shareNative").hidden = !navigator.share;
-    shareNativeNow();
+    $("shareNative").hidden = false;
   }
   async function createShare(){
     var p = sharePayload();
