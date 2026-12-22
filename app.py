@@ -1869,9 +1869,10 @@ def _share_reactions_for(view_items, reactions):
 def _share_view_items(items, sid, hide):
     """손님에게 보여도 되는 모양으로 다듬은 매물 목록.
 
-    hide가 켜져 있으면 이름·주소·메모의 지번을 '일대'로 바꾸고, 원문 링크(정확한 주소로
-    이어지는 네이버 매물 주소)를 지우고, 좌표를 약 22m 옮긴다(지도에서는 그 자리에
-    반경 50m 원을 그린다). 화면·지도 스크립트에는 이 결과만 넘기므로 원래 값이 남지 않는다.
+    hide가 켜져 있으면 이름·주소·메모의 지번을 '일대'로 바꾸고, 좌표를 약 22m 옮긴다
+    (지도에서는 그 자리에 반경 50m 원을 그린다). 타 부동산(공동중개) 매물의 원문 링크는
+    우회 계약 방지를 위해 항상 지우고, 우리 매물(mine)의 네이버 광고 링크는 상세 화면에
+    표시되도록 유지한다.
     """
     out = []
     for i, it in enumerate(items, 1):
@@ -1882,7 +1883,8 @@ def _share_view_items(items, sid, hide):
         lat, lng = it.get("lat"), it.get("lng")
         if hide:
             name, addr, memo = mask_lot(name), mask_lot(addr), mask_lot(memo)
-            url = ""
+            if not it.get("mine"):
+                url = ""
             lat, lng = _offset_coords(lat, lng, f"{sid}|{i}")
         out.append({
             "idx": i,

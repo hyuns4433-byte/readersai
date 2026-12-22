@@ -128,8 +128,10 @@ def main():
     check("122-17" not in body, "지번 122-17 이 없다")
     check("석촌동 일대" in body, "'석촌동 274-2' → '석촌동 일대'")
     check("방이동 일대 3룸" in body, "'방이동 122-17 3룸' → '방이동 일대 3룸'")
-    check("articleNo=2667402500" not in body and "fin.land.naver.com/articles/2667892878" not in body,
-          "원문 링크(정확한 주소로 이어지는 주소)가 없다")
+    check("articleNo=2667402500" not in body,
+          "타부동산 원문 링크는 번지 가리기 링크에도 없다")
+    check("fin.land.naver.com/articles/2667892878" in body,
+          "우리 매물 네이버 광고 링크는 번지 가리기 링크 상세에도 유지된다")
     check("반경 50m" in body, "지도에 '반경 50m' 안내 문구")
     check("리더스부동산 공인중개사 × 리더스행정사 행정사가 함께 확인한 브리핑" in body,
           "신뢰 배지(두 분 협업) 보임")
@@ -142,7 +144,7 @@ def main():
           "왼쪽 체크박스 + 하단 방문 신청 바로 일원화")
     check('class="rnote"' in body and 'class="rnote-save"' in body, "매물별 메모 칸·저장 버튼은 유지")
     check("이 매물에 궁금한 점을 남겨 주세요" in body, "메모 안내 문구")
-    check("네이버 광고 보기" not in body, "번지를 가린 링크에는 우리 매물 광고 링크도 없다")
+    check("네이버 광고 보기" in body, "번지를 가린 링크에도 우리 매물 광고 링크는 상세에 보인다")
     check("계약·조건 문의는 담당 중개사" in body, "예의 안내문 보임")
 
     pts = map_points(body)
@@ -593,8 +595,7 @@ def main():
     check('class="rbtn' not in body13, "상세에 보고싶어요·패스 버튼이 없다")
     check(body13.count('class="rnote"') == 3, "매물 3건 모두 메모 칸")
     check(body13.count('class="rnote-save"') == 3, "매물 3건 모두 메모 저장 버튼")
-    check("네이버 광고 보기" not in body13 and "원문 보기" not in body13,
-          "번지 가린 링크에는 광고·원문 링크가 없다")
+    check("원문 보기" not in body13, "번지 가린 링크에 '원문 보기' 문구는 없다")
 
     # 하단 고정 바 + 방문 신청 시트 → 기존 피드백 API 로 보낸다
     check('id="pickbar"' in body13 and 'id="pickbar" hidden' in body13, "선택 전에는 숨긴 하단 바")
@@ -789,10 +790,12 @@ def main():
     check("원문 보기" not in body16, "'원문 보기' 대신 '네이버 광고 보기'")
     j16h = make_share(admin, title="광고 링크 가림", items=ITEMS16)
     _, body16h = page(leaders.app.test_client(), j16h["id"])
-    check("네이버 광고 보기" not in body16h and "2667892878" not in body16h,
-          "번지 가리기 링크에는 우리 매물 광고 링크도 없다")
+    check(body16h.count("네이버 광고 보기") == 1 and "2667892878" in body16h,
+          "번지 가리기 링크에도 우리 매물 광고 링크는 상세에 나온다")
+    check("2667402500" not in body16h and "new.land.naver.com" not in body16h,
+          "번지 가리기 링크에서도 타부동산 링크는 숨긴다")
     home16 = admin.get("/").get_data(as_text=True)
-    check("번지 가리기를 끈 링크에서만 나옵니다" in home16, "링크 만들기 창에 광고 버튼 안내")
+    check("번지 가리기가 켜져 있어도 상세 화면에 표시되며" in home16, "링크 만들기 창에 광고 버튼 안내")
     j16L = make_share(admin, title="광고 링크 큰글씨", items=ITEMS16, hide_exact_addr=False, layout="large")
     _, body16L = page(leaders.app.test_client(), j16L["id"])
     check(body16L.count("네이버 광고 보기") == 1 and "2667402500" not in body16L,
