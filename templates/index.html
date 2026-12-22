@@ -1921,7 +1921,8 @@
         elevator: l.elevator || "",
         source_url: l.source_url || "",
         article_no: l.article_no || "",
-        lat: null, lng: null
+        lat: (l.lat === null || l.lat === undefined || l.lat === "") ? null : l.lat,
+        lng: (l.lng === null || l.lng === undefined || l.lng === "") ? null : l.lng
       }, card, cb.checked);
     });
     head.appendChild(cb);
