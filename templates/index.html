@@ -764,6 +764,7 @@
     border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer;
   }
   .bs-acts button.strong{background:var(--green2); border-color:var(--green2); color:#fff}
+  .bs-acts button.kakao{background:#FEE500; border-color:#F2DA00; color:#191919}
   .bs-acts button.wide{grid-column:1 / -1}
   .bs-acts button[hidden]{display:none}
   .bs-acts button:disabled{opacity:.55; cursor:default}
@@ -1483,10 +1484,10 @@
     </div>
     <div class="err" id="shareErr"></div>
     <div class="bs-acts" id="shareActs" hidden>
+      <button class="kakao wide" id="shareNative" type="button" hidden>카톡 · 공유 보내기</button>
       <button class="strong" id="shareCopy" type="button">링크 복사</button>
       <button id="shareKakaoCopy" type="button">카톡 문구 복사</button>
-      <button id="shareOpen" type="button">링크 열기</button>
-      <button id="shareNative" type="button" hidden>공유하기</button>
+      <button class="wide" id="shareOpen" type="button">링크 열기</button>
     </div>
     <div class="sheet-foot">
       <button class="cancel" id="shareClose" type="button">닫기</button>
@@ -6502,6 +6503,20 @@
       })
     };
   }
+  function shareNativeNow(){
+    if (!lastShareUrl || !navigator.share) return;
+    try {
+      var shareText = lastShareKakao || "";
+      var shareData = {
+        title: $("shareTitle").value.trim() || "리더스 홈 추천 매물",
+        text: shareText || undefined
+      };
+      if (!shareText || shareText.indexOf(lastShareUrl) === -1) {
+        shareData.url = lastShareUrl;
+      }
+      navigator.share(shareData).catch(function(){});
+    } catch(e){}
+  }
   function fillShareResult(j){
     lastShareId = j.id;
     lastShareUrl = j.url;
@@ -6512,6 +6527,7 @@
     $("shareGen").hidden = true;
     $("shareActs").hidden = false;
     $("shareNative").hidden = !navigator.share;
+    shareNativeNow();
   }
   async function createShare(){
     var p = sharePayload();
@@ -6624,19 +6640,8 @@
     });
   }
   if ($("shareNative")){
-    $("shareNative").addEventListener("click", async function(){
-      if (!lastShareUrl || !navigator.share) return;
-      try {
-        var shareText = lastShareKakao || "";
-        var shareData = {
-          title: $("shareTitle").value.trim() || "리더스 홈 추천 매물",
-          text: shareText || undefined
-        };
-        if (!shareText || shareText.indexOf(lastShareUrl) === -1) {
-          shareData.url = lastShareUrl;
-        }
-        await navigator.share(shareData);
-      } catch(e){}
+    $("shareNative").addEventListener("click", function(){
+      shareNativeNow();
     });
   }
 
