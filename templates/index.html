@@ -1484,10 +1484,9 @@
     </div>
     <div class="err" id="shareErr"></div>
     <div class="bs-acts" id="shareActs" hidden>
-      <button class="kakao wide" id="shareNative" type="button" hidden>카톡 · 공유 보내기</button>
-      <button class="strong" id="shareCopy" type="button">링크 복사</button>
-      <button id="shareKakaoCopy" type="button">카톡 문구 복사</button>
-      <button class="wide" id="shareOpen" type="button">링크 열기</button>
+      <button class="kakao wide" id="shareNative" type="button">카톡 문구 복사</button>
+      <button class="strong" id="shareCopy" type="button">링크만 복사</button>
+      <button id="shareOpen" type="button">링크 열기</button>
     </div>
     <div class="sheet-foot">
       <button class="cancel" id="shareClose" type="button">닫기</button>
@@ -6503,25 +6502,12 @@
       })
     };
   }
-  async function shareNativeNow(){
+  function shareNativeNow(){
     if (!lastShareUrl){
       toast("먼저 링크를 생성해 주세요.");
       return;
     }
-    if (!navigator.share || typeof navigator.share !== "function"){
-      copyText(lastShareKakao || lastShareUrl, "이 화면에서는 공유창을 열 수 없어 카톡 문구를 복사했어요. 카톡에 붙여 넣어 주세요.");
-      return;
-    }
-    var shareText = lastShareKakao || lastShareUrl;
-    var shareTitle = ($("shareTitle") && $("shareTitle").value.trim()) || "리더스 홈 추천 매물";
-    var shareData = { title: shareTitle, text: shareText };
-    if (shareText.indexOf(lastShareUrl) === -1) shareData.url = lastShareUrl;
-    try {
-      await navigator.share(shareData);
-    } catch(e){
-      if (e && e.name === "AbortError") return;
-      copyText(lastShareKakao || lastShareUrl, "공유창을 열지 못해 카톡 문구를 복사했어요. 카톡에 붙여 넣어 주세요.");
-    }
+    copyText(lastShareKakao || lastShareUrl, "카톡 문구와 링크를 복사했어요. 카톡에 붙여 넣어 주세요.");
   }
   function fillShareResult(j){
     lastShareId = j.id;
@@ -6549,18 +6535,40 @@
     if (!r.ok || !j.ok) throw new Error(j.error || "링크 생성에 실패했습니다.");
     return j;
   }
+  function fallbackCopy(text, okMsg){
+    var t = document.createElement("textarea");
+    t.value = text;
+    t.setAttribute("readonly", "");
+    t.style.position = "fixed";
+    t.style.top = "0";
+    t.style.left = "0";
+    t.style.opacity = "0";
+    t.style.fontSize = "16px";
+    document.body.appendChild(t);
+    var ok = false;
+    try {
+      t.focus();
+      t.select();
+      if (t.setSelectionRange) t.setSelectionRange(0, t.value.length);
+      ok = document.execCommand("copy");
+    } catch(e){ ok = false; }
+    document.body.removeChild(t);
+    if (ok) toast(okMsg);
+    else toast("복사하지 못했어요. 아래 문구를 길게 눌러 복사해 주세요.");
+    return ok;
+  }
   function copyText(text, okMsg){
     if (!text) return;
     if (navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(text).then(function(){ toast(okMsg); },
-        function(){ toast("길게 눌러 복사해 주세요."); });
-      return;
+      var p;
+      try { p = navigator.clipboard.writeText(text); }
+      catch(e){ fallbackCopy(text, okMsg); return; }
+      if (p && typeof p.then === "function"){
+        p.then(function(){ toast(okMsg); }, function(){ fallbackCopy(text, okMsg); });
+        return;
+      }
     }
-    var t = document.createElement("textarea");
-    t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
-    document.body.appendChild(t); t.select();
-    try { document.execCommand("copy"); toast(okMsg); } catch(e){ toast("길게 눌러 복사해 주세요."); }
-    document.body.removeChild(t);
+    fallbackCopy(text, okMsg);
   }
   shareCardInputs().forEach(function(c){
     c.addEventListener("change", function(){
@@ -6632,11 +6640,6 @@
   if ($("shareCopy")){
     $("shareCopy").addEventListener("click", function(){
       copyText(lastShareUrl, "손님 전용 링크가 복사되었습니다.");
-    });
-  }
-  if ($("shareKakaoCopy")){
-    $("shareKakaoCopy").addEventListener("click", function(){
-      copyText(lastShareKakao || lastShareUrl, "카톡 브리핑 문구가 복사되었습니다.");
     });
   }
   if ($("shareOpen")){
