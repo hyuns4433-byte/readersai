@@ -485,6 +485,58 @@ SCHEMA_SQLITE = [
         pkey TEXT PRIMARY KEY,
         photos TEXT NOT NULL DEFAULT '[]',
         updated_at TEXT NOT NULL DEFAULT '')""",
+    # 임대인 DB — 2026-12-23 황이사 스프레드시트 정리본(928행)을 담는 내부 전용 표.
+    # 전화·현관/호실 비번이 들어 있어 로그인 잠금 안쪽에서만 쓰고, 손님 공유로는 내보내지 않는다.
+    """CREATE TABLE IF NOT EXISTS landlord_records (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        record_key TEXT NOT NULL DEFAULT '',
+        record_id TEXT NOT NULL DEFAULT '',
+        record_date TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL DEFAULT '',
+        dong TEXT NOT NULL DEFAULT '',
+        jibun_raw TEXT NOT NULL DEFAULT '',
+        jibun_norm TEXT NOT NULL DEFAULT '',
+        addr_std TEXT NOT NULL DEFAULT '',
+        floor_unit TEXT NOT NULL DEFAULT '',
+        landlord_name TEXT NOT NULL DEFAULT '',
+        phone1 TEXT NOT NULL DEFAULT '',
+        phone2 TEXT NOT NULL DEFAULT '',
+        tenant_name TEXT NOT NULL DEFAULT '',
+        tenant_phone TEXT NOT NULL DEFAULT '',
+        door_password TEXT NOT NULL DEFAULT '',
+        key_money_raw TEXT NOT NULL DEFAULT '',
+        key_money REAL,
+        deposit_raw TEXT NOT NULL DEFAULT '',
+        deposit REAL,
+        rent_raw TEXT NOT NULL DEFAULT '',
+        rent REAL,
+        maint_raw TEXT NOT NULL DEFAULT '',
+        maint REAL,
+        checked_date TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT '',
+        memo_raw TEXT NOT NULL DEFAULT '',
+        needs_check TEXT NOT NULL DEFAULT 'N',
+        needs_check_reason TEXT NOT NULL DEFAULT '',
+        building_name TEXT NOT NULL DEFAULT '',
+        business_type TEXT NOT NULL DEFAULT '',
+        area_py REAL,
+        area_m2 REAL,
+        area_contract_m2 REAL,
+        ev TEXT NOT NULL DEFAULT '',
+        parking TEXT NOT NULL DEFAULT '',
+        period TEXT NOT NULL DEFAULT '',
+        staff TEXT NOT NULL DEFAULT '',
+        route TEXT NOT NULL DEFAULT '',
+        listing_id INTEGER NOT NULL DEFAULT 0,
+        source TEXT NOT NULL DEFAULT '',
+        orig_sheet TEXT NOT NULL DEFAULT '',
+        orig_row INTEGER,
+        created_at TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT '')""",
+    """CREATE UNIQUE INDEX IF NOT EXISTS ux_landlord_key ON landlord_records(record_key)""",
+    """CREATE INDEX IF NOT EXISTS idx_landlord_addr ON landlord_records(dong, jibun_norm)""",
+    """CREATE INDEX IF NOT EXISTS idx_landlord_date ON landlord_records(record_date)""",
+    """CREATE INDEX IF NOT EXISTS idx_landlord_listing ON landlord_records(listing_id)""",
 ]
 
 SCHEMA_PG = [
@@ -599,6 +651,57 @@ SCHEMA_PG = [
         pkey TEXT PRIMARY KEY,
         photos TEXT NOT NULL DEFAULT '[]',
         updated_at TEXT NOT NULL DEFAULT '')""",
+    # 임대인 DB — 내부 전용 표(전화·현관/호실 비번). 로그인 잠금 안쪽에서만 쓴다.
+    """CREATE TABLE IF NOT EXISTS landlord_records (
+        id SERIAL PRIMARY KEY,
+        record_key TEXT NOT NULL DEFAULT '',
+        record_id TEXT NOT NULL DEFAULT '',
+        record_date TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL DEFAULT '',
+        dong TEXT NOT NULL DEFAULT '',
+        jibun_raw TEXT NOT NULL DEFAULT '',
+        jibun_norm TEXT NOT NULL DEFAULT '',
+        addr_std TEXT NOT NULL DEFAULT '',
+        floor_unit TEXT NOT NULL DEFAULT '',
+        landlord_name TEXT NOT NULL DEFAULT '',
+        phone1 TEXT NOT NULL DEFAULT '',
+        phone2 TEXT NOT NULL DEFAULT '',
+        tenant_name TEXT NOT NULL DEFAULT '',
+        tenant_phone TEXT NOT NULL DEFAULT '',
+        door_password TEXT NOT NULL DEFAULT '',
+        key_money_raw TEXT NOT NULL DEFAULT '',
+        key_money DOUBLE PRECISION,
+        deposit_raw TEXT NOT NULL DEFAULT '',
+        deposit DOUBLE PRECISION,
+        rent_raw TEXT NOT NULL DEFAULT '',
+        rent DOUBLE PRECISION,
+        maint_raw TEXT NOT NULL DEFAULT '',
+        maint DOUBLE PRECISION,
+        checked_date TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT '',
+        memo_raw TEXT NOT NULL DEFAULT '',
+        needs_check TEXT NOT NULL DEFAULT 'N',
+        needs_check_reason TEXT NOT NULL DEFAULT '',
+        building_name TEXT NOT NULL DEFAULT '',
+        business_type TEXT NOT NULL DEFAULT '',
+        area_py DOUBLE PRECISION,
+        area_m2 DOUBLE PRECISION,
+        area_contract_m2 DOUBLE PRECISION,
+        ev TEXT NOT NULL DEFAULT '',
+        parking TEXT NOT NULL DEFAULT '',
+        period TEXT NOT NULL DEFAULT '',
+        staff TEXT NOT NULL DEFAULT '',
+        route TEXT NOT NULL DEFAULT '',
+        listing_id INTEGER NOT NULL DEFAULT 0,
+        source TEXT NOT NULL DEFAULT '',
+        orig_sheet TEXT NOT NULL DEFAULT '',
+        orig_row INTEGER,
+        created_at TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT '')""",
+    """CREATE UNIQUE INDEX IF NOT EXISTS ux_landlord_key ON landlord_records(record_key)""",
+    """CREATE INDEX IF NOT EXISTS idx_landlord_addr ON landlord_records(dong, jibun_norm)""",
+    """CREATE INDEX IF NOT EXISTS idx_landlord_date ON landlord_records(record_date)""",
+    """CREATE INDEX IF NOT EXISTS idx_landlord_listing ON landlord_records(listing_id)""",
 ]
 
 _schema_ready = {"done": False}
@@ -698,6 +801,17 @@ def migrate_aura():
         _add_column("aura", col)
 
 
+def migrate_landlords():
+    """임대인 DB 표(2026-12-23 신설)의 색인을 보장한다(이미 있으면 건너뛴다)."""
+    try:
+        x("CREATE UNIQUE INDEX IF NOT EXISTS ux_landlord_key ON landlord_records(record_key)")
+        x("CREATE INDEX IF NOT EXISTS idx_landlord_addr ON landlord_records(dong, jibun_norm)")
+        x("CREATE INDEX IF NOT EXISTS idx_landlord_date ON landlord_records(record_date)")
+        x("CREATE INDEX IF NOT EXISTS idx_landlord_listing ON landlord_records(listing_id)")
+    except Exception as e:  # 권한이 없어도 서비스는 뜨게 둔다
+        app.logger.warning("landlord_records 색인 마이그레이션 건너뜀: %s", e)
+
+
 def init_db():
     if _schema_ready["done"]:
         return
@@ -712,6 +826,7 @@ def init_db():
         migrate_aura()
         migrate_shares()
         migrate_building_shares()
+        migrate_landlords()
         _schema_ready["done"] = True
     seed_if_empty()
 
@@ -1216,6 +1331,7 @@ HOUSING_NEW_COLS = ("status", "gone_date")
 @app.get("/healthz")
 def healthz():
     try:
+        init_db()
         q("SELECT 1 AS ok")
         cols = listing_columns()
         ccols = competitor_columns()
@@ -1231,7 +1347,7 @@ def healthz():
         missing += [f"building_shares.{c}" for c in BUILDING_SHARE_NEW_COLS
                     if c not in building_share_columns()]
         missing += [f"housing.{c}" for c in HOUSING_NEW_COLS if c not in hcols]
-        missing += [f"table.{t}" for t in ("property_photos",) if not table_exists(t)]
+        missing += [f"table.{t}" for t in ("property_photos", "landlord_records") if not table_exists(t)]
         return jsonify(ok=True, db=("postgres" if USE_PG else "sqlite"), seed=_seed_status,
                        commit=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],
                        excel=excel_ok,
@@ -9429,6 +9545,949 @@ def map_coords_save():
     )
     return jsonify(ok=True, requested=len(items), updated=updated,
                    skipped=skipped[:50], remaining=remaining, synced_at=now_iso())
+
+
+# ---------------------------------------------------------------- 임대인 DB (내부 전용)
+#
+# 2026-12-23 황이사 스프레드시트(사무실 441 · 상가 487 = 928행)를 정리한 표다.
+# 전화번호와 현관/호실 비번이 들어 있어 **로그인 잠금 안쪽(_guard)** 에서만 쓴다.
+# - PUBLIC_ENDPOINTS 에 절대 넣지 않는다.
+# - 손님 공유(/s/, /b/, PDF)는 _share_view_items() 화이트리스트만 내보내므로
+#   landlord·landlord_phone·tenant·tenant_phone·note·door_password 는 나가지 않는다.
+# - 현관/호실 비번은 landlord_records.door_password 와 listings.note(내부 메모)에만 넣고
+#   listings.memo(매물 설명)에는 절대 넣지 않는다. PNU 19자리 코드도 쓰지 않는다.
+# - upsert 키(record_key) = 기록일|구분|동|지번(정규화)|호실/층|내매물ID|원본참조
+#   같은 날 같은 키 → 그 날 행을 갱신. 날짜가 바뀌면 키가 달라져 새 행이 남는다(이력).
+
+LL_KINDS = ("사무실", "상가")
+LL_STATUSES = ("진행", "종료", "보류", "완료", "나감")
+LL_PY_BUCKETS = (("~10평", 0.0, 10.0), ("10~20평", 10.0, 20.0), ("20~40평", 20.0, 40.0),
+                 ("40~70평", 40.0, 70.0), ("70~100평", 70.0, 100.0), ("100평 이상", 100.0, None))
+
+# 내 매물 주소가 도로명일 때 지번으로 바꾸는 표(2026-12-23 카카오맵 지번 확인, 15곳).
+LL_ROAD_MAP = {
+    "서울 송파구 백제고분로33길 34": "석촌동 23-1",
+    "서울 송파구 가락로 155": "송파동 106-15",
+    "서울 송파구 백제고분로 114": "잠실동 294",
+    "서울 송파구 백제고분로 116": "잠실동 294-1",
+    "서울 송파구 백제고분로 395": "송파동 20-2",
+    "서울 송파구 백제고분로34길 3": "석촌동 235-17",
+    "서울 송파구 백제고분로39길 14-17": "석촌동 177-3",
+    "서울 송파구 백제고분로41길 21": "송파동 13-18",
+    "서울 송파구 백제고분로41길 7-15": "송파동 18-11",
+    "서울 송파구 백제고분로45길 30": "송파동 56-2",
+    "서울 송파구 백제고분로45길 32": "송파동 56-7",
+    "서울 송파구 백제고분로7길 16-9": "잠실동 192-2",
+    "서울 송파구 백제고분로7길 8-16": "잠실동 195-9",
+    "서울 송파구 송파대로 391": "석촌동 295-4",
+    "서울 송파구 오금로16길 10-6": "송파동 57-3",
+}
+
+LL_TEXT_FIELDS = (
+    "record_key", "record_id", "record_date", "kind", "dong", "jibun_raw", "jibun_norm",
+    "addr_std", "floor_unit", "landlord_name", "phone1", "phone2", "tenant_name",
+    "tenant_phone", "door_password", "key_money_raw", "deposit_raw", "rent_raw",
+    "maint_raw", "checked_date", "status", "memo_raw", "needs_check",
+    "needs_check_reason", "building_name", "business_type", "ev", "parking",
+    "period", "staff", "route", "source", "orig_sheet",
+)
+LL_NUM_FIELDS = ("key_money", "deposit", "rent", "maint", "area_py", "area_m2",
+                 "area_contract_m2", "orig_row")
+LL_INT_FIELDS = ("listing_id",)
+LL_ALL_FIELDS = LL_TEXT_FIELDS + LL_NUM_FIELDS + LL_INT_FIELDS
+LL_LIMITS = {
+    "record_key": 260, "record_id": 24, "record_date": 10, "kind": 10, "dong": 20,
+    "jibun_raw": 40, "jibun_norm": 40, "addr_std": 60, "floor_unit": 40,
+    "landlord_name": 120, "phone1": 80, "phone2": 80, "tenant_name": 120,
+    "tenant_phone": 80, "door_password": 200, "key_money_raw": 120,
+    "deposit_raw": 60, "rent_raw": 60, "maint_raw": 60, "checked_date": 20,
+    "status": 20, "memo_raw": 400, "needs_check": 4, "needs_check_reason": 120,
+    "building_name": 120, "business_type": 120, "ev": 40, "parking": 60,
+    "period": 40, "staff": 40, "route": 40, "source": 40, "orig_sheet": 20,
+}
+
+# 정리본 CSV의 한국어 머리글 → 표 칸 이름
+LL_CSV_MAP = {
+    "기록일": "record_date", "기록ID": "record_id", "구분": "kind", "동": "dong",
+    "지번(원본)": "jibun_raw", "지번(정규화)": "jibun_norm", "주소(표준)": "addr_std",
+    "호실/층": "floor_unit", "임대인명": "landlord_name", "연락처1": "phone1",
+    "연락처2": "phone2", "임차인명": "tenant_name", "임차인연락처": "tenant_phone",
+    "현관/호실비번(내부전용)": "door_password", "권리금": "key_money_raw",
+    "확인일": "checked_date", "상태": "status", "원본메모": "memo_raw",
+    "확인필요": "needs_check", "확인필요사유": "needs_check_reason",
+    "건물명": "building_name", "업종": "business_type", "전용(평)": "area_py",
+    "전용(㎡)": "area_m2", "보증금(만원)": "deposit_raw", "월세(만원)": "rent_raw",
+    "관리비(만원)": "maint_raw", "권리금(만원)": "key_money", "EV": "ev",
+    "주차": "parking", "기간": "period", "담당": "staff", "경로": "route",
+    "원본시트": "orig_sheet", "원본행": "orig_row", "내매물ID": "listing_id",
+    "원본키": "record_key",
+}
+
+_LL_JIBUN_RE = re.compile(r"^\s*(산)?\s*0*(\d+)(?:\s*-\s*0*(\d+))?\s*$")
+_LL_AUTO_NOTE_RE = re.compile(r"^\s*\[임대인DB\b")
+
+
+def _ll_today():
+    return datetime.now(KST).strftime("%Y-%m-%d")
+
+
+def _ll_num(v):
+    """숫자 칸 값 — 숫자/숫자 문자열이면 float, 아니면 None."""
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = str(v).replace(",", "").replace("㎡", "").replace("평", "").strip()
+    if not s:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def ll_norm_jibun(raw):
+    """'004-06' → '4-6', '001-00' → '1'. 숫자 지번이 아니면 ''."""
+    s = str(raw if raw is not None else "").strip().replace("–", "-").replace("—", "-")
+    m = _LL_JIBUN_RE.match(s)
+    if not m:
+        return ""
+    san, bun, ji = m.group(1), m.group(2), m.group(3)
+    if ji and ji != "0":
+        return ("산" if san else "") + bun + "-" + ji
+    return ("산" if san else "") + bun
+
+
+def ll_parse_floor_text(hostu):
+    """호실/층 문자열 → 층 숫자(지하=-1, 모르면 None). 매칭의 '층 일치' 판정에 쓴다."""
+    s = str(hostu or "").strip()
+    if not s:
+        return None
+    if re.search(r"지하|^B\d|^b\d|^B$|^b$", s):
+        return -1
+    m = re.search(r"(\d+)\s*층", s)
+    if m:
+        return int(m.group(1))
+    if re.fullmatch(r"\d{1,4}\s*호", s):
+        n = int(re.sub(r"\D", "", s))
+        return n // 100 if n >= 100 else n
+    if re.fullmatch(r"\d{1,4}", s):
+        n = int(s)
+        if n >= 100:
+            return n // 100
+        return n if n <= 30 else None
+    if re.fullmatch(r"(\d+)일부", s):
+        return int(re.fullmatch(r"(\d+)일부", s).group(1))
+    if re.fullmatch(r"(\d+)층\s*\d+호", s):
+        return int(re.match(r"(\d+)", s).group(1))
+    if re.fullmatch(r"\d+\s*F", s, re.I):
+        return int(re.match(r"(\d+)", s).group(1))
+    return None
+
+
+def ll_parse_listing_floor(floor_txt):
+    """'2/5' → 2, 'B1/5' → -1, '4/B1' → 4, '1/4' → 1."""
+    s = str(floor_txt or "").strip()
+    if not s:
+        return None
+    head = s.split("/")[0].strip()
+    if re.match(r"^B\s*(\d*)$", head, re.I):
+        return -1
+    m = re.match(r"^(-?\d+)", head)
+    if m:
+        return int(m.group(1))
+    if "지하" in head:
+        return -1
+    return None
+
+
+def ll_phone_short(p):
+    return re.sub(r"\s+", " ", str(p or "").strip())[:40]
+
+
+def ll_pw_text(pw):
+    """'비번 1358'·'비번0601'·'0909 비번' → '1358'·'0601'·'0909' (내부 메모 표기용)."""
+    s = re.sub(r"\s+", " ", str(pw or "").strip())
+    t = re.sub(r"(비밀번호|비번)", " ", s)
+    t = re.sub(r"\s+", " ", t).strip(" /·-")
+    return t or s
+
+
+def ll_record_key(rec, ref="app"):
+    """upsert 키: 기록일|구분|동|지번(정규화)|호실/층|내매물ID|원본참조."""
+    return "|".join([
+        str(rec.get("record_date") or ""),
+        str(rec.get("kind") or ""),
+        str(rec.get("dong") or ""),
+        str(rec.get("jibun_norm") or ""),
+        str(rec.get("floor_unit") or ""),
+        str(int(rec.get("listing_id") or 0)),
+        str(ref or "app"),
+    ])
+
+
+def _ll_clean(rec):
+    out = {}
+    for k in LL_TEXT_FIELDS:
+        out[k] = clean(rec.get(k), LL_LIMITS.get(k, 120))
+    for k in LL_NUM_FIELDS:
+        out[k] = _ll_num(rec.get(k))
+    for k in LL_INT_FIELDS:
+        v = rec.get(k)
+        try:
+            out[k] = int(float(v)) if str(v if v is not None else "").strip() not in ("", "None") else 0
+        except (TypeError, ValueError):
+            out[k] = 0
+    out["needs_check"] = "Y" if str(out.get("needs_check") or "").strip().upper() == "Y" else "N"
+    if not out["jibun_norm"] and out["jibun_raw"]:
+        out["jibun_norm"] = ll_norm_jibun(out["jibun_raw"])
+    if not out["dong"] and out["addr_std"]:
+        m = re.search(r"([가-힣]{1,5}동)\s*0*(\d+)", out["addr_std"])
+        if m:
+            out["dong"] = m.group(1)
+            if not out["jibun_norm"]:
+                out["jibun_norm"] = ll_norm_jibun(out["addr_std"][m.start(2):])
+    if not out["addr_std"] and out["dong"] and out["jibun_norm"]:
+        out["addr_std"] = (out["dong"] + " " + out["jibun_norm"]).strip()
+    return out
+
+
+def _ll_prepare(rec, today=None):
+    r = _ll_clean(rec)
+    if not r["record_date"]:
+        r["record_date"] = today or _ll_today()
+    if not r["record_key"]:
+        if r["orig_sheet"] and r["orig_row"] is not None:
+            ref = "src:%s:%s" % (r["orig_sheet"], int(r["orig_row"]))
+        else:
+            ref = "app"
+        r["record_key"] = ll_record_key(r, ref)
+    return r
+
+
+def ll_row(r):
+    d = {"id": r.get("id")}
+    for k in LL_ALL_FIELDS:
+        d[k] = r.get(k)
+    for k in LL_NUM_FIELDS:
+        d[k] = as_float(r.get(k)) if r.get(k) is not None else None
+    d["orig_row"] = int(r["orig_row"]) if r.get("orig_row") is not None else None
+    d["listing_id"] = int(r.get("listing_id") or 0)
+    d["created_at"] = r.get("created_at") or ""
+    d["updated_at"] = r.get("updated_at") or ""
+    return d
+
+
+def _ll_select_by_key(key):
+    rows = q("SELECT * FROM landlord_records WHERE record_key=?", (key,))
+    return rows[0] if rows else None
+
+
+def ll_upsert_many(records, today=None):
+    """record_key 기준 upsert — 같은 날 같은 키는 그 행을 갱신, 날짜가 바뀌면 새 행."""
+    now = now_iso()
+    dedup = {}
+    for rec in records:
+        if isinstance(rec, dict):
+            p = _ll_prepare(rec, today)
+            dedup[p["record_key"]] = p
+    prepared = list(dedup.values())
+    existing = {r["record_key"]: r["id"] for r in q("SELECT id, record_key FROM landlord_records")}
+    cols = LL_ALL_FIELDS
+    insert_sql = ("INSERT INTO landlord_records (%s, created_at, updated_at) VALUES (%s)"
+                  % (",".join(cols), ",".join(["?"] * (len(cols) + 2))))
+    update_sql = ("UPDATE landlord_records SET %s, updated_at=? WHERE id=?"
+                  % ",".join(c + "=?" for c in cols))
+    new_rows, upd_rows = [], []
+    inserted = updated = 0
+    with tx():
+        for r in prepared:
+            if r["record_key"] in existing:
+                upd_rows.append(tuple([r[c] for c in cols] + [now, existing[r["record_key"]]]))
+                updated += 1
+            else:
+                new_rows.append(tuple([r[c] for c in cols] + [now, now]))
+                inserted += 1
+        if new_rows:
+            for i in range(0, len(new_rows), 200):
+                x(insert_sql, many=new_rows[i:i + 200])
+        if upd_rows:
+            for i in range(0, len(upd_rows), 200):
+                x(update_sql, many=upd_rows[i:i + 200])
+    return inserted, updated
+
+
+def ll_upsert_one(payload, today=None):
+    r = _ll_prepare(payload, today)
+    now = now_iso()
+    cols = LL_ALL_FIELDS
+    row = _ll_select_by_key(r["record_key"])
+    if row:
+        x("UPDATE landlord_records SET %s, updated_at=? WHERE id=?"
+          % ",".join(c + "=?" for c in cols),
+          tuple([r[c] for c in cols] + [now, row["id"]]))
+        return row["id"], False
+    rid = insert_id(
+        "INSERT INTO landlord_records (%s, created_at, updated_at) VALUES (%s)"
+        % (",".join(cols), ",".join(["?"] * (len(cols) + 2))),
+        tuple([r[c] for c in cols] + [now, now]),
+    )
+    return rid, True
+
+
+def _ll_parse_csv(text):
+    """정리본 CSV(한국어 머리글 37열) → 레코드 목록."""
+    import csv as _csv
+    text = (text or "").lstrip("\ufeff")
+    reader = _csv.DictReader(io.StringIO(text))
+    out = []
+    for row in reader:
+        rec = {}
+        for k, v in row.items():
+            if k is None:
+                continue
+            rec[LL_CSV_MAP.get(k.strip(), k.strip())] = v
+        if any(str(v or "").strip() for v in rec.values()):
+            out.append(rec)
+    return out
+
+
+# ---- 내 매물 ↔ 임대인 DB 대조 (prepare_landlord_db.py 의 같은 규칙을 서버에 옮김) ----
+
+def ll_resolve_addr(listing):
+    """매물 주소 → (동, 지번정규화, 경로). 도로명이면 LL_ROAD_MAP 으로 바꾼다."""
+    a = str(listing.get("addr") or "").strip()
+    m = re.search(r"([가-힣]{1,5}동)\s*0*(\d+)(?:\s*-\s*0*(\d+))?", a)
+    if m:
+        dong, bun, ji = m.group(1), m.group(2), m.group(3)
+        return dong, (bun + "-" + ji if ji and ji != "0" else bun), "지번직접"
+    if a in LL_ROAD_MAP:
+        m2 = re.search(r"([가-힣]{1,5}동)\s*0*(\d+)(?:\s*-\s*0*(\d+))?", LL_ROAD_MAP[a])
+        if m2:
+            dong, bun, ji = m2.group(1), m2.group(2), m2.group(3)
+            return dong, (bun + "-" + ji if ji and ji != "0" else bun), "도로명→지번"
+    return str(listing.get("dong") or "").strip(), "", "변환실패"
+
+
+def ll_match_records(records, listings):
+    """임대인 DB 행 ↔ 내 매물 대조(개인정보 없이 분류와 후보만)."""
+    by_key = {}
+    for r in records:
+        if r.get("dong") and r.get("jibun_norm"):
+            by_key.setdefault((r["dong"], r["jibun_norm"]), []).append(r)
+
+    def has_contact(r):
+        return any(str(r.get(k) or "").strip()
+                   for k in ("phone1", "phone2", "tenant_phone", "landlord_name"))
+
+    out = []
+    for x in listings:
+        dong, jibun, via = ll_resolve_addr(x)
+        recs = by_key.get((dong, jibun), []) if jibun else []
+        recs_contact = [r for r in recs if has_contact(r)]
+        lf = ll_parse_listing_floor(x.get("floor"))
+        floor_exact, floor_unknown, floor_other = [], [], []
+        for r in recs_contact:
+            rf = ll_parse_floor_text(r.get("floor_unit"))
+            if rf is None:
+                floor_unknown.append(r)
+            elif lf is not None and rf == lf:
+                floor_exact.append(r)
+            else:
+                floor_other.append(r)
+        if not recs_contact:
+            floor_match = ""
+        elif floor_exact:
+            floor_match = "일치"
+        elif floor_unknown:
+            floor_match = "불명"
+        else:
+            floor_match = "다른층"
+        if not jibun:
+            mstatus = "미매칭-도로명 변환 실패"
+        elif not recs:
+            mstatus = "미매칭-지번 없음"
+        elif not recs_contact:
+            mstatus = "주소일치-연락처 없음"
+        elif len(recs_contact) == 1:
+            mstatus = "단일 행 일치"
+        else:
+            mstatus = "2행 이상 일치"
+        pool = floor_exact or floor_unknown or floor_other
+        cands = (pool or recs_contact or recs)[:4]
+        out.append({
+            "listing_id": x.get("id"),
+            "addr": x.get("addr") or "",
+            "addr_key": (dong + " " + jibun).strip(),
+            "dong": dong, "jibun_norm": jibun, "via": via,
+            "type": x.get("type"), "trade": x.get("trade"), "price": x.get("price"),
+            "floor": x.get("floor") or "", "pyeong": x.get("pyeong"),
+            "match_status": mstatus, "floor_match": floor_match,
+            "other_floor_candidate": bool(recs_contact and floor_match == "다른층"),
+            "contact_record_count": len(recs_contact),
+            "already_filled": bool(
+                str(x.get("landlord") or "").strip() or str(x.get("landlord_phone") or "").strip()
+                or str(x.get("tenant") or "").strip() or str(x.get("tenant_phone") or "").strip()),
+            "cands": cands,
+        })
+    return out
+
+
+def ll_note_line(rec):
+    """`[임대인DB LD-0388·2026-12-23] 2023-01-31 확인 / 비번 1230` (내부 note 전용)."""
+    rid = str(rec.get("record_id") or "").strip() or ("LD-%04d" % int(rec.get("id") or 0))
+    chk = str(rec.get("checked_date") or "").strip()
+    s = "[임대인DB %s·%s] %s" % (rid, rec.get("record_date") or "",
+                                (chk + " 확인") if chk else "확인일 미기재")
+    pw = ll_pw_text(rec.get("door_password"))
+    if pw:
+        s += " / 비번 " + pw
+    return s[:500]
+
+
+def ll_merge_note(note, auto_line):
+    """기존 사람 메모는 그대로 두고 `[임대인DB …]` 자동 줄만 갈아 끼운다(최대 500자)."""
+    auto_line = re.sub(r"\s+", " ", str(auto_line or "")).strip()[:500]
+    kept = [ln for ln in str(note or "").split("\n") if not _LL_AUTO_NOTE_RE.match(ln)]
+    human = "\n".join(kept).strip()
+    room = 500 - len(auto_line) - (1 if human else 0)
+    if room < 0:
+        human = human[:max(0, room)].rstrip()
+    return (human + "\n" + auto_line) if human else auto_line
+
+
+def ll_build_plans(matches):
+    """대조 결과 → 채우기 제안. auto=True 인 것만 실제 반영 대상(층 일치 41 + 단일·층 불명 21)."""
+    plans = []
+    for m in matches:
+        if m["contact_record_count"] <= 0 or not m["cands"]:
+            continue
+        cands = m["cands"]
+        if m["other_floor_candidate"]:
+            action, target, auto = "후보만 메모 표시(다른 층)", cands[:2], False
+        elif m["floor_match"] == "일치":
+            lf = ll_parse_listing_floor(m["floor"])
+            hit = [r for r in cands if ll_parse_floor_text(r.get("floor_unit")) == lf] or cands
+            if len(hit) == 1:
+                action, target, auto = "자동채움 후보(층 일치)", hit, True
+            else:
+                action, target, auto = "확인 후 반영(층 일치 다수)", hit[:3], False
+        elif m["match_status"] == "단일 행 일치":
+            action, target, auto = "자동채움 후보(단일·층 불명)", cands, True
+        else:
+            action, target, auto = "확인 후 반영(2행 이상·층 불명)", cands[:2], False
+        if m["already_filled"]:
+            action, auto = "기존 입력값 보호(덮어쓰지 않음)", False
+        t0 = target[0]
+        suggest = {
+            "landlord": (t0.get("landlord_name") or "") if auto else "",
+            "landlord_phone": ll_phone_short(t0.get("phone1") or t0.get("phone2") or "") if auto else "",
+            "tenant": (t0.get("tenant_name") or "") if auto else "",
+            "tenant_phone": ll_phone_short(t0.get("tenant_phone") or "") if auto else "",
+            "key_money": str(t0.get("key_money_raw") or "")[:40] if auto else "",
+            "note_line": ll_note_line(t0) if auto else "",
+            "record_id": str(t0.get("record_id") or "") or ("LD-%04d" % int(t0.get("id") or 0)),
+            "record_db_id": t0.get("id"),
+            "record_date": t0.get("record_date") or "",
+            "checked_date": t0.get("checked_date") or "",
+            "has_password": bool(str(t0.get("door_password") or "").strip()),
+        }
+        plans.append({
+            "listing_id": m["listing_id"], "addr": m["addr"], "addr_key": m["addr_key"],
+            "match_status": m["match_status"], "floor_match": m["floor_match"],
+            "action": action, "auto": auto,
+            "candidate_ids": [str(r.get("record_id") or "") for r in target],
+            "candidate_floor": [r.get("floor_unit") or "" for r in target],
+            "suggest": suggest,
+        })
+    return plans
+
+
+def _ll_latest_date():
+    rows = q("SELECT MAX(record_date) AS d FROM landlord_records")
+    return (rows[0].get("d") if rows else "") or ""
+
+
+def _ll_latest_records():
+    latest = _ll_latest_date()
+    if not latest:
+        return []
+    return [ll_row(r) for r in q("SELECT * FROM landlord_records WHERE record_date=? ORDER BY id", (latest,))]
+
+
+def _ll_active_listings():
+    return [row_dict(r) for r in listing_rows(0) if str(r.get("status") or "") == "계약가능"]
+
+
+def _ll_matched_count(records=None, active=None):
+    """계약가능 내 매물 가운데 임대인 DB 와 주소가 맞고 연락처가 있는 레코드가 있는 건수."""
+    records = records if records is not None else _ll_latest_records()
+    active = active if active is not None else _ll_active_listings()
+    if not records or not active:
+        return 0
+    res = ll_match_records(records, active)
+    return sum(1 for m in res if m["contact_record_count"] > 0)
+
+
+def _ll_search_hay(r):
+    return " ".join(str(r.get(k) or "") for k in (
+        "record_id", "kind", "dong", "jibun_raw", "jibun_norm", "addr_std", "floor_unit",
+        "building_name", "business_type", "landlord_name", "phone1", "phone2",
+        "tenant_name", "tenant_phone", "memo_raw", "status", "key_money_raw",
+        "deposit_raw", "rent_raw", "maint_raw", "staff", "route", "source",
+    )).lower()
+
+
+def _ll_amount_match(r, qprice):
+    toks = [t for t in re.split(r"\s+", str(qprice or "").strip()) if t]
+    if not toks:
+        return True
+    hay = " ".join(str(r.get(k) or "") for k in
+                   ("deposit_raw", "rent_raw", "maint_raw", "key_money_raw")).lower()
+    nums = [r.get("deposit"), r.get("rent"), r.get("maint"), r.get("key_money")]
+    for tok in toks:
+        s = tok.lower().replace(",", "")
+        ok = False
+        try:
+            if "억" in s:
+                v = float(s.replace("억", "")) * 10000
+            elif "천" in s:
+                v = float(s.replace("천", "")) * 1000
+            else:
+                v = float(s)
+            ok = any(n is not None and abs(n - v) <= max(5.0, v * 0.15) for n in nums)
+        except ValueError:
+            v = None
+        if not ok:
+            ok = s in hay
+        if not ok:
+            return False
+    return True
+
+
+def _ll_py_bucket(name):
+    for label, lo, hi in LL_PY_BUCKETS:
+        if label == name:
+            return lo, hi
+    return None
+
+
+@app.get("/api/landlords")
+def landlords_list():
+    init_db()
+    args = request.args
+    latest = _ll_latest_date()
+    date = (args.get("date") or "latest").strip()
+    if date in ("", "latest"):
+        where, params, shown_date = "WHERE record_date=?", (latest,), latest
+    elif date == "all":
+        where, params, shown_date = "", (), "all"
+    else:
+        where, params, shown_date = "WHERE record_date=?", (date,), date
+    rows = [ll_row(r) for r in q(
+        "SELECT * FROM landlord_records " + where + " ORDER BY id", params)]
+
+    qtext = (args.get("q") or "").strip().lower()
+    qprice = (args.get("qprice") or args.get("qPrice") or "").strip()
+    kind = (args.get("kind") or "").strip()
+    status = (args.get("status") or "").strip()
+    pw_only = (args.get("pw") or "").strip().lower() in ("1", "true", "y", "yes")
+    dong = (args.get("dong") or "").strip()
+    py = (args.get("py") or "").strip()
+    check = (args.get("check") or "").strip().upper()
+    tokens = [t for t in re.split(r"\s+", qtext) if t]
+
+    out = []
+    for r in rows:
+        if kind and r.get("kind") != kind:
+            continue
+        if status:
+            if status == "__none__":
+                if str(r.get("status") or "").strip():
+                    continue
+            elif r.get("status") != status:
+                continue
+        if pw_only and not str(r.get("door_password") or "").strip():
+            continue
+        if dong and r.get("dong") != dong:
+            continue
+        if check == "Y" and r.get("needs_check") != "Y":
+            continue
+        if check == "N" and r.get("needs_check") == "Y":
+            continue
+        if py:
+            ap = r.get("area_py")
+            if py == "미기재":
+                if ap is not None:
+                    continue
+            else:
+                b = _ll_py_bucket(py)
+                if not b or ap is None or not (ap >= b[0] and (b[1] is None or ap < b[1])):
+                    continue
+        if tokens:
+            hay = _ll_search_hay(r)
+            if not all(t in hay for t in tokens):
+                continue
+        if qprice and not _ll_amount_match(r, qprice):
+            continue
+        out.append(r)
+
+    try:
+        page = max(1, int(args.get("page") or 1))
+    except ValueError:
+        page = 1
+    try:
+        per = min(200, max(10, int(args.get("per") or 60)))
+    except ValueError:
+        per = 60
+    total = len(out)
+    start = (page - 1) * per
+    items = out[start:start + per]
+
+    # 이 페이지 카드에 '내 매물 #id (층 일치)' 링크를 붙인다(계약가능 매물 기준).
+    links = {}
+    try:
+        if items and shown_date == (latest or "latest"):
+            active = _ll_active_listings()
+            recs = rows if date != "all" else _ll_latest_records()
+            idx = {}
+            for m in ll_match_records(recs, active):
+                for c in m["cands"]:
+                    idx.setdefault(c.get("id"), []).append({
+                        "id": m["listing_id"], "addr_key": m["addr_key"],
+                        "floor_match": m["floor_match"], "match_status": m["match_status"],
+                    })
+            links = idx
+    except Exception:
+        app.logger.exception("임대인 DB – 내 매물 링크 계산 건너뜀")
+
+    for it in items:
+        it["links"] = links.get(it.get("id"), [])
+
+    return jsonify(ok=True, items=items, total=total, count=len(items),
+                   page=page, per=per, has_more=(start + per) < total,
+                   date=shown_date, latest_date=latest)
+
+
+@app.get("/api/landlords/summary")
+def landlords_summary():
+    init_db()
+    latest = _ll_latest_date()
+    rows = _ll_latest_records()
+    by_status = {}
+    by_kind = {}
+    dongs = {}
+    py_counts = {label: 0 for label, _, _ in LL_PY_BUCKETS}
+    py_none = 0
+    with_pw = 0
+    needs_check = 0
+    for r in rows:
+        st = r.get("status") or ""
+        by_status[st] = by_status.get(st, 0) + 1
+        k = r.get("kind") or ""
+        by_kind[k] = by_kind.get(k, 0) + 1
+        if r.get("dong"):
+            dongs[r["dong"]] = dongs.get(r["dong"], 0) + 1
+        if str(r.get("door_password") or "").strip():
+            with_pw += 1
+        if r.get("needs_check") == "Y":
+            needs_check += 1
+        ap = r.get("area_py")
+        if ap is None:
+            py_none += 1
+        else:
+            for label, lo, hi in LL_PY_BUCKETS:
+                if ap >= lo and (hi is None or ap < hi):
+                    py_counts[label] += 1
+                    break
+    dates = [r["record_date"] for r in q(
+        "SELECT DISTINCT record_date FROM landlord_records ORDER BY record_date DESC")]
+    all_rows = q("SELECT COUNT(*) AS n FROM landlord_records")[0]["n"]
+    try:
+        matched = _ll_matched_count(rows, _ll_active_listings())
+    except Exception:
+        app.logger.exception("임대인 DB – 내 매물 매칭 수 계산 건너뜀")
+        matched = 0
+    return jsonify(
+        ok=True,
+        total=len(rows), office=by_kind.get("사무실", 0), retail=by_kind.get("상가", 0),
+        with_password=with_pw, needs_check=needs_check,
+        active=by_status.get("진행", 0), ended=by_status.get("종료", 0),
+        by_status=by_status,
+        dongs=[{"dong": k, "n": v} for k, v in sorted(dongs.items(), key=lambda kv: (-kv[1], kv[0]))],
+        py_buckets=[{"label": label, "n": py_counts.get(label, 0)}
+                    for label, _, _ in LL_PY_BUCKETS] + [{"label": "미기재", "n": py_none}],
+        matched=matched,
+        latest_date=latest, dates=dates, all_rows=all_rows,
+        sheet_dirty_at=get_setting("landlord_sheet_dirty_at") or "",
+        sheet_sync_mode="pending",
+    )
+
+
+@app.get("/api/landlords/history")
+def landlords_history():
+    init_db()
+    a = request.args
+    dong = clean(a.get("dong"), 20)
+    jibun = clean(a.get("jibun_norm"), 40)
+    floor_unit = clean(a.get("floor_unit"), 40)
+    kind = clean(a.get("kind"), 10)
+    try:
+        lid = int(a.get("listing_id") or 0)
+    except ValueError:
+        lid = 0
+    if not (dong and jibun) and not lid:
+        return jsonify(ok=False, error="동·지번 또는 내매물ID가 필요합니다."), 400
+    conds, params = [], []
+    if dong and jibun:
+        conds.append("(dong=? AND jibun_norm=? AND floor_unit=?%s)"
+                     % (" AND kind=?" if kind else ""))
+        params += [dong, jibun, floor_unit] + ([kind] if kind else [])
+    if lid:
+        conds.append("listing_id=?")
+        params.append(lid)
+    rows = q("SELECT * FROM landlord_records WHERE " + " OR ".join(conds) +
+             " ORDER BY record_date, id", tuple(params))
+    return jsonify(ok=True, items=[ll_row(r) for r in rows], count=len(rows))
+
+
+@app.post("/api/landlords")
+def landlords_create():
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="관리자만 등록할 수 있습니다."), 403
+    d = request.get_json(silent=True) or {}
+    kind = clean(d.get("kind"), 10)
+    if kind not in LL_KINDS:
+        return jsonify(ok=False, error="구분은 사무실 또는 상가로 정해 주세요."), 400
+    rec = {k: d.get(k) for k in LL_ALL_FIELDS if k in d}
+    rec["kind"] = kind
+    rec.pop("record_key", None)  # 앱에서 등록하면 날짜별 키를 서버가 만든다
+    if not str(rec.get("record_id") or "").strip():
+        rec["record_id"] = ""
+    if not rec.get("source"):
+        rec["source"] = "app"
+    if "record_date" not in d:
+        rec["record_date"] = ""
+    chk = _ll_clean(rec)
+    if not chk.get("dong") and not chk.get("jibun_norm") and not chk.get("addr_std"):
+        return jsonify(ok=False, error="동·지번을 적어 주세요."), 400
+    if not rec.get("record_date"):
+        rec["record_date"] = _ll_today()
+    rid, created = ll_upsert_one(rec)
+    row = q("SELECT * FROM landlord_records WHERE id=?", (rid,))[0]
+    if not str(row.get("record_id") or "").strip():
+        auto_id = "LD-A%04d" % int(rid)
+        x("UPDATE landlord_records SET record_id=? WHERE id=?", (auto_id, rid))
+        row = q("SELECT * FROM landlord_records WHERE id=?", (rid,))[0]
+    set_setting("landlord_sheet_dirty_at", now_iso())
+    return jsonify(ok=True, created=created, id=rid, item=ll_row(row))
+
+
+@app.put("/api/landlords/<int:rid>")
+def landlords_update(rid):
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="관리자만 수정할 수 있습니다."), 403
+    rows = q("SELECT * FROM landlord_records WHERE id=?", (rid,))
+    if not rows:
+        return jsonify(ok=False, error="기록을 찾을 수 없습니다."), 404
+    cur = ll_row(rows[0])
+    d = request.get_json(silent=True) or {}
+    merged = dict(cur)
+    for k in LL_ALL_FIELDS:
+        if k in d and k not in ("record_date", "record_key"):
+            merged[k] = d[k]
+    if "kind" in d:
+        if clean(d.get("kind"), 10) not in LL_KINDS:
+            return jsonify(ok=False, error="구분은 사무실 또는 상가로 정해 주세요."), 400
+        merged["kind"] = clean(d.get("kind"), 10)
+    merged["record_date"] = cur["record_date"]  # 수정해도 기록일은 그대로(날짜별 이력)
+    # 지번 원문이 바뀌면 정규화·주소(표준)도 새 원문에서 다시 만든다(화면 폼에는 원문만 있다).
+    if "jibun_raw" in d and "jibun_norm" not in d:
+        merged["jibun_norm"] = ll_norm_jibun(merged.get("jibun_raw"))
+    if any(k in d for k in ("dong", "jibun_raw", "jibun_norm")) and "addr_std" not in d:
+        merged["addr_std"] = ""
+    clean_rec = _ll_clean(merged)
+    # 기존 키의 원본참조(…|src:시트:행 또는 …|app)는 그대로 두고 나머지로 키를 다시 만든다.
+    parts = str(cur.get("record_key") or "").split("|")
+    ref = parts[6] if len(parts) >= 7 else "app"
+    new_key = ll_record_key(clean_rec, ref)
+    others = q("SELECT id FROM landlord_records WHERE record_key=? AND id<>?", (new_key, rid))
+    if others:
+        return jsonify(ok=False, error="같은 날짜·주소·층의 기록이 이미 있습니다."), 409
+    clean_rec["record_key"] = new_key
+    now = now_iso()
+    cols = LL_ALL_FIELDS
+    x("UPDATE landlord_records SET %s, updated_at=? WHERE id=?"
+      % ",".join(c + "=?" for c in cols),
+      tuple([clean_rec[c] for c in cols] + [now, rid]))
+    row = q("SELECT * FROM landlord_records WHERE id=?", (rid,))[0]
+    set_setting("landlord_sheet_dirty_at", now)
+    return jsonify(ok=True, id=rid, item=ll_row(row))
+
+
+@app.delete("/api/landlords/<int:rid>")
+def landlords_delete(rid):
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="관리자만 삭제할 수 있습니다."), 403
+    rows = q("SELECT id FROM landlord_records WHERE id=?", (rid,))
+    if not rows:
+        return jsonify(ok=False, error="기록을 찾을 수 없습니다."), 404
+    x("DELETE FROM landlord_records WHERE id=?", (rid,))
+    set_setting("landlord_sheet_dirty_at", now_iso())
+    return jsonify(ok=True, deleted=rid)
+
+
+@app.post("/api/landlords/import")
+def landlords_import():
+    """정리본 CSV(한국어 머리글 37열) 또는 JSON records 를 record_key 기준 upsert(최대 1000행)."""
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="관리자만 가져올 수 있습니다."), 403
+    records = None
+    ct = (request.content_type or "").lower()
+    if "csv" in ct or "text/plain" in ct:
+        records = _ll_parse_csv(request.get_data(as_text=True))
+    else:
+        d = request.get_json(silent=True) or {}
+        if isinstance(d.get("records"), list):
+            records = d.get("records")
+        elif isinstance(d.get("csv"), str):
+            records = _ll_parse_csv(d.get("csv"))
+    if not records:
+        return jsonify(ok=False, error="가져올 records 가 비어 있습니다."), 400
+    if len(records) > 1000:
+        return jsonify(ok=False, error="한 번에 1000행까지 가져올 수 있습니다."), 400
+    for r in records:
+        if not isinstance(r, dict):
+            continue
+        if not r.get("source"):
+            r["source"] = "hwang_excel_20261222" if r.get("orig_sheet") else "import"
+    inserted, updated = ll_upsert_many(records)
+    total = q("SELECT COUNT(*) AS n FROM landlord_records")[0]["n"]
+    set_setting("landlord_sheet_dirty_at", now_iso())
+    return jsonify(ok=True, received=len(records), inserted=inserted, updated=updated,
+                   total=total, latest_date=_ll_latest_date())
+
+
+@app.post("/api/landlords/sync-listings")
+def landlords_sync_listings():
+    """내 매물 자동 채우기 — 자동 후보(층 일치·단일·층 불명)만 실제 반영, 기본은 드라이런.
+
+    - 기존에 사람이 넣은 landlord·landlord_phone·tenant·tenant_phone·key_money 는 절대 덮어쓰지 않는다.
+    - 비번은 listings.note(내부 메모)에만 넣는다. listings.memo 는 건드리지 않는다.
+    - 다른 층 후보·확인 후 반영 건은 전화를 비우고 아무것도 바꾸지 않는다(plans 에만 표시).
+    """
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="관리자만 실행할 수 있습니다."), 403
+    d = request.get_json(silent=True) or {}
+    dry = bool(d.get("dry_run", True))
+    want = d.get("listing_ids")
+    want_ids = set()
+    if isinstance(want, list):
+        for v in want:
+            try:
+                want_ids.add(int(v))
+            except (TypeError, ValueError):
+                pass
+
+    latest = _ll_latest_date()
+    records = _ll_latest_records()
+    listings = [row_dict(r) for r in listing_rows(0)]
+    if want_ids:
+        listings = [l for l in listings if int(l["id"]) in want_ids]
+    active = [l for l in listings if str(l.get("status") or "") == "계약가능"]
+    matches = ll_match_records(records, active)
+    plans = ll_build_plans(matches)
+    by_id = {int(l["id"]): l for l in active}
+
+    auto_plans = [p for p in plans if p["auto"]]
+    counts = {}
+    for p in plans:
+        counts[p["action"]] = counts.get(p["action"], 0) + 1
+    out_counts = {
+        "matched": len(plans),
+        "auto_floor": counts.get("자동채움 후보(층 일치)", 0),
+        "auto_unknown": counts.get("자동채움 후보(단일·층 불명)", 0),
+        "auto_total": len(auto_plans),
+        "other_floor": counts.get("후보만 메모 표시(다른 층)", 0),
+        "needs_review": counts.get("확인 후 반영(층 일치 다수)", 0) + counts.get("확인 후 반영(2행 이상·층 불명)", 0),
+        "protected": counts.get("기존 입력값 보호(덮어쓰지 않음)", 0),
+    }
+    result = {"ok": True, "dry_run": dry, "latest_date": latest,
+              "total_active": len(active), "counts": out_counts,
+              "auto_total": len(auto_plans), "plans": plans}
+
+    if dry:
+        applied_samples = []
+        for p in auto_plans[:5]:
+            l = by_id.get(int(p["listing_id"])) or {}
+            applied_samples.append({
+                "listing_id": p["listing_id"], "addr": l.get("addr") or "",
+                "floor": l.get("floor") or "", "action": p["action"],
+                "suggest": p["suggest"],
+            })
+        result["samples"] = applied_samples
+        return jsonify(**result)
+
+    applied_ids = []
+    pw_note = 0
+    now = now_iso()
+    with tx():
+        for p in auto_plans:
+            lid = int(p["listing_id"])
+            l = by_id.get(lid)
+            if not l:
+                continue
+            if (str(l.get("landlord") or "").strip() or str(l.get("landlord_phone") or "").strip()
+                    or str(l.get("tenant") or "").strip() or str(l.get("tenant_phone") or "").strip()):
+                p["auto"] = False
+                p["action"] = "기존 입력값 보호(덮어쓰지 않음)"
+                continue
+            sets, params = [], []
+            for fld, limit in (("landlord", 100), ("landlord_phone", 40), ("tenant", 100),
+                               ("tenant_phone", 40), ("key_money", 40)):
+                val = clean(p["suggest"].get(fld), limit)
+                if val and not str(l.get(fld) or "").strip():
+                    sets.append(fld + "=?")
+                    params.append(val)
+            note = ll_merge_note(l.get("note") or "", p["suggest"].get("note_line") or "")
+            if note and note != (l.get("note") or ""):
+                sets.append("note=?")
+                params.append(note)
+            if sets:
+                sets.append("updated_at=?")
+                params.append(now)
+                params.append(lid)
+                x("UPDATE listings SET %s WHERE id=?" % ", ".join(sets), params)
+                applied_ids.append(lid)
+                if p["suggest"].get("has_password"):
+                    pw_note += 1
+    if applied_ids:
+        set_setting("landlord_sheet_dirty_at", now)
+    result["applied"] = len(applied_ids)
+    result["applied_ids"] = applied_ids
+    result["password_in_note"] = pw_note
+    result["applied_at"] = now
+    return jsonify(**result)
+
+
+@app.post("/api/landlords/sheet-sync")
+def landlords_sheet_sync():
+    """Google 시트 동기화 요청 표시(1단계 C안 — 정기 gog 배치가 이 표시를 보고 밀어 올린다)."""
+    init_db()
+    if not is_admin():
+        return jsonify(ok=False, error="관리자만 요청할 수 있습니다."), 403
+    now = now_iso()
+    set_setting("landlord_sheet_dirty_at", now)
+    return jsonify(
+        ok=True, mode="pending", requested_at=now,
+        message="시트 동기화 요청을 표시했습니다. 1단계(C안)는 정기 동기화(1시간 점검 뒤 gog 배치)에서 "
+                "Google 시트 리더스부동산 임대인 DB 로 반영됩니다. 서버 실시간 반영(A안)은 다음 단계입니다.",
+    )
 
 
 # ---------------------------------------------------------------- 실행

@@ -949,6 +949,76 @@
   .shmgr-h:first-child{margin-top:0}
   .shmgr-h em{font-style:normal; font-weight:700; margin-left:3px}
   .shnone{font-size:12.5px; color:var(--muted); padding:16px 4px; text-align:center}
+
+  /* ── 임대인 DB 탭 (2026-12-23) ── */
+  .tab[data-tab="landlord"]{letter-spacing:-.2px}
+  .llchips{display:flex; gap:6px; overflow-x:auto; padding:0 0 8px; min-width:0; scrollbar-width:none}
+  .llchips::-webkit-scrollbar{display:none}
+  .llchip{
+    flex:0 0 auto; display:inline-flex; align-items:center; gap:5px; font-family:inherit;
+    font-size:12.5px; font-weight:600; color:var(--muted); background:var(--card);
+    border:1px solid var(--line); border-radius:999px; padding:6px 11px; cursor:pointer; white-space:nowrap;
+  }
+  .llchip b{font-weight:700; color:var(--ink); font-variant-numeric:tabular-nums}
+  .llchip[data-on="1"]{background:var(--ink); border-color:var(--ink); color:#fff}
+  .llchip[data-on="1"] b{color:#fff}
+  .llchip.pw{border-color:#c8842a; color:#8a5a12; background:#fff8ea}
+  .llchip.pw b{color:#8a5a12}
+  .llchip.pw[data-on="1"]{background:#b45309; border-color:#b45309; color:#fff}
+  .llchip.pw[data-on="1"] b{color:#fff}
+  @media (prefers-color-scheme: dark){
+    .llchip[data-on="1"]{background:var(--green2); border-color:var(--green2)}
+    .llchip.pw{border-color:#8a6a2a; color:#f0c078; background:#2a2113}
+    .llchip.pw b{color:#f0c078}
+  }
+  .llstats{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px; margin:0 0 10px}
+  .llstat{border:1px solid var(--line); border-radius:11px; background:var(--chip); padding:7px 9px; min-width:0}
+  .llstat b{display:block; font-family:"Barlow Condensed",Pretendard,sans-serif; font-size:22px; font-weight:600; line-height:1.1; font-variant-numeric:tabular-nums}
+  .llstat span{display:block; font-size:10.5px; font-weight:700; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .llstat.g b{color:var(--green2)}
+  .llstat.a b{color:#b45309}
+  .cfilters .tri.lltri{grid-template-columns:repeat(2, minmax(0,1fr))}
+  @media (max-width:420px){ .llstats{grid-template-columns:repeat(2, minmax(0,1fr))} }
+  .llcard .llhead{display:flex; align-items:flex-start; gap:7px; flex-wrap:wrap}
+  .llcard .lladdr{font-size:15px; font-weight:700; margin:0; flex:1 1 auto; min-width:0; overflow-wrap:anywhere}
+  .llcard .llsub{font-size:11.5px; color:var(--muted); margin:3px 0 0}
+  .llcard .lltags{display:flex; gap:5px; flex-wrap:wrap; flex:0 0 auto; align-items:center}
+  .llst{display:inline-block; font-size:10.5px; font-weight:700; border:1px solid var(--ok); color:var(--ok); background:transparent; border-radius:999px; padding:2px 8px; white-space:nowrap}
+  .llst.done{border-color:var(--done); color:var(--done)}
+  .llst.hold{border-color:var(--neg); color:var(--neg)}
+  .llst.none{border-color:var(--line); color:var(--muted)}
+  .llprice{display:flex; align-items:baseline; gap:5px; flex-wrap:wrap; margin:6px 0 2px}
+  .llprice .num{font-family:"Barlow Condensed",Pretendard,sans-serif; font-size:24px; font-weight:600; line-height:1.05; font-variant-numeric:tabular-nums}
+  .llprice .unit{font-size:11px; color:var(--muted)}
+  .llprice .extra{font-size:11px; font-weight:700; color:var(--muted); background:var(--chip); border:1px solid var(--line); border-radius:6px; padding:2px 6px; white-space:nowrap}
+  .llspec{font-size:12px; color:var(--ink); opacity:.85; overflow-wrap:anywhere}
+  .llkvs{display:flex; flex-wrap:wrap; gap:5px; margin:6px 0 0}
+  .llkv{display:inline-flex; align-items:baseline; gap:4px; font-size:12px; background:var(--chip); border:1px solid var(--line); border-radius:7px; padding:3px 7px; min-width:0; max-width:100%; overflow-wrap:anywhere}
+  .llkv i{font-style:normal; font-size:10.5px; font-weight:700; color:var(--muted); white-space:nowrap}
+  .llkv b{font-weight:600; overflow-wrap:anywhere}
+  .llkv.secret, .llkv.warn{border-color:#c8842a; background:#fff8ea; color:#8a5a12}
+  .llkv.secret i, .llkv.warn i{color:#8a5a12}
+  @media (prefers-color-scheme: dark){
+    .llkv.secret, .llkv.warn{border-color:#8a6a2a; background:#2a2113; color:#f0c078}
+    .llkv.secret i, .llkv.warn i{color:#f0c078}
+  }
+  .llmemo{font-size:12px; color:var(--muted); background:var(--chip); border-left:3px solid var(--green2); border-radius:0 7px 7px 0; padding:5px 8px; margin:6px 0 0; white-space:pre-wrap; overflow-wrap:anywhere}
+  .llfoot{display:flex; align-items:center; justify-content:space-between; gap:7px; flex-wrap:wrap; margin-top:8px; padding-top:7px; border-top:1px dashed var(--line)}
+  .llfoot .meta{font-size:11px; color:var(--muted); min-width:0; overflow-wrap:anywhere}
+  .llfoot .meta b{color:var(--ink); font-weight:700}
+  .llfoot .acts{display:flex; gap:5px; flex-wrap:wrap}
+  .llfoot .acts .mini{padding:5px 8px; font-size:11.5px}
+  .llfoot .acts .linky{color:var(--green2); font-weight:700}
+  .llhist{border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin:0 0 7px; background:var(--chip)}
+  .llhist:last-child{margin-bottom:0}
+  .llhist.cur{border-color:var(--green2); background:var(--card)}
+  .llhist .hrow{display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:12.5px}
+  .llhist .hrow b{font-weight:700}
+  .llhist .hmeta{font-size:11.5px; color:var(--muted); margin-top:3px; overflow-wrap:anywhere}
+  .llmore{display:block; width:100%; margin-top:10px}
+  .llmore[hidden]{display:none}
+  .llnote{font-size:11.5px; color:var(--muted); margin:0 0 9px; line-height:1.5}
+  .llnote b{color:var(--ink)}
 </style>
 </head>
 <body>
@@ -984,6 +1054,7 @@
     <button class="tab" type="button" data-tab="housing">주택</button>
     <button class="tab" type="button" data-tab="ledger">공적장부</button>
     <button class="tab" type="button" data-tab="aura">송파아우라</button>
+    <button class="tab" type="button" data-tab="landlord">임대인 DB <em id="tabL">0</em></button>
   </nav>
 
   <nav class="tooldock" aria-label="계산기·사진정리함·임장지도">
@@ -1284,6 +1355,49 @@
       </div>
     </div>
   </section>
+
+  <section class="view" id="viewLandlord" hidden>
+    <div class="rhead">
+      <div>
+        <h2>임대인 DB</h2>
+        <div class="sub2" id="llSub">불러오는 중…</div>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end">
+        <button class="mini ghost" id="llSheetSync" type="button" title="1단계(C안) — 정기 동기화 때 Google 시트로 밀어 올릴 표시를 남깁니다">⇅ 시트 동기화</button>
+        <button class="add" id="llAdd" type="button"{% if not admin %} hidden{% endif %}>＋ 신규 등록</button>
+      </div>
+    </div>
+
+    <div class="llchips" id="llChips"></div>
+
+    <div class="cfilters">
+      <div class="search-pair">
+        <input id="llq" type="search" placeholder="지번·건물·전화·임차인 검색 (예: 석촌동 295-4, 010, 프레스박스)" autocomplete="off" aria-label="임대인 DB 검색">
+        <input id="llqPrice" type="search" placeholder="금액 (예: 1000, 3000, 2억)" autocomplete="off" aria-label="금액 검색">
+      </div>
+      <div class="tri lltri">
+        <select id="llDong" aria-label="동"></select>
+        <select id="llStatus" aria-label="상태"></select>
+        <select id="llPy" aria-label="평형"></select>
+        <select id="llCheck" aria-label="확인필요"></select>
+      </div>
+    </div>
+
+    <div class="llstats" id="llStats"></div>
+
+    <div class="crow">
+      <p class="count2" id="llCount"></p>
+      <button class="cfreset" id="llReset" type="button" hidden>전체 보기</button>
+    </div>
+
+    <div class="grid" id="llGrid"></div>
+    <div class="empty" id="llEmpty" hidden>
+      <b>조건에 맞는 임대인 DB 기록이 없습니다.</b>
+      <span>검색어나 필터를 바꿔 보세요.</span>
+    </div>
+    <button class="mini ghost llmore" id="llMore" type="button" hidden>더 보기</button>
+    <p class="llnote">현관·호실 비번은 <b>내부 전용</b>입니다. 손님 공유 링크(<b>/s/</b>·<b>/b/</b>)·PDF에는 나가지 않습니다. · <b>광고중</b>=원본 진행 · <b>광고없음</b>=종료 · 기본은 최신 기록일만 보이고 <b>이력 보기</b>로 이전 날짜 기록을 확인합니다.</p>
+  </section>
 </div>
 
 <div class="sheet-back" id="auraPostBack" hidden>
@@ -1409,6 +1523,100 @@
       <button class="cancel" id="keyCancel" type="button">닫기</button>
       <button class="save" id="keySave" type="button">저장</button>
       <button class="del" id="keyClear" type="button">해제</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-back" id="llBack" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="llFormTitle">
+    <div class="grip"></div>
+    <h2 id="llFormTitle">임대인 DB 등록</h2>
+    <div class="llnote" id="llFormSub"></div>
+    <div class="row2 fld">
+      <div>
+        <label for="llfKind">구분</label>
+        <select id="llfKind"><option value="사무실">사무실</option><option value="상가">상가</option></select>
+      </div>
+      <div>
+        <label for="llfStatus">상태</label>
+        <select id="llfStatus">
+          <option value="">미기재</option>
+          <option value="진행">진행 (광고중)</option>
+          <option value="종료">종료 (광고없음)</option>
+          <option value="보류">보류</option>
+          <option value="완료">완료</option>
+          <option value="나감">나감</option>
+        </select>
+      </div>
+    </div>
+    <div class="row2 fld">
+      <div><label for="llfDong">동</label><input id="llfDong" type="text" placeholder="예: 석촌동"></div>
+      <div><label for="llfJibun">지번</label><input id="llfJibun" type="text" placeholder="예: 4-6"></div>
+    </div>
+    <div class="row2 fld">
+      <div><label for="llfFloor">호실/층</label><input id="llfFloor" type="text" placeholder="예: 2층, 302호, 지하1층"></div>
+      <div><label for="llfChecked">확인일</label><input id="llfChecked" type="text" placeholder="예: 2023-03-09"></div>
+    </div>
+    <div class="row2 fld">
+      <div><label for="llfLandlord">임대인명</label><input id="llfLandlord" type="text"></div>
+      <div><label for="llfPhone1">연락처1</label><input id="llfPhone1" type="tel" inputmode="tel"></div>
+    </div>
+    <div class="row2 fld">
+      <div><label for="llfPhone2">연락처2</label><input id="llfPhone2" type="tel" inputmode="tel"></div>
+      <div><label for="llfPassword">현관/호실 비번 (내부전용)</label><input id="llfPassword" type="text" autocomplete="off"></div>
+    </div>
+    <div class="row2 fld">
+      <div><label for="llfTenant">임차인명</label><input id="llfTenant" type="text"></div>
+      <div><label for="llfTenantPhone">임차인연락처</label><input id="llfTenantPhone" type="tel" inputmode="tel"></div>
+    </div>
+    <div class="row3 fld">
+      <div><label for="llfDeposit">보증금(만원)</label><input id="llfDeposit" type="text" inputmode="numeric"></div>
+      <div><label for="llfRent">월세(만원)</label><input id="llfRent" type="text" inputmode="numeric"></div>
+      <div><label for="llfMaint">관리비(만원)</label><input id="llfMaint" type="text"></div>
+    </div>
+    <div class="row3 fld">
+      <div><label for="llfKeyMoney">권리금(만원)</label><input id="llfKeyMoney" type="text"></div>
+      <div><label for="llfKeyMoneyRaw">권리금 원문</label><input id="llfKeyMoneyRaw" type="text" placeholder="예: 무, 1억5백입금"></div>
+      <div><label for="llfAreaPy">전용(평)</label><input id="llfAreaPy" type="text" inputmode="decimal"></div>
+    </div>
+    <div class="row2 fld">
+      <div><label for="llfBuilding">건물명</label><input id="llfBuilding" type="text"></div>
+      <div><label for="llfBusiness">업종</label><input id="llfBusiness" type="text"></div>
+    </div>
+    <div class="row3 fld">
+      <div><label for="llfStaff">담당</label><input id="llfStaff" type="text"></div>
+      <div><label for="llfRoute">경로</label><input id="llfRoute" type="text"></div>
+      <div><label for="llfParking">주차</label><input id="llfParking" type="text"></div>
+    </div>
+    <div class="row2 fld">
+      <div><label for="llfEv">EV</label><input id="llfEv" type="text"></div>
+      <div><label for="llfPeriod">기간</label><input id="llfPeriod" type="text"></div>
+    </div>
+    <div class="fld">
+      <label for="llfMemoRaw">원본메모</label>
+      <textarea id="llfMemoRaw" rows="2"></textarea>
+    </div>
+    <div class="row2 fld">
+      <div><label for="llfCheck">확인필요</label><select id="llfCheck"><option value="N">N</option><option value="Y">Y</option></select></div>
+      <div><label for="llfCheckReason">확인필요 사유</label><input id="llfCheckReason" type="text"></div>
+    </div>
+    <div class="err" id="llFormErr"></div>
+    <div class="sheet-foot">
+      <button class="cancel" id="llCancel" type="button">닫기</button>
+      <button class="save" id="llSave" type="button">등록</button>
+      <button class="del" id="llDel" type="button" hidden>삭제</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-back" id="llHistBack" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="llHistTitle">
+    <div class="grip"></div>
+    <h2 id="llHistTitle">이력 보기</h2>
+    <div class="llnote" id="llHistSub"></div>
+    <div id="llHistBody"></div>
+    <div class="sheet-foot">
+      <button class="save" id="llHistClose" type="button">닫기</button>
     </div>
   </div>
 </div>
@@ -5420,12 +5628,14 @@
     $("viewHousing").hidden = name !== "housing";
     $("viewLedger").hidden = name !== "ledger";
     $("viewAura").hidden = name !== "aura";
+    $("viewLandlord").hidden = name !== "landlord";
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(t){
       t.classList.toggle("on", t.getAttribute("data-tab") === name);
     });
     if (name === "rivals" && !CV.loaded) loadRivals(false);
     if (name === "housing") loadHousing(false);
     if (name === "aura") loadAura(false);
+    if (name === "landlord") loadLandlords(false);
     window.scrollTo(0, 0);
   }
 
@@ -6979,6 +7189,458 @@
     });
   }
 
+  /* ── 임대인 DB (2026-12-23) ─────────────────────────────────────────────
+     928행(사무실 441·상가 487) 내부 전용 표. 로그인 잠금 안쪽에서만 불러온다(api/landlords).
+     현관·호실 비번은 이 화면(로그인)에서만 보이고 손님 공유(/s/·/b/·PDF)에는 나가지 않는다. */
+  var LL = {
+    loaded: false, busy: false, err: "", sum: null, t: null,
+    f: { kind: "", status: "", pw: false, check: "", dong: "", py: "", q: "", qprice: "" },
+    items: [], total: 0, page: 0, per: 60, hasMore: false, date: "latest", latest: "",
+    editing: null, delArmed: false
+  };
+  var LL_FIELDS = [
+    ["llfKind", "kind"], ["llfStatus", "status"], ["llfDong", "dong"], ["llfJibun", "jibun_raw"],
+    ["llfFloor", "floor_unit"], ["llfChecked", "checked_date"], ["llfLandlord", "landlord_name"],
+    ["llfPhone1", "phone1"], ["llfPhone2", "phone2"], ["llfPassword", "door_password"],
+    ["llfTenant", "tenant_name"], ["llfTenantPhone", "tenant_phone"],
+    ["llfDeposit", "deposit_raw"], ["llfRent", "rent_raw"], ["llfMaint", "maint_raw"],
+    ["llfKeyMoney", "key_money"], ["llfKeyMoneyRaw", "key_money_raw"], ["llfAreaPy", "area_py"],
+    ["llfBuilding", "building_name"], ["llfBusiness", "business_type"], ["llfStaff", "staff"],
+    ["llfRoute", "route"], ["llfParking", "parking"], ["llfEv", "ev"], ["llfPeriod", "period"],
+    ["llfMemoRaw", "memo_raw"], ["llfCheck", "needs_check"], ["llfCheckReason", "needs_check_reason"]
+  ];
+
+  function llToday(){
+    var d = new Date();
+    function p2(n){ return (n < 10 ? "0" : "") + n; }
+    return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
+  }
+  function llNum(v){
+    if (v === null || v === undefined || v === "") return "";
+    var n = Number(v);
+    if (!isFinite(n)) return String(v);
+    return (Math.round(n * 10) / 10).toLocaleString("ko-KR");
+  }
+  function llChipKey(){
+    if (LL.f.kind === "사무실") return "office";
+    if (LL.f.kind === "상가") return "retail";
+    if (LL.f.pw) return "pw";
+    if (LL.f.status === "진행") return "active";
+    if (LL.f.status === "종료") return "ended";
+    if (LL.f.check === "Y") return "check";
+    return "all";
+  }
+  function llHasFilter(){
+    var f = LL.f;
+    return !!(f.kind || f.status || f.pw || f.check || f.dong || f.py || f.q || f.qprice);
+  }
+  function llSetChip(k){
+    var f = LL.f;
+    if (k === "all"){ f.kind = ""; f.status = ""; f.pw = false; f.check = ""; }
+    else if (k === "office"){ f.kind = "사무실"; f.status = ""; f.pw = false; f.check = ""; }
+    else if (k === "retail"){ f.kind = "상가"; f.status = ""; f.pw = false; f.check = ""; }
+    else if (k === "pw"){ f.kind = ""; f.status = ""; f.pw = true; f.check = ""; }
+    else if (k === "active"){ f.kind = ""; f.status = "진행"; f.pw = false; f.check = ""; }
+    else if (k === "ended"){ f.kind = ""; f.status = "종료"; f.pw = false; f.check = ""; }
+    else if (k === "check"){ f.kind = ""; f.status = ""; f.pw = false; f.check = "Y"; }
+    $("llStatus").value = f.status || "";
+    $("llCheck").value = f.check || "";
+    llFetch(1);
+  }
+
+  function llFillFilters(){
+    var s = LL.sum || {};
+    var dongs = (s.dongs || []).map(function(d){ return d.dong; });
+    fillSelect($("llDong"), dongs, "전체 동", LL.f.dong);
+    var stSel = $("llStatus"); stSel.textContent = "";
+    var o0 = el("option", null, "전체 상태"); o0.value = ""; stSel.appendChild(o0);
+    [["진행", "진행 (광고중)"], ["종료", "종료 (광고없음)"], ["보류", "보류"], ["완료", "완료"],
+     ["나감", "나감"], ["__none__", "미기재"]].forEach(function(p){
+      var o = el("option", null, p[1]); o.value = p[0]; stSel.appendChild(o);
+    });
+    stSel.value = LL.f.status || "";
+    var pySel = $("llPy"); pySel.textContent = "";
+    var o1 = el("option", null, "전체 평형"); o1.value = ""; pySel.appendChild(o1);
+    (s.py_buckets || []).forEach(function(b){
+      var o = el("option", null, b.label + " (" + b.n + ")"); o.value = b.label; pySel.appendChild(o);
+    });
+    pySel.value = LL.f.py || "";
+    var ck = $("llCheck"); ck.textContent = "";
+    [["", "확인 전체"], ["Y", "확인필요"], ["N", "확인됨"]].forEach(function(p){
+      var o = el("option", null, p[1]); o.value = p[0]; ck.appendChild(o);
+    });
+    ck.value = LL.f.check || "";
+  }
+
+  function llLoadSummary(){
+    return api("api/landlords/summary").then(function(s){
+      LL.sum = s;
+      if (s.latest_date) LL.latest = s.latest_date;
+      $("tabL").textContent = (s.total || 0).toLocaleString("ko-KR");
+      llFillFilters();
+      llRender();
+    }).catch(function(e){ LL.err = e.message || ""; llRender(); });
+  }
+
+  function llFetch(page){
+    if (LL.busy){ LL.pending = true; return; }
+    LL.busy = true;
+    var p = {
+      date: "latest", page: page, per: LL.per,
+      kind: LL.f.kind, status: LL.f.status, pw: LL.f.pw ? "1" : "",
+      check: LL.f.check, dong: LL.f.dong, py: LL.f.py, q: LL.f.q, qprice: LL.f.qprice
+    };
+    var qs = Object.keys(p).filter(function(k){ return p[k] !== "" && p[k] !== null && p[k] !== undefined; })
+      .map(function(k){ return encodeURIComponent(k) + "=" + encodeURIComponent(p[k]); }).join("&");
+    api("api/landlords?" + qs).then(function(j){
+      if (page <= 1) LL.items = j.items || [];
+      else LL.items = LL.items.concat(j.items || []);
+      LL.total = j.total || 0; LL.page = j.page || page; LL.hasMore = !!j.has_more;
+      LL.date = j.date || "latest"; LL.latest = j.latest_date || LL.latest;
+      LL.err = ""; LL.loaded = true;
+    }).catch(function(e){
+      LL.err = e.message || "불러오지 못했습니다"; LL.items = []; LL.total = 0; LL.hasMore = false;
+    }).then(function(){
+      LL.busy = false;
+      if (LL.pending){ LL.pending = false; llFetch(1); return; }
+      llRender();
+    });
+  }
+
+  function loadLandlords(force){
+    if (LL.busy) return;
+    if (LL.loaded && !force) return;
+    $("llSub").textContent = "불러오는 중…";
+    LL.err = ""; LL.loaded = false;
+    llLoadSummary();
+    llFetch(1);
+  }
+  function llRefresh(){ LL.loaded = false; llLoadSummary(); llFetch(1); }
+
+  function llKv(host, lbl, val, cls){
+    if (!val) return;
+    var d = el("span", "llkv" + (cls ? " " + cls : ""));
+    d.appendChild(el("i", null, lbl));
+    d.appendChild(el("b", null, val));
+    host.appendChild(d);
+  }
+
+  function llCard(it){
+    var cls = it.status === "종료" ? "s-done" : (it.status === "진행" ? "s-ok" : "s-hold");
+    var card = el("article", "slip " + cls + " llcard");
+    card.setAttribute("data-ll-id", it.id);
+    card.appendChild(el("div", "spine"));
+    var body = el("div", "body");
+
+    var head = el("div", "llhead");
+    var addr = it.addr_std || ((it.dong || "") + " " + (it.jibun_norm || "")).trim() || "주소 미기재";
+    head.appendChild(el("h3", "lladdr", addr + (it.floor_unit ? " · " + it.floor_unit : "")));
+    var tags = el("div", "lltags");
+    if (it.kind) tags.appendChild(el("span", "tag", it.kind));
+    var stCls = it.status === "진행" ? "" : (it.status === "종료" ? " done" : (it.status === "보류" ? " hold" : " none"));
+    tags.appendChild(el("span", "llst" + stCls, it.status || "미기재"));
+    head.appendChild(tags);
+    body.appendChild(head);
+
+    var sub = "기록 " + (it.record_id || ("#" + it.id)) + " · 기록일 " + (it.record_date || "-");
+    if (it.checked_date) sub += " · 확인일 " + it.checked_date;
+    body.appendChild(el("div", "llsub", sub));
+
+    if (it.deposit_raw || it.rent_raw || it.maint_raw || it.key_money_raw){
+      var pr = el("div", "llprice");
+      if (it.deposit_raw || it.rent_raw){
+        pr.appendChild(el("span", "num", it.deposit_raw || "-"));
+        pr.appendChild(el("span", "unit", "/"));
+        pr.appendChild(el("span", "num", it.rent_raw || "-"));
+        pr.appendChild(el("span", "unit", "만원"));
+      }
+      if (it.maint_raw) pr.appendChild(el("span", "extra", "관리비 " + it.maint_raw));
+      if (it.key_money_raw) pr.appendChild(el("span", "extra", "권리금 " + it.key_money_raw));
+      body.appendChild(pr);
+    }
+
+    var bits = [];
+    if (it.area_py) bits.push("전용 " + llNum(it.area_py) + "평" + (it.area_m2 ? " (" + llNum(it.area_m2) + "㎡)" : ""));
+    if (it.floor_unit) bits.push("호실 " + it.floor_unit);
+    if (it.building_name) bits.push(it.building_name);
+    if (it.business_type) bits.push("업종 " + it.business_type);
+    if (it.ev) bits.push("EV " + it.ev);
+    if (it.parking) bits.push("주차 " + it.parking);
+    if (it.period) bits.push("기간 " + it.period);
+    if (bits.length) body.appendChild(el("div", "llspec", bits.join("  |  ")));
+
+    var kvs = el("div", "llkvs");
+    llKv(kvs, "임대인", it.landlord_name);
+    llKv(kvs, "연락처1", it.phone1);
+    llKv(kvs, "연락처2", it.phone2);
+    llKv(kvs, "임차인", it.tenant_name);
+    llKv(kvs, "임차인 연락처", it.tenant_phone);
+    if (it.door_password) llKv(kvs, "현관/호실 비번", it.door_password, "secret");
+    if (it.needs_check === "Y") llKv(kvs, "확인필요", "Y" + (it.needs_check_reason ? " · " + it.needs_check_reason : ""), "warn");
+    if (kvs.children.length) body.appendChild(kvs);
+
+    if (it.memo_raw) body.appendChild(el("div", "llmemo", it.memo_raw));
+
+    var foot = el("div", "llfoot");
+    var meta = el("div", "meta");
+    meta.appendChild(el("b", null, it.record_id || ("#" + it.id)));
+    var mb = [];
+    if (it.orig_sheet) mb.push("원본 " + it.orig_sheet + (it.orig_row ? " " + it.orig_row + "행" : ""));
+    if (it.staff) mb.push("담당 " + it.staff);
+    if (it.route) mb.push(it.route);
+    if (mb.length) meta.appendChild(document.createTextNode(" · " + mb.join(" · ")));
+    foot.appendChild(meta);
+
+    var acts = el("div", "acts");
+    if (D.admin){
+      var bEdit = el("button", "mini ghost", "수정");
+      bEdit.type = "button";
+      bEdit.addEventListener("click", function(){ llOpenForm(it); });
+      acts.appendChild(bEdit);
+    }
+    var bHist = el("button", "mini ghost", "이력 보기");
+    bHist.type = "button";
+    bHist.addEventListener("click", function(){ llHistory(it); });
+    acts.appendChild(bHist);
+    (it.links || []).forEach(function(lk){
+      var b = el("button", "mini ghost linky", "내 매물 #" + lk.id + (lk.floor_match === "일치" ? " (층 일치)" : ""));
+      b.type = "button";
+      b.addEventListener("click", function(){ llOpenListing(lk.id); });
+      acts.appendChild(b);
+    });
+    foot.appendChild(acts);
+    body.appendChild(foot);
+
+    card.appendChild(body);
+    return card;
+  }
+
+  function llRender(){
+    var s = LL.sum || {};
+    var chips = [
+      { key: "all", label: "전체", n: s.total || 0 },
+      { key: "office", label: "사무실", n: s.office || 0 },
+      { key: "retail", label: "상가", n: s.retail || 0 },
+      { key: "pw", label: "비번보유", n: s.with_password || 0, cls: "pw" },
+      { key: "active", label: "광고중", n: s.active || 0 },
+      { key: "ended", label: "광고없음", n: s.ended || 0 },
+      { key: "check", label: "확인필요", n: s.needs_check || 0 }
+    ];
+    var on = llChipKey();
+    var host = $("llChips"); host.textContent = "";
+    chips.forEach(function(c){
+      var b = el("button", "llchip" + (c.cls ? " " + c.cls : ""));
+      b.type = "button";
+      b.setAttribute("data-on", on === c.key ? "1" : "0");
+      b.appendChild(el("span", null, c.label));
+      b.appendChild(el("b", null, Number(c.n).toLocaleString("ko-KR")));
+      b.addEventListener("click", function(){ llSetChip(c.key); });
+      host.appendChild(b);
+    });
+
+    var st = $("llStats"); st.textContent = "";
+    [["g", s.total || 0, "임대인 DB 전체"], ["a", s.with_password || 0, "비번 보유(내부전용)"],
+     ["", s.needs_check || 0, "확인필요"], ["g", s.matched || 0, "내 매물 매칭"]].forEach(function(t){
+      var d = el("div", "llstat" + (t[0] ? " " + t[0] : ""));
+      d.appendChild(el("b", null, Number(t[1]).toLocaleString("ko-KR")));
+      d.appendChild(el("span", null, t[2]));
+      st.appendChild(d);
+    });
+
+    if (LL.sum){
+      var meta = "임대인 DB " + Number(s.total || 0).toLocaleString("ko-KR") + "건 · 기록일 " + (s.latest_date || "-") +
+        " · 내 매물 매칭 " + (s.matched || 0) + "건";
+      if (s.all_rows && s.all_rows !== s.total) meta += " · 전체 이력 " + Number(s.all_rows).toLocaleString("ko-KR") + "행";
+      $("llSub").textContent = meta;
+    }
+    $("llCount").textContent = LL.err ? ("목록을 불러오지 못했습니다: " + LL.err)
+      : ("조건에 맞는 기록 " + Number(LL.total || 0).toLocaleString("ko-KR") + "건" +
+         (LL.items.length < LL.total ? " · " + LL.items.length + "건 표시 중" : ""));
+    $("llReset").hidden = !llHasFilter();
+
+    var grid = $("llGrid"); grid.textContent = "";
+    LL.items.forEach(function(it){ grid.appendChild(llCard(it)); });
+    $("llEmpty").hidden = LL.items.length > 0 || !!LL.err;
+    $("llMore").hidden = !LL.hasMore;
+  }
+
+  function llOpenListing(id){
+    var l = null;
+    (D.listings || []).forEach(function(x){ if (Number(x.id) === Number(id)) l = x; });
+    if (!l){ toast("내 매물에서 찾을 수 없습니다"); return; }
+    setTab("board");
+    state.status = "전체"; state.dong = ""; state.type = ""; state.trade = "";
+    state.floor = ""; state.pycat = ""; state.elev = "";
+    state.q = l.article_no || l.addr || l.name || "";
+    state.qPrice = "";
+    $("q").value = state.q;
+    $("qPrice").value = state.qPrice;
+    savePrefs();
+    renderBoard();
+    toast("내 매물 #" + l.id + " 로 이동했습니다");
+  }
+
+  function llOpenForm(item){
+    LL.editing = item ? item.id : null;
+    LL.delArmed = false;
+    $("llFormTitle").textContent = item ? "임대인 DB · 기록 수정" : "임대인 DB · 신규 등록";
+    $("llFormSub").textContent = item
+      ? ("기록 " + (item.record_id || ("#" + item.id)) + " · 기록일 " + (item.record_date || "-") + " — 수정해도 기록일은 그대로 둡니다.")
+      : ("오늘(" + llToday() + ") 기록으로 저장됩니다. 같은 날 같은 주소·층이 이미 있으면 그 행을 갱신합니다.");
+    LL_FIELDS.forEach(function(p){
+      var n = $(p[0]); if (!n) return;
+      var v = item ? item[p[1]] : "";
+      if (p[1] === "kind") v = v || "사무실";
+      if (p[1] === "needs_check") v = v || "N";
+      if (p[1] === "status") v = item ? (item.status || "") : "진행";
+      if (p[1] === "area_py" || p[1] === "key_money") v = (v === null || v === undefined) ? "" : v;
+      n.value = (v === null || v === undefined) ? "" : String(v);
+    });
+    $("llFormErr").textContent = "";
+    var del = $("llDel");
+    del.hidden = !item; del.textContent = "삭제"; del.classList.remove("warn");
+    $("llSave").textContent = item ? "수정 저장" : "등록";
+    $("llBack").hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+  function llCloseForm(){
+    $("llBack").hidden = true;
+    document.body.style.overflow = "";
+    LL.editing = null; LL.delArmed = false;
+  }
+  function llSave(){
+    var body = {};
+    LL_FIELDS.forEach(function(p){ body[p[1]] = $(p[0]).value; });
+    if (!String(body.dong || "").trim() && !String(body.jibun_raw || "").trim()){
+      $("llFormErr").textContent = "동과 지번을 적어 주세요."; return;
+    }
+    var btn = $("llSave"); btn.disabled = true;
+    var was = !!LL.editing;
+    var req = LL.editing
+      ? api("api/landlords/" + LL.editing, { method: "PUT", body: body })
+      : api("api/landlords", { method: "POST", body: body });
+    req.then(function(){
+      llCloseForm();
+      toast(was ? "수정했습니다" : "등록했습니다");
+      llRefresh();
+    }).catch(function(e){
+      $("llFormErr").textContent = e.message || "저장하지 못했습니다";
+    }).then(function(){ btn.disabled = false; });
+  }
+  function llDelete(){
+    var del = $("llDel");
+    if (!LL.delArmed){
+      LL.delArmed = true;
+      del.classList.add("warn");
+      del.textContent = "한 번 더 누르면 삭제";
+      setTimeout(function(){
+        if (LL.delArmed && !$("llBack").hidden){
+          LL.delArmed = false; del.classList.remove("warn"); del.textContent = "삭제";
+        }
+      }, 4000);
+      return;
+    }
+    var id = LL.editing;
+    del.disabled = true;
+    api("api/landlords/" + id, { method: "DELETE" }).then(function(){
+      llCloseForm(); toast("삭제했습니다"); llRefresh();
+    }).catch(function(e){
+      $("llFormErr").textContent = e.message || "삭제하지 못했습니다";
+    }).then(function(){ del.disabled = false; });
+  }
+
+  function llHistory(it){
+    $("llHistTitle").textContent = "이력 보기";
+    $("llHistSub").textContent = (it.addr_std || "") + (it.floor_unit ? " · " + it.floor_unit : "") +
+      " — 같은 주소·호실의 날짜별 기록 (기록일이 바뀌면 새 행)";
+    var host = $("llHistBody"); host.textContent = "불러오는 중…";
+    $("llHistBack").hidden = false;
+    document.body.style.overflow = "hidden";
+    var qs = "dong=" + encodeURIComponent(it.dong || "") +
+      "&jibun_norm=" + encodeURIComponent(it.jibun_norm || "") +
+      "&floor_unit=" + encodeURIComponent(it.floor_unit || "") +
+      "&kind=" + encodeURIComponent(it.kind || "") +
+      (it.listing_id ? "&listing_id=" + encodeURIComponent(it.listing_id) : "");
+    api("api/landlords/history?" + qs).then(function(j){
+      host.textContent = "";
+      var items = j.items || [];
+      if (!items.length){ host.appendChild(el("p", "llnote", "이전 날짜 기록이 없습니다.")); return; }
+      items.sort(function(a, b){ return String(a.record_date || "").localeCompare(String(b.record_date || "")); });
+      items.forEach(function(r){
+        var box = el("div", "llhist" + (r.id === it.id ? " cur" : ""));
+        var row = el("div", "hrow");
+        row.appendChild(el("b", null, r.record_date || "-"));
+        row.appendChild(el("span", "tag", r.kind || ""));
+        row.appendChild(el("span", null, (r.record_id || ("#" + r.id)) + (r.id === it.id ? " · 지금 보는 기록" : "")));
+        box.appendChild(row);
+        var meta = [];
+        if (r.floor_unit) meta.push("호실 " + r.floor_unit);
+        if (r.status) meta.push(r.status);
+        if (r.deposit_raw || r.rent_raw) meta.push((r.deposit_raw || "-") + "/" + (r.rent_raw || "-"));
+        if (r.landlord_name) meta.push("임대인 " + r.landlord_name);
+        if (r.phone1) meta.push(r.phone1);
+        if (r.phone2) meta.push(r.phone2);
+        if (r.tenant_name) meta.push("임차인 " + r.tenant_name);
+        if (r.tenant_phone) meta.push(r.tenant_phone);
+        if (r.door_password) meta.push("비번 " + r.door_password);
+        if (r.checked_date) meta.push("확인일 " + r.checked_date);
+        if (r.memo_raw) meta.push("메모 " + r.memo_raw);
+        box.appendChild(el("div", "llhmeta", meta.join(" · ") || "내용 없음"));
+        host.appendChild(box);
+      });
+    }).catch(function(e){
+      host.textContent = e.message || "이력을 불러오지 못했습니다.";
+    });
+  }
+  function llCloseHist(){
+    $("llHistBack").hidden = true;
+    document.body.style.overflow = "";
+  }
+
+  function llSheetSync(){
+    api("api/landlords/sheet-sync", { method: "POST", body: {} }).then(function(j){
+      toast("시트 동기화 요청을 표시했습니다 (1단계 C안 — 정기 동기화 때 반영)");
+      if (LL.sum) LL.sum.sheet_dirty_at = j.requested_at || "";
+    }).catch(function(e){ toast(e.message || "요청하지 못했습니다"); });
+  }
+
+  function bindLandlord(){
+    $("llq").addEventListener("input", function(e){
+      LL.f.q = e.target.value;
+      clearTimeout(LL.t);
+      LL.t = setTimeout(function(){ llFetch(1); }, 220);
+    });
+    $("llqPrice").addEventListener("input", function(e){
+      LL.f.qprice = e.target.value;
+      clearTimeout(LL.t);
+      LL.t = setTimeout(function(){ llFetch(1); }, 220);
+    });
+    $("llDong").addEventListener("change", function(e){ LL.f.dong = e.target.value; llFetch(1); });
+    $("llStatus").addEventListener("change", function(e){ LL.f.status = e.target.value; llRender(); llFetch(1); });
+    $("llPy").addEventListener("change", function(e){ LL.f.py = e.target.value; llFetch(1); });
+    $("llCheck").addEventListener("change", function(e){ LL.f.check = e.target.value; llRender(); llFetch(1); });
+    $("llReset").addEventListener("click", function(){
+      LL.f = { kind: "", status: "", pw: false, check: "", dong: "", py: "", q: "", qprice: "" };
+      $("llq").value = ""; $("llqPrice").value = "";
+      $("llDong").value = ""; $("llStatus").value = ""; $("llPy").value = ""; $("llCheck").value = "";
+      llFetch(1);
+    });
+    $("llMore").addEventListener("click", function(){ if (!LL.busy && LL.hasMore) llFetch(LL.page + 1); });
+    $("llAdd").addEventListener("click", function(){ llOpenForm(null); });
+    $("llCancel").addEventListener("click", llCloseForm);
+    $("llSave").addEventListener("click", llSave);
+    $("llDel").addEventListener("click", llDelete);
+    $("llBack").addEventListener("click", function(e){ if (e.target === $("llBack")) llCloseForm(); });
+    $("llSheetSync").addEventListener("click", llSheetSync);
+    $("llHistClose").addEventListener("click", llCloseHist);
+    $("llHistBack").addEventListener("click", function(e){ if (e.target === $("llHistBack")) llCloseHist(); });
+    document.addEventListener("keydown", function(e){
+      if (e.key !== "Escape") return;
+      if (!$("llBack").hidden) llCloseForm();
+      else if (!$("llHistBack").hidden) llCloseHist();
+    });
+  }
+
   /* ── 시작 ── */
   loadPrefs();
   loadPrefsC();
@@ -6986,6 +7648,7 @@
   fillAuraFilters();
   fillHousingFilters();
   bind();
+  bindLandlord();
   renderBoard();
   renderAura();
   renderHousing();
@@ -6997,7 +7660,7 @@
   /* /?tab=aura 처럼 들어오면 그 탭을 바로 연다(원문 페이지의 ‘목록으로’ 등). */
   (function(){
     var m = String(location.search || "").match(/[?&]tab=([a-z]+)/);
-    var TABS = ["board", "rivals", "housing", "ledger", "aura"];
+    var TABS = ["board", "rivals", "housing", "ledger", "aura", "landlord"];
     if (m && TABS.indexOf(m[1]) >= 0) setTab(m[1]);
     var a = String(location.search || "").match(/[?&]aura=([a-z]+)/);
     if (a && ["want", "have", "my"].indexOf(a[1]) >= 0) setAuraTab(a[1]);
