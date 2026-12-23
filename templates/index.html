@@ -7210,6 +7210,11 @@
     ["llfMemoRaw", "memo_raw"], ["llfCheck", "needs_check"], ["llfCheckReason", "needs_check_reason"]
   ];
 
+  function llPwClean(p){
+    var s = String(p || "").replace(/\s+/g, " ").trim();
+    var t = s.replace(/비밀번호|비번/g, " ").replace(/\s+/g, " ").replace(/^[\s\/·-]+|[\s\/·-]+$/g, "");
+    return t || s;
+  }
   function llToday(){
     var d = new Date();
     function p2(n){ return (n < 10 ? "0" : "") + n; }
@@ -7582,7 +7587,7 @@
         if (r.phone2) meta.push(r.phone2);
         if (r.tenant_name) meta.push("임차인 " + r.tenant_name);
         if (r.tenant_phone) meta.push(r.tenant_phone);
-        if (r.door_password) meta.push("비번 " + r.door_password);
+        if (r.door_password) meta.push("비번 " + llPwClean(r.door_password));
         if (r.checked_date) meta.push("확인일 " + r.checked_date);
         if (r.memo_raw) meta.push("메모 " + r.memo_raw);
         box.appendChild(el("div", "llhmeta", meta.join(" · ") || "내용 없음"));
