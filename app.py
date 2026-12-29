@@ -10077,15 +10077,18 @@ def landlords_list():
     init_db()
     args = request.args
     latest = _ll_latest_date()
-    date = (args.get("date") or "latest").strip()
-    if date in ("", "latest"):
-        where, params, shown_date = "WHERE record_date=?", (latest,), latest
-    elif date == "all":
+    # 기본은 전체 보기(all). date=latest 를 명시하면 최신 기록일만, YYYY-MM-DD 를 주면 그날 기록만.
+    date = (args.get("date") or "").strip()
+    if date in ("", "all"):
         where, params, shown_date = "", (), "all"
+    elif date == "latest":
+        where, params, shown_date = "WHERE record_date=?", (latest,), latest
     else:
         where, params, shown_date = "WHERE record_date=?", (date,), date
+    # 최신 등록건이 맨 위(오늘 신규 LD-A… 가 1페이지 첫 카드).
     rows = [ll_row(r) for r in q(
-        "SELECT * FROM landlord_records " + where + " ORDER BY id", params)]
+        "SELECT * FROM landlord_records " + where +
+        " ORDER BY record_date DESC, id DESC", params)]
 
     qtext = (args.get("q") or "").strip().lower()
     qprice = (args.get("qprice") or args.get("qPrice") or "").strip()
@@ -10147,9 +10150,9 @@ def landlords_list():
     # 이 페이지 카드에 '내 매물 #id (층 일치)' 링크를 붙인다(계약가능 매물 기준).
     links = {}
     try:
-        if items and shown_date == (latest or "latest"):
+        if items:
             active = _ll_active_listings()
-            recs = rows if date != "all" else _ll_latest_records()
+            recs = rows
             idx = {}
             for m in ll_match_records(recs, active):
                 for c in m["cands"]:
@@ -10173,7 +10176,20 @@ def landlords_list():
 def landlords_summary():
     init_db()
     latest = _ll_latest_date()
-    rows = _ll_latest_records()
+    # 기본은 전체 행 기준 집계. date=latest / YYYY-MM-DD 를 명시하면 그 날짜 기준.
+    date = (request.args.get("date") or "").strip()
+    if date in ("", "all"):
+        shown_date = "all"
+        rows = [ll_row(r) for r in q(
+            "SELECT * FROM landlord_records ORDER BY record_date DESC, id DESC")]
+    elif date == "latest":
+        shown_date = latest
+        rows = _ll_latest_records()
+    else:
+        shown_date = date
+        rows = [ll_row(r) for r in q(
+            "SELECT * FROM landlord_records WHERE record_date=? ORDER BY record_date DESC, id DESC",
+            (date,))]
     by_status = {}
     by_kind = {}
     dongs = {}
@@ -10218,7 +10234,7 @@ def landlords_summary():
         py_buckets=[{"label": label, "n": py_counts.get(label, 0)}
                     for label, _, _ in LL_PY_BUCKETS] + [{"label": "미기재", "n": py_none}],
         matched=matched,
-        latest_date=latest, dates=dates, all_rows=all_rows,
+        date=shown_date, latest_date=latest, dates=dates, all_rows=all_rows,
         sheet_dirty_at=get_setting("landlord_sheet_dirty_at") or "",
         sheet_sync_mode="pending",
     )

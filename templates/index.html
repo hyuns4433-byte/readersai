@@ -978,6 +978,7 @@
   .llstat.g b{color:var(--green2)}
   .llstat.a b{color:#b45309}
   .cfilters .tri.lltri{grid-template-columns:repeat(2, minmax(0,1fr))}
+  .cfilters .tri.lltri #llDate{grid-column:1 / -1}
   @media (max-width:420px){ .llstats{grid-template-columns:repeat(2, minmax(0,1fr))} }
   .llcard .llhead{display:flex; align-items:flex-start; gap:7px; flex-wrap:wrap}
   .llcard .lladdr{font-size:15px; font-weight:700; margin:0; flex:1 1 auto; min-width:0; overflow-wrap:anywhere}
@@ -1380,6 +1381,7 @@
         <select id="llStatus" aria-label="상태"></select>
         <select id="llPy" aria-label="평형"></select>
         <select id="llCheck" aria-label="확인필요"></select>
+        <select id="llDate" aria-label="기록일"></select>
       </div>
     </div>
 
@@ -1396,7 +1398,7 @@
       <span>검색어나 필터를 바꿔 보세요.</span>
     </div>
     <button class="mini ghost llmore" id="llMore" type="button" hidden>더 보기</button>
-    <p class="llnote">현관·호실 비번은 <b>내부 전용</b>입니다. 손님 공유 링크(<b>/s/</b>·<b>/b/</b>)·PDF에는 나가지 않습니다. · <b>광고중</b>=원본 진행 · <b>광고없음</b>=종료 · 기본은 최신 기록일만 보이고 <b>이력 보기</b>로 이전 날짜 기록을 확인합니다.</p>
+    <p class="llnote">현관·호실 비번은 <b>내부 전용</b>입니다. 손님 공유 링크(<b>/s/</b>·<b>/b/</b>)·PDF에는 나가지 않습니다. · <b>광고중</b>=원본 진행 · <b>광고없음</b>=종료 · 기본은 전체 기록을 최신순으로 보여 주고, 기록일을 고르면 그날 기록만 봅니다. <b>이력 보기</b>로 같은 주소의 날짜별 기록을 확인합니다.</p>
   </section>
 </div>
 
@@ -7194,8 +7196,8 @@
      현관·호실 비번은 이 화면(로그인)에서만 보이고 손님 공유(/s/·/b/·PDF)에는 나가지 않는다. */
   var LL = {
     loaded: false, busy: false, err: "", sum: null, t: null,
-    f: { kind: "", status: "", pw: false, check: "", dong: "", py: "", q: "", qprice: "" },
-    items: [], total: 0, page: 0, per: 60, hasMore: false, date: "latest", latest: "",
+    f: { kind: "", status: "", pw: false, check: "", dong: "", py: "", date: "", q: "", qprice: "" },
+    items: [], total: 0, page: 0, per: 60, hasMore: false, date: "all", latest: "",
     editing: null, delArmed: false
   };
   var LL_FIELDS = [
@@ -7237,7 +7239,7 @@
   }
   function llHasFilter(){
     var f = LL.f;
-    return !!(f.kind || f.status || f.pw || f.check || f.dong || f.py || f.q || f.qprice);
+    return !!(f.kind || f.status || f.pw || f.check || f.dong || f.py || f.date || f.q || f.qprice);
   }
   function llSetChip(k){
     var f = LL.f;
@@ -7275,10 +7277,20 @@
       var o = el("option", null, p[1]); o.value = p[0]; ck.appendChild(o);
     });
     ck.value = LL.f.check || "";
+    var dtSel = $("llDate"); dtSel.textContent = "";
+    var od = el("option", null, "기록일: 전체"); od.value = ""; dtSel.appendChild(od);
+    (s.dates || []).forEach(function(d){
+      var o = el("option", null, d); o.value = d; dtSel.appendChild(o);
+    });
+    dtSel.value = LL.f.date || "";
+  }
+
+  function llDateQuery(){
+    return LL.f.date ? ("?date=" + encodeURIComponent(LL.f.date)) : "";
   }
 
   function llLoadSummary(){
-    return api("api/landlords/summary").then(function(s){
+    return api("api/landlords/summary" + llDateQuery()).then(function(s){
       LL.sum = s;
       if (s.latest_date) LL.latest = s.latest_date;
       $("tabL").textContent = (s.total || 0).toLocaleString("ko-KR");
@@ -7291,7 +7303,7 @@
     if (LL.busy){ LL.pending = true; return; }
     LL.busy = true;
     var p = {
-      date: "latest", page: page, per: LL.per,
+      date: LL.f.date || "all", page: page, per: LL.per,
       kind: LL.f.kind, status: LL.f.status, pw: LL.f.pw ? "1" : "",
       check: LL.f.check, dong: LL.f.dong, py: LL.f.py, q: LL.f.q, qprice: LL.f.qprice
     };
@@ -7301,7 +7313,7 @@
       if (page <= 1) LL.items = j.items || [];
       else LL.items = LL.items.concat(j.items || []);
       LL.total = j.total || 0; LL.page = j.page || page; LL.hasMore = !!j.has_more;
-      LL.date = j.date || "latest"; LL.latest = j.latest_date || LL.latest;
+      LL.date = j.date || "all"; LL.latest = j.latest_date || LL.latest;
       LL.err = ""; LL.loaded = true;
     }).catch(function(e){
       LL.err = e.message || "불러오지 못했습니다"; LL.items = []; LL.total = 0; LL.hasMore = false;
@@ -7453,9 +7465,15 @@
     });
 
     if (LL.sum){
-      var meta = "임대인 DB " + Number(s.total || 0).toLocaleString("ko-KR") + "건 · 기록일 " + (s.latest_date || "-") +
-        " · 내 매물 매칭 " + (s.matched || 0) + "건";
-      if (s.all_rows && s.all_rows !== s.total) meta += " · 전체 이력 " + Number(s.all_rows).toLocaleString("ko-KR") + "행";
+      var curDate = LL.f.date || "";
+      var meta;
+      if (!curDate){
+        meta = "임대인 DB " + Number(s.total || 0).toLocaleString("ko-KR") + "건 (전체 · 최근 " + (s.latest_date || "-") +
+          ") · 내 매물 매칭 " + (s.matched || 0) + "건";
+      } else {
+        meta = "임대인 DB " + Number(s.total || 0).toLocaleString("ko-KR") + "건 (기록일 " + curDate +
+          ") · 내 매물 매칭 " + (s.matched || 0) + "건";
+      }
       $("llSub").textContent = meta;
     }
     $("llCount").textContent = LL.err ? ("목록을 불러오지 못했습니다: " + LL.err)
@@ -7624,10 +7642,17 @@
     $("llStatus").addEventListener("change", function(e){ LL.f.status = e.target.value; llRender(); llFetch(1); });
     $("llPy").addEventListener("change", function(e){ LL.f.py = e.target.value; llFetch(1); });
     $("llCheck").addEventListener("change", function(e){ LL.f.check = e.target.value; llRender(); llFetch(1); });
+    $("llDate").addEventListener("change", function(e){
+      LL.f.date = e.target.value;
+      llLoadSummary();
+      llFetch(1);
+    });
     $("llReset").addEventListener("click", function(){
-      LL.f = { kind: "", status: "", pw: false, check: "", dong: "", py: "", q: "", qprice: "" };
+      LL.f = { kind: "", status: "", pw: false, check: "", dong: "", py: "", date: "", q: "", qprice: "" };
       $("llq").value = ""; $("llqPrice").value = "";
       $("llDong").value = ""; $("llStatus").value = ""; $("llPy").value = ""; $("llCheck").value = "";
+      $("llDate").value = "";
+      llLoadSummary();
       llFetch(1);
     });
     $("llMore").addEventListener("click", function(){ if (!LL.busy && LL.hasMore) llFetch(LL.page + 1); });

@@ -166,7 +166,9 @@ def run():
 
     print("[3] 목록 검색·필터")
     g = c.get("/api/landlords", headers=PIN).get_json()
-    check(g["total"] == 6 and g["count"] == 6 and g["date"] == TODAY, "기본 목록(최신 기록일) 6건")
+    check(g["total"] == 6 and g["count"] == 6 and g["date"] == "all", "기본 목록(전체 보기) 6건 · date=all")
+    gl = c.get("/api/landlords?date=latest", headers=PIN).get_json()
+    check(gl["total"] == 6 and gl["date"] == TODAY, "date=latest 명시 → 최신 기록일 6건")
     check(c.get("/api/landlords?q=석촌동 275-4", headers=PIN).get_json()["total"] == 1, "q=석촌동 275-4 → 1")
     check(c.get("/api/landlords?q=010-2826", headers=PIN).get_json()["total"] == 1, "q=전화번호 → 1")
     check(c.get("/api/landlords?pw=1", headers=PIN).get_json()["total"] == 2, "pw=1 → 비번 보유 2")
@@ -251,13 +253,26 @@ def run():
                  headers=PIN).get_json()
     dates = [x["record_date"] for x in hist["items"]]
     check(hist["count"] == 2 and dates == ["2026-12-22", TODAY], f"이력 2행 날짜순 (실제 {dates})")
-    # 오늘 날짜로 앱에서 만든 행이 하나 늘어 최신 목록은 7건(어제 행은 최신 목록에서 빠진다)
+    # 오늘 날짜로 앱에서 만든 행이 하나 늘어 최신 목록은 7건, 전체 보기는 어제 행까지 8건
     g2 = c.get("/api/landlords", headers=PIN).get_json()
-    check(g2["total"] == 7, f"오늘 날짜 최신 목록 7건 (실제 {g2['total']})")
+    check(g2["total"] == 8 and g2["date"] == "all", f"기본(전체 보기) 8건 (실제 {g2['total']})")
+    check(g2["items"][0]["id"] == rid and g2["items"][0]["record_date"] == TODAY,
+          "최신 등록건이 맨 위(record_date DESC, id DESC)")
+    gl2 = c.get("/api/landlords?date=latest", headers=PIN).get_json()
+    check(gl2["total"] == 7 and gl2["date"] == TODAY, f"오늘 날짜 최신 목록 7건 (실제 {gl2['total']})")
+    sp = c.get("/api/landlords/summary", headers=PIN).get_json()
+    check(sp["total"] == 8 and sp["all_rows"] == 8 and sp["date"] == "all",
+          f"기본 요약은 전체 8건 기준 (실제 {sp['total']}/{sp['all_rows']})")
+    spl = c.get("/api/landlords/summary?date=latest", headers=PIN).get_json()
+    check(spl["total"] == 7 and spl["date"] == TODAY, f"summary?date=latest → 7건 (실제 {spl['total']})")
+    spd = c.get("/api/landlords/summary?date=2026-12-22", headers=PIN).get_json()
+    check(spd["total"] == 1 and spd["date"] == "2026-12-22", f"summary?date=2026-12-22 → 1건 (실제 {spd['total']})")
     check(c.get("/api/landlords?q=010-2222-2222", headers=PIN).get_json()["total"] == 1,
-          "갱신된 오늘 행 검색")
-    check(c.get("/api/landlords?q=010-3333-3333", headers=PIN).get_json()["total"] == 0,
-          "어제 행은 기본(최신 기록일) 목록에 없음")
+          "갱신된 오늘 행 검색(전체 보기)")
+    check(c.get("/api/landlords?date=latest&q=010-3333-3333", headers=PIN).get_json()["total"] == 0,
+          "어제 행은 date=latest 목록에 없음")
+    check(c.get("/api/landlords?q=010-3333-3333", headers=PIN).get_json()["total"] == 1,
+          "기본(전체 보기)에는 어제 행도 있음")
     check(c.get("/api/landlords?date=all&q=풍납동 77-7", headers=PIN).get_json()["total"] == 2,
           "date=all 이면 어제·오늘 이력 2건")
 
@@ -332,6 +347,7 @@ def run():
     check('data-tab="landlord"' in page and 'id="viewLandlord"' in page, "임대인 DB 탭·뷰 있음")
     check("id=\"llBack\"" in page and "id=\"llHistBack\"" in page, "등록/수정·이력 모달 있음")
     check("loadLandlords" in page and "api/landlords/summary" in page, "탭 불러오기 스크립트 있음")
+    check('id="llDate"' in page and '기록일: 전체' in page, "기록일 드롭다운 있음")
 
     print("\n모두 통과 ✓")
 
