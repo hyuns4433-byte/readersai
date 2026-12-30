@@ -10,11 +10,13 @@
   [3] 조건 선택 [조회] 버튼 — 화면에 버튼·안내가 있고, 조건을 바꾸는 것만으로는
       /api/calc/sise 를 부르지 않는다(quickjs 로 실제 스크립트를 돌려 확인).
       [조회]를 누르면 고른 조건으로 부르고 '변경됨' 표시가 사라진다.
-  [4] 국토부 실거래가 전·월세 — 거래 구분을 월세로 바꾸면 국토부 실거래가에서
-      매물 호가로 자동 전환되고, 대지권면적 평수대는 숨고 안내가 뜬다.
-      실거래가 기준으로 전세·월세를 조회하면 경고 안에 '매물 호가에서 전·월세 보기'
+  [4] 국토부 실거래가 전·월세(2026-12-30 확장) — 거래 구분을 월세로 바꿔도 기준을 자동으로
+      옮기지 않고(전·월세 실거래를 받기 때문), 대지권면적 평수대는 숨고 계약 구분 칸이 뜬다.
+      실거래가 기준으로 전세·월세를 조회하면 국토부 전·월세 실거래로 집계하고,
+      비었거나 활용신청 전(unapproved)일 때만 안내 안에 '매물 호가에서 전·월세 보기'
       버튼이 뜬다. 수동으로 실거래가↔매물 호가 전환하는 길은 그대로다.
-  [5] 인라인 스크립트 문법 — esprima 로 전체 파싱.
+  [5] '대지 평당가 바로 계산' 범위 — '모든 주택(단독·다가구·다세대·연립·아파트·상가주택)'.
+  [6] 인라인 스크립트 문법 — esprima 로 전체 파싱.
 
 실행: python3 tests/test_calc_search_fixes.py
 """
@@ -237,8 +239,18 @@ def test_html():
           "필터 칩 줄 그대로")
     check('id="landFilterWrap"' in html and 'id="landTradeNote"' in html,
           "대지권면적 평수대를 감쌀 칸과 매매 전용 안내")
-    check("매매만</b> 있어 대지권면적 평수대는 매매일 때만" in html,
+    check("대지권면적 평수대는 <b>매매 실거래</b>에만 있어 전세·월세일 때는 쓰지 않습니다" in html,
           "전세·월세일 때 대지권면적은 매매 전용이라고 알린다")
+    check('id="ctFilterWrap"' in html and 'id="ctRow"' in html,
+          "전·월세 계약 구분(신규·갱신) 칸이 있다")
+    check("갱신 계약은 갱신요구권 5% 상한" in html,
+          "갱신이 중위값을 왜곡하는지 안내한다")
+    check('id="rentBuckets"' in html, "전·월세 평형(룸)별 요약 자리가 있다")
+    check("<option value=\"아파트\">아파트</option>" in html,
+          "매물 유형에 아파트가 있다")
+    check("모든 주택 (단독·다가구·다세대·연립·아파트·상가주택)" in html
+          and "단독·다가구·구축 빌라</span>" not in html,
+          "대지 평당가 계산 범위가 '모든 주택'이다")
     check("매물 호가에서 전·월세 보기" in html, "빈 결과 안내의 '매물 호가에서 전·월세 보기' 버튼")
     check("warnbox-act" in html and ".warnbox .btn { margin-top: 8px; min-height: 42px; }" in html,
           "안내 안 버튼 스타일")
@@ -312,74 +324,103 @@ function setTimeout(){} function clearTimeout(){}
     check("조회 조건:" in ctx.eval("document.getElementById('searchHint').textContent"),
           "기본은 조회된 조건 요약을 보여 준다")
 
-    # 거래 구분을 월세로 → 국토부 실거래가에서 매물 호가로 자동 전환, 아직 부르지 않는다
+    # 거래 구분을 월세로 → 기준은 국토부 실거래가에 그대로 둔다(전·월세 실거래를 받기 때문)
     ctx.eval("onFilterChange('trade', '월세');")
-    check(ctx.eval("S.trade") == "월세" and ctx.eval("S.basis") == "listing",
-          "월세를 고르면 국토부 실거래가 → 매물 호가로 자동 전환")
+    check(ctx.eval("S.trade") == "월세" and ctx.eval("S.basis") == "deal",
+          "월세를 골라도 기준(실거래가)을 자동으로 옮기지 않는다")
     check(ctx.eval("siseDirty") is True, "'변경됨' 표시")
     hint = ctx.eval("document.getElementById('searchHint').textContent")
     check(hint == "변경된 조건이 있습니다 — [조회]를 눌러 주세요", f"안내 문구 (실제 {hint!r})")
     check(ctx.eval("document.getElementById('searchHint').classList.contains('dirty')") is True
           and ctx.eval("document.getElementById('btnSearch').classList.contains('dirty')") is True,
           "안내·버튼에 dirty 표시")
-    check(ctx.eval("document.getElementById('dealFilters').style.display") == "none"
-          and ctx.eval("document.getElementById('listingFilters').style.display") == "block",
-          "매물 호가 필터(방향·층)가 보인다")
+    check(ctx.eval("document.getElementById('dealFilters').style.display") == "block"
+          and ctx.eval("document.getElementById('listingFilters').style.display") == "none",
+          "실거래가 필터(준공연도 등)가 그대로 보인다")
     check(ctx.eval("document.getElementById('landFilterWrap').style.display") == "none"
           and ctx.eval("document.getElementById('landTradeNote').style.display") == "block",
           "전세·월세에서는 대지권면적 평수대를 숨기고 안내를 띄운다")
-    check(ctx.eval("document.getElementById('basisDealSub').textContent") == "매매만 제공(전월세 없음)",
-          "실거래가 버튼 아래 '매매만 제공'")
+    check(ctx.eval("document.getElementById('ctFilterWrap').style.display") == "block",
+          "전세·월세에서는 계약 구분(신규·갱신) 칸이 보인다")
+    check(ctx.eval("document.getElementById('basisDealSub').textContent") == "매매 + 전·월세 실거래",
+          "실거래가 버튼 아래 '매매 + 전·월세 실거래'")
     check(len(json.loads(ctx.eval("JSON.stringify(__fetchCalls)"))) == 1,
           "거래 구분을 바꾸는 것만으로는 집계하지 않는다")
 
-    # 동·평수도 바꾸고 [조회] → 월세 조건으로 한 번만 부른다
+    # 동·평수도 바꾸고 [조회] → 월세 조건(실거래가 기준)으로 한 번만 부른다
     ctx.eval("onFilterChange('dong', '석촌동'); onFilterChange('py', 'py10');")
     check(len(json.loads(ctx.eval("JSON.stringify(__fetchCalls)"))) == 1, "동·평수를 골라도 아직 안 부른다")
     ctx.eval("__responses.push(" + json.dumps({
-        "ok": True, "deal": {"n": 0, "state": "no_trade", "items": [],
-                              "note": "국토부 실거래 자료는 매매만 있습니다. 전세·월세는 매물 호가 탭에서 보세요."},
-        "listing": {"n": 3, "per_py": 9.5, "amount": 600, "with_dir": 3,
-                    "items": [{"kind": "월세", "price": "500/60", "dong": "석촌동", "type": "빌라·다세대",
-                               "py": 8.0, "fl": "2층", "dir": "남향", "mine": True, "desc": "", "addr": "석촌동 1"}]},
-        "molit": {"available": True, "count": 40, "from": "2026-07", "to": "2026-12", "series": {}},
+        "ok": True, "deal": {"n": 2, "state": "ok", "mode": "rent", "kind": "월세",
+                              "amount": 1000, "rent": 55, "per_py": 142.9, "per_py_rent": 7.9,
+                              "headline": "신규", "from": "2026-11-13", "to": "2026-11-13",
+                              "contracts": {"new": {"n": 1}, "renew": {"n": 1}, "unknown": {"n": 0}},
+                              "buckets": [{"key": "r10", "label": "5~10평(1.5~투룸)", "n": 2,
+                                           "new_n": 1, "renew_n": 1, "basis": "신규",
+                                           "amount": 1000, "rent": 55}],
+                              "items": [{"kind": "월세", "amount": 1000, "rent": 55, "py": 7.0,
+                                         "dong": "석촌동", "name": "석촌빌라", "date": "2026-11-13",
+                                         "dealing": "신규", "type": "연립·다세대 전월세"}]},
+        "listing": {"n": 0, "items": []},
+        "molit": {"available": True, "count": 40, "rent_count": 11,
+                  "from": "2026-07", "to": "2026-12", "series": {}},
         "newbuildRef": {}, "retail": {}, "sources": {}}, ensure_ascii=False) + ");")
     ctx.eval("runSearch();")
     calls = json.loads(ctx.eval("JSON.stringify(__fetchCalls)"))
     check(len(calls) == 2, "[조회]를 누르면 한 번 부른다")
     check("trade=%EC%9B%94%EC%84%B8" in calls[-1] and "dong=%EC%84%9D%EC%B4%8C%EB%8F%99" in calls[-1]
-          and "py=py10" in calls[-1] and "type=%EB%B9%8C%EB%9D%BC%C2%B7%EB%8B%A4%EC%84%B8%EB%8C%80" in calls[-1],
-          "고른 조건(석촌동·빌라·다세대·월세·5~10평)이 그대로 실려 나간다")
+          and "py=py10" in calls[-1] and "ct=all" in calls[-1],
+          "고른 조건(석촌동·월세·5~10평·계약구분 전체)이 그대로 실려 나간다")
     drain()
     check(ctx.eval("siseDirty") is False, "집계 뒤에는 '변경됨'이 사라진다")
-    check(ctx.eval("document.getElementById('sCount').textContent") == "3건", "표본 수 3건")
+    check(ctx.eval("document.getElementById('sCount').textContent") == "2건", "전월세 표본 2건")
+    warn = ctx.eval("document.getElementById('dealWarn').innerHTML")
+    check("매물 호가에서 전·월세 보기" not in warn,
+          "실거래가 있으면 전환 버튼을 띄우지 않는다")
+    check("표본 부족" in warn, "표본이 적으면 참고용 안내는 그대로 둔다")
+    check("rentgrid" in ctx.eval("document.getElementById('rentBuckets').innerHTML")
+          and "5~10평(1.5~투룸)" in ctx.eval("document.getElementById('rentBuckets').innerHTML"),
+          "평형(룸)별 요약을 그린다")
+    check("중위 월세" in ctx.eval("document.getElementById('sMedLabel').textContent"),
+          "월세일 때는 중위 월세 칸을 쓴다")
     hint = ctx.eval("document.getElementById('searchHint').textContent")
     check(hint.startswith("조회 조건: 석촌동 · 빌라·다세대 · 월세 · 5~10평"), f"조회 조건 요약 (실제 {hint!r})")
 
-    # 실거래가 기준으로 돌아가서 전·월세를 조회하면 — 경고 안에 매물 호가로 넘어가는 버튼
+    # 실거래가 기준인데 전·월세 실거래가 비었거나 활용신청 전이면 — 안내 안에 전환 버튼
     ctx.eval("__responses.push(" + json.dumps({
-        "ok": True, "deal": {"n": 0, "state": "no_trade", "items": [],
-                              "note": "국토부 실거래 자료는 매매만 있습니다. 전세·월세는 매물 호가 탭에서 보세요."},
+        "ok": True, "deal": {"n": 0, "state": "unapproved", "mode": "rent", "items": [],
+                              "note": "연립·다세대 전월세는 활용신청이 되어 있지 않아 아직 받을 수 없습니다."},
         "listing": {"n": 0, "items": []},
-        "molit": {"available": True, "count": 40, "from": "2026-07", "to": "2026-12", "series": {}},
+        "molit": {"available": True, "count": 40, "rent_count": 0,
+                  "from": "2026-07", "to": "2026-12", "series": {}},
         "newbuildRef": {}, "retail": {}, "sources": {}}, ensure_ascii=False) + ");")
-    ctx.eval("setBasis('deal');")
+    ctx.eval("onFilterChange('trade', '전세'); runSearch();")
     drain()
     warn = ctx.eval("document.getElementById('dealWarn').innerHTML")
     check("warnbox-act" in warn and "매물 호가에서 전·월세 보기" in warn
           and "setBasis('listing')" in warn,
-          "전세·월세 실거래가 조회 → 안내 안에 '매물 호가에서 전·월세 보기' 버튼")
-    check("국토부 실거래 자료는 매매만 있습니다" in warn, "이유를 함께 보여 준다")
+          "전세 실거래가 비었음(unapproved) → 안내 안에 '매물 호가에서 전·월세 보기' 버튼")
+    check("활용신청" in warn, "이유를 함께 보여 준다")
     check(ctx.eval("document.getElementById('dealFilters').style.display") == "block"
           and ctx.eval("document.getElementById('landFilterWrap').style.display") == "none",
-          "실거래가로 돌아가도 월세일 때는 대지권면적 칸을 숨긴다")
-    check(ctx.eval("S.basis") == "deal", "수동으로 실거래가 보기도 그대로 된다")
+          "전세에서도 대지권면적 칸은 숨긴다")
+    check(ctx.eval("S.basis") == "deal", "기준은 실거래가에 그대로 둔다")
 
-    # 매매로 되돌리면 대지권면적 칸이 다시 보인다
+    # 상가·사무실·건물처럼 전·월세 실거래가 없는 유형은 계약 구분 칸을 숨긴다
+    ctx.eval("onFilterChange('type', '상가'); applyBasisUi();")
+    check(ctx.eval("document.getElementById('ctFilterWrap').style.display") == "none",
+          "전·월세 실거래가 없는 유형(상가)은 계약 구분 칸을 숨긴다")
+    check(ctx.eval("document.getElementById('basisDealSub').textContent") == "매매만 제공",
+          "전·월세 실거래가 없는 유형은 '매매만 제공'")
+    ctx.eval("onFilterChange('type', '빌라·다세대'); applyBasisUi();")
+
+    # 매매로 되돌리면 대지권면적 칸이 다시 보이고 계약 구분 칸은 숨는다
     ctx.eval("onFilterChange('trade', '매매'); applyBasisUi();")
     check(ctx.eval("document.getElementById('landFilterWrap').style.display") == "block"
           and ctx.eval("document.getElementById('landTradeNote').style.display") == "none",
           "매매로 돌아오면 대지권면적 평수대가 다시 보인다")
+    check(ctx.eval("document.getElementById('ctFilterWrap').style.display") == "none",
+          "매매에서는 계약 구분 칸을 숨긴다")
     check(ctx.eval("document.getElementById('basisDealSub').textContent") == "신고된 실제 거래",
           "실거래가 버튼 아래 글이 제자리로")
 
@@ -399,29 +440,55 @@ def test_js_syntax():
         if node.type == "FunctionDeclaration" and node.id:
             names.add(node.id.name)
     for fn in ("onFilterChange", "runSearch", "markDirty", "updateSearchBar", "applyBasisUi",
-               "setBasis", "loadSise", "chips", "renderChips"):
+               "setBasis", "loadSise", "chips", "renderChips", "rentBucketHTML", "rentSupported"):
         check(fn in names, f"함수 {fn} 정의")
     check(len(main) > 40000, "스크립트 전체를 빠짐없이 읽었다")
 
 
 def test_backend_notes(c):
-    print("[6] 서버 — 전세·월세 실거래가 자리는 이유와 함께 비어 있다")
+    print("[6] 서버 — 전세·월세는 국토부 전·월세 실거래로 집계된다")
     snap = {"at": 0, "as_of": "", "months": [], "from": "2026-07", "to": "2026-12",
-            "series": {"RH": {"label": "연립·다세대 매매", "state": "ok", "n": 5, "note": ""}},
+            "series": {"RH": {"label": "연립·다세대 매매", "state": "ok", "n": 5, "note": ""},
+                       "RHR": {"label": "연립·다세대 전월세", "state": "ok", "n": 2, "note": ""}},
             "deals": [{"t": "RH", "d": "석촌동", "jn": "157-4", "nm": "대명", "a": 50000, "py": 18.1,
-                       "lpy": 3.8, "fl": "3", "yr": 2024, "dt": "2026-11-05", "gb": "중개거래"}]}
+                       "lpy": 3.8, "fl": "3", "yr": 2024, "dt": "2026-11-05", "gb": "중개거래"}],
+            "rents": [{"t": "RHR", "d": "석촌동", "jn": "157-4", "nm": "대명빌라", "dep": 20000,
+                       "rent": 0, "kind": "전세", "py": 8.5, "m2": 28.0, "fl": "2", "yr": 2004,
+                       "ct": "신규", "rr": "", "ht": "다세대", "dt": "2026-11-13"}]}
     old_get = leaders.molit_snapshot
     leaders.molit_snapshot = lambda wait=0.0: snap
     try:
-        j = (c.get("/api/calc/sise?dong=석촌동&type=빌라·다세대&trade=월세&py=py10", headers=PIN).get_json() or {})
-        D = j.get("deal") or {}
-        check(D.get("n") == 0 and D.get("state") == "no_trade", "월세 실거래 자리는 비어 있다(no_trade)")
-        check("매매만" in (D.get("note") or "") and "매물 호가" in (D.get("note") or ""),
-              f"이유와 안내 (실제 {D.get('note')!r})")
         j = (c.get("/api/calc/sise?dong=석촌동&type=빌라·다세대&trade=전세&py=py10", headers=PIN).get_json() or {})
-        check((j.get("deal") or {}).get("state") == "no_trade", "전세도 같은 안내")
+        D = j.get("deal") or {}
+        check(D.get("n") == 1 and D.get("state") == "ok" and D.get("mode") == "rent",
+              f"전세는 전월세 실거래로 집계된다 (실제 n={D.get('n')} state={D.get('state')})")
+        check(D.get("amount") == 20000 and D.get("headline") == "신규", "중위 보증금·신규 기준")
+        check(any(b["key"] == "r10" for b in D.get("buckets") or []), "평형별 요약")
+        j = (c.get("/api/calc/sise?dong=석촌동&type=빌라·다세대&trade=전세&ct=renew", headers=PIN).get_json() or {})
+        check((j.get("deal") or {}).get("n") == 0 and (j.get("deal") or {}).get("state") == "empty",
+              "갱신만 고르면 표본이 비어 '없다'고 답한다")
         j = (c.get("/api/calc/sise?dong=석촌동&type=빌라·다세대&trade=매매", headers=PIN).get_json() or {})
         check((j.get("deal") or {}).get("n") == 1, "매매는 그대로 집계된다")
+
+        # 전·월세 자료가 아직 수집 전인 캐시(2026-12-30 이전) → no_data 로 안내
+        old_snap = dict(snap)
+        old_snap.pop("rents")
+        leaders.molit_snapshot = lambda wait=0.0: old_snap
+        j = (c.get("/api/calc/sise?dong=석촌동&type=빌라·다세대&trade=전세", headers=PIN).get_json() or {})
+        D = j.get("deal") or {}
+        check(D.get("n") == 0 and D.get("state") == "no_data" and "수집" in (D.get("note") or ""),
+              f"전월세 캐시가 없으면 수집 대기로 안내 (실제 {D.get('state')})")
+
+        # 활용신청 전(403) → unapproved 로 안내
+        old_snap = dict(snap)
+        old_snap["rents"] = []
+        old_snap["series"]["RHR"] = {"label": "연립·다세대 전월세", "state": "unapproved",
+                                     "n": 0, "note": "활용신청 전(403)", "reason": "HTTP 403"}
+        leaders.molit_snapshot = lambda wait=0.0: old_snap
+        j = (c.get("/api/calc/sise?dong=석촌동&type=빌라·다세대&trade=월세", headers=PIN).get_json() or {})
+        D = j.get("deal") or {}
+        check(D.get("n") == 0 and D.get("state") == "unapproved" and "403" in (D.get("note") or ""),
+              f"활용신청 전이면 unapproved 로 답한다 (실제 {D.get('state')})")
     finally:
         leaders.molit_snapshot = old_get
 

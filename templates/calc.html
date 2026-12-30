@@ -258,6 +258,15 @@
   .cmp .cell .big { font-family:var(--mono); font-size:15px; font-weight:800; }
   .cmp .cell .sub { font-size:11px; color:var(--muted); margin-top:2px; }
 
+  /* 전·월세 평형(룸)별 요약 */
+  .rentgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+  @media (min-width: 640px) { .rentgrid { grid-template-columns: repeat(3, 1fr); } }
+  .rentgrid .cell { border:1px solid var(--line); border-radius:11px; padding:9px 10px; background:var(--bg); }
+  .rentgrid .cell h4 { margin:0 0 4px; font-size:11px; color:var(--muted); font-weight:700; }
+  .rentgrid .cell .big { font-family:var(--mono); font-size:14px; font-weight:800; }
+  .rentgrid .cell .sub { font-size:11px; color:var(--muted); margin-top:2px; }
+  .rentgrid-t { grid-column: 1 / -1; font-size:11px; color:var(--muted); font-weight:700; margin-top:2px; }
+
   /* ── 대지 평당가 히어로 ── */
   .pp-hero {
     background: linear-gradient(180deg, var(--gold-bg), transparent 90%);
@@ -391,7 +400,7 @@
 <div class="topbar">
   <div>
     <h1>리더스 상담·수지분석 계산기</h1>
-    <div class="sub" id="dbMeta">빌라·다세대 정밀 시세 · 지번 신축 수지분석</div>
+    <div class="sub" id="dbMeta">모든 주택 시세 · 지번 신축 수지분석</div>
   </div>
   <span class="badge-gold">리더스부동산 × 행정사</span>
 </div>
@@ -409,10 +418,10 @@
     <div class="card">
       <div class="card-title">
         <span>🏗️ 대지 평당가 바로 계산</span>
-        <span class="meta-line">단독·다가구·구축 빌라</span>
+        <span class="meta-line">모든 주택 (단독·다가구·다세대·연립·아파트·상가주택)</span>
       </div>
       <div class="note" style="margin-top:0;margin-bottom:8px">
-        단독·다가구·노후 빌라는 <b>전용 평당가보다 대지 평당가</b>가 기준입니다. 지번을 넣으면 공개 건축물대장에서 대지면적을 가져와 바로 계산합니다.
+        <b>모든 주택(단독·다가구·다세대·연립·아파트·상가주택)</b>은 <b>전용 평당가보다 대지 평당가</b>가 기준입니다. 지번을 넣으면 공개 건축물대장에서 대지면적을 가져와 바로 계산합니다.
       </div>
       <div class="row-flex" style="margin-bottom:8px">
         <div style="flex:1">
@@ -441,6 +450,7 @@
           <select id="mType" onchange="onFilterChange('type', this.value)">
             <option value="빌라·다세대">빌라·다세대</option>
             <option value="다가구·단독">다가구·단독</option>
+            <option value="아파트">아파트</option>
             <option value="상가">상가</option>
             <option value="사무실">사무실</option>
             <option value="건물">건물</option>
@@ -469,11 +479,16 @@
       <div id="dealFilters">
         <span class="pill-label">준공연도</span>
         <div class="pill-row" id="ageRow"></div>
+        <div id="ctFilterWrap" style="display:none">
+          <span class="pill-label">계약 구분 <span style="font-weight:600">(전·월세 실거래)</span></span>
+          <div class="pill-row" id="ctRow"></div>
+          <div class="note" style="margin-top:-4px">갱신 계약은 갱신요구권 5% 상한 등으로 시장가와 달라집니다. 신규를 고르면 신규 계약만으로 중위값을 냅니다.</div>
+        </div>
         <div id="landFilterWrap">
           <span class="pill-label">대지권면적 평수대 <span style="font-weight:600">(매매 실거래)</span></span>
           <div class="pill-row" id="landRow"></div>
         </div>
-        <div class="note" id="landTradeNote" style="display:none;margin-top:-4px">국토부 실거래가 자료는 <b>매매만</b> 있어 대지권면적 평수대는 매매일 때만 씁니다. 전세·월세는 <b>매물 호가</b>에서 방향·층으로 좁혀 보세요.</div>
+        <div class="note" id="landTradeNote" style="display:none;margin-top:-4px">대지권면적 평수대는 <b>매매 실거래</b>에만 있어 전세·월세일 때는 쓰지 않습니다.</div>
       </div>
 
       <div id="listingFilters" style="display:none">
@@ -481,7 +496,7 @@
         <div class="pill-row" id="dirRow"></div>
         <span class="pill-label">층</span>
         <div class="pill-row" id="flRow"></div>
-        <div class="note" style="margin-top:-4px">방향은 국토부 실거래 신고 항목이 아니라 매물 호가에만 있습니다. 준공연도·대지권면적은 국토부 매매 실거래에만 있어 매물 호가에는 걸리지 않습니다.</div>
+        <div class="note" style="margin-top:-4px">방향은 국토부 실거래 신고 항목이 아니라 매물 호가에만 있습니다. 준공연도·대지권면적은 국토부 매매 실거래에만 있고, 계약 구분(신규·갱신)은 국토부 전·월세 실거래에만 있어 매물 호가에는 걸리지 않습니다.</div>
       </div>
 
       <div class="search-bar">
@@ -505,6 +520,7 @@
         </div>
       </div>
       <div id="dealWarn"></div>
+      <div id="rentBuckets"></div>
       <div class="meta-line" id="periodText"></div>
 
       <div class="cmp" style="margin-top:10px">
@@ -921,7 +937,8 @@ const S = {
   age: "all",
   land: "all",
   dir: "all",
-  fl: "전체"
+  fl: "전체",
+  ct: "all"
 };
 let siseDirty = false;     // 조건을 바꾸고 아직 [조회]를 누르지 않았는지
 
@@ -930,6 +947,9 @@ const AGE_BANDS = [["all","전체"],["new","5년 이내(신축)"],["mid","5~15�
 const LAND_BANDS = [["all","전체"],["l3","~3평"],["l5","3~5평"],["l8","5~8평"],["l99","8평↑"]];
 const DIR_BANDS = [["all","전체"],["south","남향계열"],["ew","동·서향"],["north","북향계열"]];
 const FL_BANDS = [["전체","전체 층"],["지하","지하"],["1층","1층"],["2층","2층"],["3층↑","3층↑"]];
+const CONTRACT_BANDS = [["all","전체"],["new","신규"],["renew","갱신"],["unknown","구분 없음"]];
+// 전·월세 실거래를 받아 볼 수 있는 유형(국토부 전·월세 API는 주택만 있다)
+const RENT_TYPES = ["빌라·다세대", "다가구·단독", "아파트", "전체"];
 
 // 서울특별시 도시계획 조례 제44조(건폐율)·제48조(용적률) 상한 — [용적률, 건폐율, 옵션값]
 const ZONE_MAP = {
@@ -1016,19 +1036,20 @@ function renderChips() {
   chips(document.getElementById("landRow"), LAND_BANDS, "land", markDirty);
   chips(document.getElementById("dirRow"), DIR_BANDS, "dir", markDirty);
   chips(document.getElementById("flRow"), FL_BANDS, "fl", markDirty);
+  chips(document.getElementById("ctRow"), CONTRACT_BANDS, "ct", markDirty);
 }
+function rentSupported() { return RENT_TYPES.indexOf(S.type) >= 0; }
 
 /* 조건 선택 — 값을 바꾸면 '변경됨' 표시만 하고, [조회]를 눌러야 집계한다. */
 function onFilterChange(key, value) {
   S[key] = value;
   if (key === "trade") {
-    if (value !== "매매" && S.basis === "deal") {
-      // 국토부 실거래가 자료는 매매만 있다 — 전세·월세를 고르면 매물 호가로 옮겨 준다(수동 전환은 그대로 가능)
-      S.basis = "listing";
-      toast("전세·월세는 국토부 실거래가에 없어 매물 호가로 바꿨습니다");
-    }
+    // 2026-12-30 — 국토부 전·월세 실거래(연립·다세대/단독·다가구/아파트)를 함께 받는다.
+    // 전세·월세를 골라도 기준을 자동으로 옮기지 않고, 실거래가 없을 때만
+    // 안내 안의 '매물 호가에서 전·월세 보기' 버튼으로 넘길 수 있게 둔다.
     applyBasisUi();
   }
+  if (key === "type") applyBasisUi();
   markDirty();
 }
 function bandLabel(bands, key) {
@@ -1043,6 +1064,10 @@ function appliedSummary() {
     const age = bandLabel(AGE_BANDS, S.age), land = bandLabel(LAND_BANDS, S.land);
     if (age && age !== "전체") parts.push("준공 " + age);
     if (S.trade === "매매" && land && land !== "전체") parts.push("대지 " + land);
+    if (S.trade !== "매매") {
+      const ct = bandLabel(CONTRACT_BANDS, S.ct);
+      if (ct && ct !== "전체") parts.push(ct);
+    }
   } else {
     const dir = bandLabel(DIR_BANDS, S.dir), fl = bandLabel(FL_BANDS, S.fl);
     if (dir && dir !== "전체") parts.push(dir);
@@ -1077,11 +1102,15 @@ function applyBasisUi() {
   const isSale = S.trade === "매매";
   const landWrap = document.getElementById("landFilterWrap");
   const landNote = document.getElementById("landTradeNote");
-  if (landWrap) landWrap.style.display = isSale ? "block" : "none";
-  if (landNote) landNote.style.display = isSale ? "none" : "block";
+  if (landWrap) landWrap.style.display = (b === "deal" && isSale) ? "block" : "none";
+  if (landNote) landNote.style.display = (b === "deal" && !isSale) ? "block" : "none";
+  // 전·월세면 계약 구분(신규·갱신) 칸을, 주택이 아닌 유형이면 숨긴다
+  const ctWrap = document.getElementById("ctFilterWrap");
+  if (ctWrap) ctWrap.style.display = (b === "deal" && !isSale && rentSupported()) ? "block" : "none";
   const sub = document.getElementById("basisDealSub");
   if (sub) {
-    if (!isSale) sub.textContent = "매매만 제공(전월세 없음)";
+    if (!isSale && rentSupported()) sub.textContent = molitOn ? "매매 + 전·월세 실거래" : "자료 연결 대기";
+    else if (!isSale) sub.textContent = "매매만 제공";
     else if (!molitOn) sub.textContent = "자료 연결 대기";
     else if (!molitCount) sub.textContent = "실거래 받는 중";
     else sub.textContent = "신고된 실제 거래";
@@ -1099,8 +1128,21 @@ function switchTab(id, btn) {
   document.getElementById("tab-" + id).classList.add("active");
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
+function rentBucketHTML(D) {
+  return `
+    <div class="rentgrid">
+      <div class="rentgrid-t">전용면적(평형·룸)별 ${D.kind || S.trade} — ${D.headline || "신규"} 기준 중위값</div>
+      ${D.buckets.map(b => `
+        <div class="cell">
+          <h4>${esc(b.label)}</h4>
+          <div class="big">${b.amount ? wonLabel(b.amount) : "-"}</div>
+          <div class="sub">${S.trade === "월세" && b.rent ? "월세 " + fmtMan(b.rent) + " · " : ""}${b.n ? "표본 " + b.n + "건" : "표본 없음"}${b.renew_n ? " · 갱신 " + b.renew_n + "건" : ""}</div>
+        </div>`).join("")}
+    </div>`;
+}
 function itemDealRow(it) {
   const bits = [];
+  if (it.dealing && it.dealing !== "직거래") bits.push(it.dealing);
   if (it.py) bits.push("전용 " + it.py + "평");
   if (it.land_py) bits.push("대지 " + it.land_py + "평");
   if (it.fl) bits.push(it.fl + "층");
@@ -1152,19 +1194,19 @@ async function loadSise() {
   document.getElementById("listTitle").textContent = deal ? "실거래 표본 (최대 30건)" : "매물 표본 (최대 30건)";
   listEl.innerHTML = '<div class="note">불러오는 중...</div>';
 
-  // 대지 평당가 안내(단독·다가구, 구축 빌라 매매)
+  // 대지 평당가 안내(단독·다가구·아파트, 구축 빌라 매매)
   const hint = document.getElementById("landHint");
-  const needLand = (S.type === "다가구·단독") || (S.type === "빌라·다세대" && S.trade === "매매");
+  const needLand = (S.type === "다가구·단독") || (S.type === "아파트") || (S.type === "빌라·다세대" && S.trade === "매매");
   hint.innerHTML = needLand
     ? `<div class="hint" style="margin-top:8px;padding:9px 11px;background:var(--bg);border:1px dashed var(--line);border-radius:10px">
-        <b>대지 평당가로 보세요.</b> ${S.type === "다가구·단독" ? "다가구·단독" : "구축 빌라"} 매매는 건물 값보다 <b>대지면적(평)</b>이 기준입니다.
+        <b>대지 평당가로 보세요.</b> ${S.type === "다가구·단독" ? "다가구·단독" : (S.type === "아파트" ? "아파트" : "구축 빌라")} 매매는 건물 값보다 <b>대지면적(평)</b>이 기준입니다.
         위 <b>🏗️ 대지 평당가 바로 계산</b>에 지번을 넣으면 공개 대장의 대지면적으로 바로 계산됩니다.
       </div>`
     : "";
 
   const q = new URLSearchParams({
     dong: S.dong, type: S.type, trade: S.trade,
-    py: S.py, age: S.age, land: S.land, dir: S.dir, fl: S.fl
+    py: S.py, age: S.age, land: S.land, dir: S.dir, fl: S.fl, ct: S.ct
   });
 
   try {
@@ -1180,8 +1222,10 @@ async function loadSise() {
       applyNewbuildRef((parcel && parcel.dong) || "");
       if (typeof calcFeasibility === "function") calcFeasibility();
     }
-    const kindName = S.trade === "매매" ? "매매가" : (S.trade === "전세" ? "전세가" : "월세");
-    document.getElementById("sPerPyLabel").textContent = "전용평당 " + kindName + "(중위)";
+    const kindName = S.trade === "매매" ? "매매가"
+      : (S.trade === "전세" ? "보증금" : "보증금");
+    document.getElementById("sPerPyLabel").textContent =
+      "전용평당 " + kindName + (S.trade === "월세" ? "(중위)" : "(중위)");
 
     document.getElementById("cmpDealPer").textContent = D.per_py ? fmtPerPy(D.per_py) + "/평" : "-";
     document.getElementById("cmpDealN").textContent = D.n ? `${D.n}건 · ${D.from || "-"}~${D.to || "-"}` : "표본 없음";
@@ -1197,25 +1241,34 @@ async function loadSise() {
     }
 
     if (deal) {
+      const isRent = D.mode === "rent";
       document.getElementById("sCount").textContent = (D.n || 0) + "건";
       document.getElementById("sPerPy").textContent = D.per_py ? fmtPerPy(D.per_py) : "-";
-      document.getElementById("sPerLand").textContent = D.per_land_py ? fmtPerPy(D.per_land_py) : "-";
-      document.getElementById("sMedLabel").textContent = S.trade === "월세" ? "중위 보증금" : "중위 금액";
-      document.getElementById("sMed").textContent = D.amount ? fmtMan(D.amount) : "-";
+      document.getElementById("sPerLand").textContent = (!isRent && D.per_land_py) ? fmtPerPy(D.per_land_py) : "-";
+      document.getElementById("sMedLabel").textContent =
+        S.trade === "월세" ? (isRent ? "중위 월세" : "중위 보증금") : (isRent ? "중위 보증금" : "중위 금액");
+      document.getElementById("sMed").textContent =
+        (S.trade === "월세" && isRent) ? (D.rent ? fmtMan(D.rent) : "-") : (D.amount ? fmtMan(D.amount) : "-");
       document.getElementById("basisMeta").textContent = molit.available
-        ? `국토부 ${molit.from || ""}~${molit.to || ""} · ${(molit.count || 0).toLocaleString("ko-KR")}건`
+        ? (isRent ? `국토부 전·월세 ` : `국토부 `) + `${molit.from || ""}~${molit.to || ""}`
         : "자료 미연결";
+      const C = D.contracts || {};
       document.getElementById("periodText").textContent = D.n
-        ? `기준기간 ${D.from || "-"} ~ ${D.to || "-"} · 표본 ${D.n}건 · 준공연도 확인 ${D.with_year || 0}건 · 대지권 확인 ${D.with_land || 0}건`
+        ? `기준기간 ${D.from || "-"} ~ ${D.to || "-"} · 표본 ${D.n}건`
+          + (isRent ? ` · 신규 ${(C.new && C.new.n) || 0}건 · 갱신 ${(C.renew && C.renew.n) || 0}건 · 구분없음 ${(C.unknown && C.unknown.n) || 0}건`
+                    : ` · 준공연도 확인 ${D.with_year || 0}건 · 대지권 확인 ${D.with_land || 0}건`)
         : "";
+      document.getElementById("rentBuckets").innerHTML =
+        (isRent && D.buckets && D.buckets.length) ? rentBucketHTML(D) : "";
       let warn = "", warnAct = "";
       if (!molit.available) {
         warn = "국토부 실거래가 자료가 아직 연결되지 않았습니다. 매물 호가 탭은 정상 동작합니다.";
-      } else if (D.state === "no_trade") {
-        // 국토부 실거래가 자료는 매매만 있다 — 전세·월세를 골랐을 때 여기서 바로 매물 호가로 넘길 수 있게 버튼을 둔다
-        warn = D.note || "국토부 실거래 자료는 매매만 있습니다. 전세·월세는 매물 호가에서 보세요.";
+      } else if (D.state === "unapproved" || D.state === "empty" || D.state === "no_data") {
+        // 전·월세 실거래가 아직 없거나(수집 전·활용신청 전) 표본이 비었을 때만
+        // 매물 호가로 넘어갈 수 있게 버튼을 둔다. 실거래가 있으면 자동으로 옮기지 않는다.
+        warn = D.note || "이 조건의 전·월세 실거래가 없습니다.";
         warnAct = '<button class="btn btn-primary" onclick="setBasis(\'listing\')">매물 호가에서 전·월세 보기</button>';
-      } else if (D.note && ["no_type", "blocked", "no_data", "loading", "empty"].indexOf(D.state) >= 0) {
+      } else if (D.note && ["no_type", "blocked", "loading", "auth"].indexOf(D.state) >= 0) {
         warn = D.note;
       } else if ((D.n || 0) < 3) {
         warn = "표본 부족 · 참고용 (3건 미만은 중위값이 흔들립니다)" + (D.note ? " · " + D.note : "");
@@ -2050,13 +2103,13 @@ document.getElementById("dbMeta").textContent = molitInfo.available
     m = "국토부 실거래가: " + (molitInfo.note || "받아 오는 중입니다.");
   } else {
     const ser = molitInfo.series || {};
-    const parts = ["RH", "SH", "NRG"].filter(c => ser[c]).map(c => {
+    const parts = ["RH", "SH", "NRG", "APT", "RHR", "SHR", "APTR"].filter(c => ser[c]).map(c => {
       const v = ser[c] || {};
       const tag = (v.state === "ok" || v.state === "partial") ? `${(v.n || 0).toLocaleString("ko-KR")}건`
-        : (v.state === "blocked" ? "미개방(403)" : (v.state === "empty" ? "0건" : "오류"));
+        : (v.state === "unapproved" || v.state === "blocked" ? "미개방(403)" : (v.state === "empty" ? "0건" : "오류"));
       return `${v.label || c} ${tag}`;
     });
-    m = `국토부 실거래(계약일 기준) ${(molitInfo.count || 0).toLocaleString("ko-KR")}건 · ${molitInfo.from}~${molitInfo.to}` +
+    m = `국토부 실거래(계약일 기준) 매매 ${(molitInfo.count || 0).toLocaleString("ko-KR")}건 · 전·월세 ${(molitInfo.rent_count || 0).toLocaleString("ko-KR")}건 · ${molitInfo.from}~${molitInfo.to}` +
       (parts.length ? `<br><span style="color:var(--muted)">${parts.join(" · ")}</span>` : "") +
       (molitInfo.note ? `<br><span style="color:var(--warn)">${molitInfo.note}</span>` : "");
   }
