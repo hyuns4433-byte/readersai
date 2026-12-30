@@ -83,6 +83,13 @@ def nrg(ym, dong, jibun, amount, bld_ar, land, use, fl, year=1995, cancel=""):
             "dealYear": ym[:4], "dealMonth": ym[4:], "dealDay": "20"}
 
 
+def apt_trade(ym, dong, jibun, amount, area, year, fl, name):
+    return {"_ym": ym, "umdNm": dong, "jibun": jibun, "dealAmount": f"{amount:,}",
+            "excluUseAr": str(area), "buildYear": str(year), "floor": fl,
+            "aptNm": name, "dealingGbn": "중개거래", "cdealType": "",
+            "dealYear": ym[:4], "dealMonth": ym[4:], "dealDay": "18"}
+
+
 ROWS = {
     "RTMSDataSvcRHTrade": [
         # 석촌동
@@ -106,12 +113,70 @@ ROWS = {
         nrg("202608", "석촌동", "5", 70000, 100.0, 120.0, "공장", "2"),
         nrg("202607", "석촌동", "5", 71000, 100.0, 120.0, "공장", "2", cancel="O"),
     ],
+    "RTMSDataSvcAptTrade": [
+        apt_trade("202611", "석촌동", "275", 128000, 84.9, 2020, "8", "석촌 파크빌"),
+        apt_trade("202609", "석촌동", "275", 135000, 84.9, 2020, "8", "석촌 파크빌"),
+    ],
 }
 
 
-def fake_http_factory(rows_by_svc, forbid=(), auth=( ), paged=None):
+# ---------------------------------------------------------------- 전·월세 가짜 응답
+# 실제 API 필드 이름 그대로(deposit·monthlyRent·contractType·useRRRight·excluUseAr·totalFloorAr).
+
+def rh_rent(ym, dong, jibun, dep, rent, area, year, fl, name="대명빌라",
+            ct="신규", rr="", htype="다세대", term="25.03~27.03"):
+    return {"_ym": ym, "umdNm": dong, "jibun": jibun, "deposit": f"{dep:,}",
+            "monthlyRent": str(rent), "excluUseAr": str(area), "buildYear": str(year),
+            "floor": fl, "mhouseNm": name, "contractType": ct, "useRRRight": rr,
+            "houseType": htype, "contractTerm": term,
+            "dealYear": ym[:4], "dealMonth": ym[4:], "dealDay": "13"}
+
+
+def sh_rent(ym, dong, dep, rent, floor_ar, year, ct="", rr="", htype="다가구"):
+    return {"_ym": ym, "umdNm": dong, "deposit": f"{dep:,}", "monthlyRent": str(rent),
+            "totalFloorAr": str(floor_ar), "buildYear": str(year), "contractType": ct,
+            "useRRRight": rr, "houseType": htype, "contractTerm": "",
+            "dealYear": ym[:4], "dealMonth": ym[4:], "dealDay": "09"}
+
+
+def apt_rent(ym, dong, jibun, dep, rent, area, year, fl, name="파크빌 아파트",
+             ct="갱신", rr="사용"):
+    return {"_ym": ym, "umdNm": dong, "jibun": jibun, "deposit": f"{dep:,}",
+            "monthlyRent": str(rent), "excluUseAr": str(area), "buildYear": str(year),
+            "floor": fl, "aptNm": name, "contractType": ct, "useRRRight": rr,
+            "contractTerm": "",
+            "dealYear": ym[:4], "dealMonth": ym[4:], "dealDay": "22"}
+
+
+RENT_ROWS = {
+    "RTMSDataSvcRHRent": [
+        # 석촌동 전세 — 신규 2건(머리값 기준) + 갱신 2건
+        rh_rent("202611", "석촌동", "157-4", 25000, 0, 33.1, 2015, "3"),          # 10.0평 신규
+        rh_rent("202611", "석촌동", "12-3", 40000, 0, 59.9, 2019, "2"),          # 18.1평 신규
+        rh_rent("202610", "석촌동", "40-1", 18000, 0, 28.0, 2004, "2",
+                ct="갱신", rr="사용"),                                            # 8.5평 갱신
+        rh_rent("202609", "석촌동", "40-1", 19000, 0, 28.0, 2004, "2", ct="갱신"),  # 8.5평 갱신
+        # 월세 2건
+        rh_rent("202611", "석촌동", "77", 1000, 55, 23.1, 1998, "1", ct="신규"),   # 7.0평
+        rh_rent("202608", "삼전동", "7", 1500, 70, 39.7, 2002, "1", ct="신규"),    # 12.0평
+    ],
+    "RTMSDataSvcSHRent": [
+        sh_rent("202611", "방이동", 30000, 0, 150.0, 1998),                        # 연면적 45.4평 전세
+        sh_rent("202610", "방이동", 800, 45, 120.0, 2001),                        # 36.3평 월세
+    ],
+    "RTMSDataSvcAptRent": [
+        apt_rent("202611", "석촌동", "275", 60000, 0, 84.9, 2020, "8"),          # 25.7평 전세(갱신)
+        apt_rent("202610", "석촌동", "275", 55000, 0, 59.9, 2020, "5", ct="신규", rr=""),  # 18.1평 전세
+        apt_rent("202609", "석촌동", "88", 2000, 80, 49.6, 2003, "3", ct="신규", rr=""),   # 15.0평 월세
+    ],
+}
+RENT_ROWS_TOTAL = sum(len(v) for v in RENT_ROWS.values())
+
+
+def fake_http_factory(rows_by_svc, forbid=(), auth=( ), rent_by_svc=None, paged=None):
     """data.go.kr 흉내 — 유형·계약월·페이지로 잘라 돌려준다."""
     calls = []
+    rent_by_svc = rent_by_svc or {}
 
     def fake(url, params, timeout=9.0):
         svc = url.rsplit("/", 2)[-2]
@@ -123,7 +188,9 @@ def fake_http_factory(rows_by_svc, forbid=(), auth=( ), paged=None):
             return {"status": 403, "code": None, "msg": "Forbidden", "items": [], "total": 0}
         if svc in auth:
             return {"status": 200, "code": "22", "msg": "일일 조회 한도 초과", "items": [], "total": 0}
-        rows = paged if paged is not None else [r for r in rows_by_svc.get(svc, []) if r["_ym"] == ym]
+        rows = paged if paged is not None else ([r for r in rent_by_svc.get(svc, []) if r["_ym"] == ym]
+                                                if svc in rent_by_svc else
+                                                [r for r in rows_by_svc.get(svc, []) if r["_ym"] == ym])
         chunk = rows[(page - 1) * size: page * size]
         items = [{k: v for k, v in r.items() if not k.startswith("_")} for r in chunk]
         return {"status": 200, "code": "00", "msg": "OK", "items": items, "total": len(rows)}
@@ -131,9 +198,9 @@ def fake_http_factory(rows_by_svc, forbid=(), auth=( ), paged=None):
     return fake, calls
 
 
-def use_snapshot(c, rows=ROWS, forbid=(), auth=()):
+def use_snapshot(c, rows=ROWS, forbid=(), auth=(), rent_rows=RENT_ROWS):
     """가짜 응답으로 캐시를 만들어 넣는다(실제 외부 호출 없음)."""
-    fake, calls = fake_http_factory(rows, forbid=forbid, auth=auth)
+    fake, calls = fake_http_factory(rows, forbid=forbid, auth=auth, rent_by_svc=rent_rows)
     leaders.molit_http_get = fake
     leaders.set_setting(leaders.CALC_MOLIT_SETTING, "")
     leaders._molit_mem["data"] = None
@@ -172,9 +239,25 @@ def main():
               f"연립·다세대 5건 — 해제 1건 제외 (실제 {series['RH']['n']})")
         check(series["SH"]["n"] == 2, f"단독·다가구 2건 (실제 {series['SH']['n']})")
         check(series["NRG"]["n"] == 4, f"상업·업무용 4건 — 해제 1건 제외 (실제 {series['NRG']['n']})")
-        check(len(snap["deals"]) == 11, f"캐시 전체 11건 (실제 {len(snap['deals'])})")
-        check(len({(s, m) for s, m, _p in calls}) == 18, "3유형 × 6개월 = 18회 조회")
+        check(series["APT"]["n"] == 2, f"아파트 매매 2건 (실제 {series['APT']['n']})")
+        check(series["RHR"]["n"] == 6 and series["SHR"]["n"] == 2 and series["APTR"]["n"] == 3,
+              f"전·월세 수집 (실제 {series['RHR']['n']}·{series['SHR']['n']}·{series['APTR']['n']})")
+        check(len(snap["deals"]) == 13, f"캐시 매매 13건 (실제 {len(snap['deals'])})")
+        check(len(snap["rents"]) == RENT_ROWS_TOTAL,
+              f"캐시 전·월세 {RENT_ROWS_TOTAL}건 (실제 {len(snap.get('rents') or [])})")
+        check(len({(s, m) for s, m, _p in calls}) == 7 * 6, "7유형 × 6개월 = 42회 조회")
         check(all(p == 1 for _s, _m, p in calls), "한 장에 다 들어오면 페이지를 더 부르지 않는다")
+
+        # 전·월세 세부 — 전세/월세 구분, 신규/갱신, 갱신요구권
+        rhr = [d for d in snap["rents"] if d.get("t") == "RHR"]
+        check(all(d["kind"] in ("전세", "월세") for d in rhr), "전세·월세 구분(kind)")
+        check(sum(1 for d in rhr if d["kind"] == "전세") == 4,
+              f"연립·다세대 전세 4건 (실제 {sum(1 for d in rhr if d['kind'] == '전세')})")
+        check(sum(1 for d in rhr if d["kind"] == "월세") == 2,
+              f"연립·다세대 월세 2건 (실제 {sum(1 for d in rhr if d['kind'] == '월세')})")
+        check(any(d.get("ct") == "신규" for d in rhr) and any(d.get("ct") == "갱신" for d in rhr),
+              "신규·갱신(contractType)을 그대로 남긴다")
+        check(any(d.get("rr") == "사용" for d in rhr), "갱신요구권(useRRRight) 사용 건을 남긴다")
 
         # 페이지 넘김 — totalCount 가 한 장보다 크면 끝까지 받는다
         many = [rh("202611", "석촌동", str(i), 10000 + i, 50.0, 10.0, 2020, "2") for i in range(1200)]
@@ -192,12 +275,15 @@ def main():
         check(series["RH"]["state"] == "blocked" and series["RH"]["n"] == 0,
               "연립·다세대 403 → 그 유형만 0건")
         check(series["SH"]["n"] == 2 and series["NRG"]["n"] == 4, "단독·다가구·상업·업무용은 그대로")
+        check(series["APT"]["n"] == 2 and series["RHR"]["n"] == 6 and series["SHR"]["n"] == 2
+              and series["APTR"]["n"] == 3, "아파트·전월세 유형은 그대로")
         check("403" in series["RH"]["note"] and "활용신청" in series["RH"]["note"],
               "왜 비었는지(403·활용신청) 화면에 적는다")
         check(series["RH"].get("reason") == "HTTP 403", "받은 응답의 사유도 함께 남긴다")
         meta = leaders.calc_molit_meta(snap)
-        check(meta["available"] is True and meta["count"] == 6,
-              f"인증키는 있고 나머지 6건은 쓴다 (실제 {meta['count']})")
+        check(meta["available"] is True and meta["count"] == 8,
+              f"인증키는 있고 나머지 매매 8건은 쓴다 (실제 {meta['count']})")
+        check(meta["rent_count"] == RENT_ROWS_TOTAL, "전·월세 건수도 머리말에 실린다")
         check(meta["blocked"] == ["연립·다세대 매매"], "막힌 유형을 따로 알려 준다")
         D = leaders.calc_deal_stats(snap, dong="석촌동", tp="빌라·다세대", trade="매매")
         check(D["n"] == 0 and D["state"] == "blocked" and "403" in D["note"],
@@ -205,12 +291,29 @@ def main():
         nb = leaders.calc_newbuild_ref(snap)
         check(nb["per_py"] is None and nb["state"] == "blocked", "신축 기준값도 이유를 밝힌다")
 
-        # 세 유형 모두 403
+        # 전·월세 API 403 → unapproved 로 표시하고 매매·다른 전월세는 그대로
+        snap, _ = use_snapshot(c, forbid=("RTMSDataSvcAptRent",))
+        series = snap["series"]
+        check(series["APTR"]["state"] == "unapproved" and "활용신청" in series["APTR"]["note"],
+              "아파트 전월세 403 → unapproved")
+        check(series["RHR"]["state"] == "ok" and series["RH"]["state"] == "ok",
+              "나머지 유형은 그대로 산다")
+        D = leaders.calc_deal_stats(snap, dong="석촌동", tp="아파트", trade="전세")
+        check(D["n"] == 0 and D["state"] == "unapproved" and "활용신청" in D["note"],
+              "아파트 전세 → unapproved 안내")
+        D = leaders.calc_deal_stats(snap, dong="석촌동", tp="빌라·다세대", trade="전세")
+        check(D["n"] == 4 and D["state"] == "ok", "연립·다세대 전세는 그대로 집계된다")
+        D = leaders.calc_deal_stats(snap, dong="석촌동", tp="아파트", trade="매매")
+        check(D["n"] == 2 and not D["state"], "아파트 매매는 그대로 집계된다")
+
+        # 모든 유형 403
         snap, _ = use_snapshot(c, forbid=("RTMSDataSvcRHTrade", "RTMSDataSvcSHTrade",
-                                          "RTMSDataSvcNrgTrade"))
+                                          "RTMSDataSvcNrgTrade", "RTMSDataSvcAptTrade",
+                                          "RTMSDataSvcRHRent", "RTMSDataSvcSHRent",
+                                          "RTMSDataSvcAptRent"))
         meta = leaders.calc_molit_meta(snap)
         check(meta["available"] is True and meta["count"] == 0, "키는 있는데 받은 건 0건")
-        check(len(meta["blocked"]) == 3, "세 유형 모두 미개방으로 표시")
+        check(len(meta["blocked"]) == 7, "일곱 유형 모두 미개방으로 표시")
         check(len(meta["note"]) > 10, "이유를 문장으로 남긴다")
 
         # 인증 오류(등록되지 않은 키)
@@ -224,7 +327,7 @@ def main():
     real_key = leaders.current_datakey
     leaders.current_datakey = lambda: KEY
     try:
-        fake, calls = fake_http_factory(ROWS)
+        fake, calls = fake_http_factory(ROWS, rent_by_svc=RENT_ROWS)
         leaders.molit_http_get = fake
         leaders.set_setting(leaders.CALC_MOLIT_SETTING, "")
         leaders.set_setting(leaders.CALC_MOLIT_LOCK_SETTING, "")
@@ -233,14 +336,15 @@ def main():
         check(t is not None, "캐시가 비면 수집을 시작한다")
         t.join(25)
         saved = leaders.molit_load_saved()
-        check(saved is not None and len(saved["deals"]) == 11,
-              "settings 표에 11건이 남는다")
-        check(len(calls) == 18, f"한 번 수집에 18회 (실제 {len(calls)})")
+        check(saved is not None and len(saved["deals"]) == 13 and len(saved["rents"]) == RENT_ROWS_TOTAL,
+              "settings 표에 매매 13건·전월세가 남는다")
+        check(len(calls) == 42, f"한 번 수집에 42회 (실제 {len(calls)}회)")
 
         calls.clear()
         leaders._molit_mem["data"] = None            # 프로세스가 새로 떠도(메모리 비움)
         snap2 = leaders.molit_snapshot(wait=0.2)
-        check(snap2 is not None and len(snap2["deals"]) == 11, "저장해 둔 자료로 답한다")
+        check(snap2 is not None and len(snap2["deals"]) == 13 and len(snap2["rents"]) == RENT_ROWS_TOTAL,
+              "저장해 둔 자료로 답한다")
         check(calls == [], "6시간 안이면 국토부를 다시 부르지 않는다")
 
         # 6시간이 지나면 새로 받는다
@@ -252,8 +356,9 @@ def main():
         t = leaders.molit_start_refresh()
         check(t is not None, "오래된 캐시면 수집을 시작한다")
         t.join(25)
-        check(len(calls) == 18, f"6시간이 지나면 다시 받는다 (실제 {len(calls)}회)")
-        check(len((leaders._molit_mem.get('data') or {}).get('deals') or []) == 11,
+        check(len(calls) == 42, f"6시간이 지나면 다시 받는다 (실제 {len(calls)}회)")
+        check(len((leaders._molit_mem.get('data') or {}).get('deals') or []) == 13
+              and len((leaders._molit_mem.get('data') or {}).get('rents') or []) == RENT_ROWS_TOTAL,
               "새로 받은 자료로 바뀐다")
     finally:
         leaders.current_datakey = real_key
@@ -331,17 +436,66 @@ def main():
         check(D["items"][0]["dealing"] == "직거래", "직거래 표시")
 
         J = sise(type="전체")
-        check((J.get("deal") or {}).get("n") == 11, "전체 = 세 유형 합")
+        check((J.get("deal") or {}).get("n") == 13, "전체 = 네 매매 유형 합(아파트 포함)")
 
-        check((J.get("molit") or {}).get("count") == 11, "응답에 실거래 상태도 함께 실린다")
+        check((J.get("molit") or {}).get("count") == 13, "응답에 실거래 상태도 함께 실린다")
+        check((J.get("molit") or {}).get("rent_count") == RENT_ROWS_TOTAL, "전·월세 건수도 실린다")
         check((J.get("molit") or {}).get("available") is True, "응답 molit.available=True")
 
+        D = sise(type="아파트").get("deal") or {}
+        check(D.get("n") == 2, f"아파트 매매 2건 (실제 {D.get('n')})")
+
         D = sise(trade="전세").get("deal") or {}
-        check(D.get("n") == 0 and D.get("state") == "no_trade" and "매매만" in (D.get("note") or ""),
-              "전세·월세는 실거래가 없다고 밝힌다")
+        check(D.get("n") == 4 and D.get("state") == "ok" and D.get("mode") == "rent",
+              f"전세는 국토부 전월세 실거래로 집계된다 (실제 n={D.get('n')})")
+        check((D.get("contracts") or {}).get("new", {}).get("n") == 2
+              and (D.get("contracts") or {}).get("renew", {}).get("n") == 2,
+              f"신규·갱신이 나뉜다 (실제 {D.get('contracts')})")
+        check(D.get("headline") == "신규" and D.get("per_py") == D["contracts"]["new"]["per_py"],
+              "머리값은 신규 계약 기준")
+        check(any(b["key"] == "r10" and b["n"] >= 1 for b in D.get("buckets") or []),
+              "평형(룸)별 요약이 온다")
+
+        D = sise(trade="전세", ct="renew").get("deal") or {}
+        check(D.get("n") == 2 and D.get("headline") == "갱신", f"갱신만 2건 (실제 n={D.get('n')})")
+        check(D.get("per_py") == D["contracts"]["renew"]["per_py"], "갱신 기준 중위 보증금평당")
+
+        D = sise(trade="전세", ct="new").get("deal") or {}
+        check(D.get("n") == 2 and D.get("headline") == "신규", f"신규만 2건 (실제 n={D.get('n')})")
+
+        D = sise(type="다가구·단독", trade="월세").get("deal") or {}
+        check(D.get("mode") == "rent" and D.get("kind") == "월세", "월세 모드")
+
+        D = sise(type="상가", trade="전세").get("deal") or {}
+        check(D.get("n") == 0 and D.get("state") == "no_type" and "수집 대상이 아닙니다" in (D.get("note") or ""),
+              "상가 전세는 전월세 API 대상이 아니라고 밝힌다")
         D = sise(type="오피스텔").get("deal") or {}
         check(D.get("n") == 0 and D.get("state") == "no_type" and "수집 대상이 아닙니다" in (D.get("note") or ""),
               "오피스텔은 수집 대상이 아니라고 밝힌다")
+
+        print("[4-2] 전·월세 수치 — 중위 보증금·월세·평당가·평형별")
+        D = sise(trade="전세").get("deal") or {}
+        # 연립·다세대 전세 4건: 25000(10.0평)·40000(18.1평) 신규 / 18000·19000(8.5평) 갱신
+        check(D.get("amount") == 32500, f"신규 기준 중위 보증금 32500 (실제 {D.get('amount')})")
+        check(D.get("per_py") == med([25000 / 10.0, 40000 / 18.1]), f"신규 평당 보증금 (실제 {D.get('per_py')})")
+        alls = D["contracts"]["all"]
+        check(alls["amount"] == med([25000, 40000, 18000, 19000], 0),
+              f"전체 기준 중위 보증금 (실제 {alls['amount']})")
+        check(D["contracts"]["renew"]["amount"] == med([18000, 19000], 0), "갱신 중위 보증금")
+        buckets = {b["key"]: b for b in D.get("buckets") or []}
+        check(buckets["r10"]["n"] == 2 and buckets["r10"]["amount"] == 18500,
+              f"5~10평 2건·중위 18500 (실제 {buckets['r10']})")
+        check(buckets["r10"]["basis"] == "전체", "신규가 없는 평형대는 전체 기준")
+        check(buckets["r10"]["renew_amount"] == med([18000, 19000], 0), "갱신만 따로도 남는다")
+        check(buckets["r15"]["n"] == 1 and buckets["r15"]["amount"] == 25000, "10~15평 1건")
+        check(buckets["r20"]["n"] == 1 and buckets["r20"]["amount"] == 40000, "15~20평 1건")
+        check("r99" not in buckets, "빈 평형대는 내지 않는다")
+
+        D = sise(type="다가구·단독", trade="월세").get("deal") or {}
+        check(D.get("n") == 1 and D.get("rent") == 45,
+              f"단독·다가구 월세 1건·중위 월세 45 (실제 {D.get('n')}·{D.get('rent')})")
+        check(D.get("per_py_rent") == round(45 / (120.0 / 3.305785), 1),
+              f"월세 평당 (실제 {D.get('per_py_rent')})")
 
         print("[5] 상가·사무실·건물 — 건물주용도로 나눈다")
         D = sise(type="상가").get("deal") or {}

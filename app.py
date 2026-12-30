@@ -7721,6 +7721,8 @@ CALC_LAND_BANDS = [
 ]
 CALC_FLOOR_BANDS = [("전체", "전체 층"), ("지하", "지하"), ("1층", "1층"),
                     ("2층", "2층"), ("3층↑", "3층↑")]
+CALC_CONTRACT_BANDS = [("all", "전체"), ("new", "신규"), ("renew", "갱신"),
+                       ("unknown", "구분 없음")]
 CALC_FLOOR_CATS = ("지하", "1층", "2층", "3층↑")
 CALC_PARCEL_TTL_DAYS = 90
 CALC_DONGS = ["송파 전체", "석촌동"] + [d for d in DONG_CD if d != "석촌동"]
@@ -7997,27 +7999,55 @@ def calc_sources(rows):
 
 CALC_MOLIT_TTL = 6 * 3600          # 초 — 6시간마다 새로 받는다
 CALC_MOLIT_MONTHS = 6              # 최근 6개월(계약월 기준)
-CALC_MOLIT_SETTING = "calc_molit_v1"
+CALC_MOLIT_SETTING = "calc_molit_v2"   # 2026-12-30 매매 + 전·월세 6종으로 늘리며 캐시 키를 v2 로
 CALC_MOLIT_LOCK_SETTING = "calc_molit_lock"
 CALC_MOLIT_PAGE_ROWS = 500
 CALC_MOLIT_MAX_PAGES = 6
 CALC_MOLIT_DEADLINE = 50.0         # 초 — 이 시간을 넘기면 받은 것까지만 쓴다
+# (코드, 이름, 서비스, 오퍼레이션, 종류) — 종류 sale=매매 · rent=전·월세
 CALC_MOLIT_SERIES = (
-    ("RH", "연립·다세대 매매", "RTMSDataSvcRHTrade", "getRTMSDataSvcRHTrade"),
-    ("SH", "단독·다가구 매매", "RTMSDataSvcSHTrade", "getRTMSDataSvcSHTrade"),
-    ("NRG", "상업·업무용 매매", "RTMSDataSvcNrgTrade", "getRTMSDataSvcNrgTrade"),
+    ("RH", "연립·다세대 매매", "RTMSDataSvcRHTrade", "getRTMSDataSvcRHTrade", "sale"),
+    ("SH", "단독·다가구 매매", "RTMSDataSvcSHTrade", "getRTMSDataSvcSHTrade", "sale"),
+    ("NRG", "상업·업무용 매매", "RTMSDataSvcNrgTrade", "getRTMSDataSvcNrgTrade", "sale"),
+    # 2026-12-30 승인 — 아파트 매매·전월세. 유형마다 활용신청이 따로라 하나가 403 이어도 나머지는 쓴다.
+    ("APT", "아파트 매매", "RTMSDataSvcAptTrade", "getRTMSDataSvcAptTrade", "sale"),
+    ("RHR", "연립·다세대 전월세", "RTMSDataSvcRHRent", "getRTMSDataSvcRHRent", "rent"),
+    ("SHR", "단독·다가구 전월세", "RTMSDataSvcSHRent", "getRTMSDataSvcSHRent", "rent"),
+    ("APTR", "아파트 전월세", "RTMSDataSvcAptRent", "getRTMSDataSvcAptRent", "rent"),
 )
-CALC_MOLIT_LABEL = {c: l for c, l, _s, _o in CALC_MOLIT_SERIES}
-# 시세 탭 유형 → 실거래 서비스. 오피스텔은 이 세 API에 없다(수집 대상 아님).
+CALC_MOLIT_LABEL = {c: l for c, l, _s, _o, _k in CALC_MOLIT_SERIES}
+CALC_MOLIT_KIND = {c: k for c, _l, _s, _o, k in CALC_MOLIT_SERIES}
+# 시세 탭 유형 → 매매 실거래 서비스. 오피스텔 매매는 이 API들에 없다(수집 대상 아님).
 CALC_DEAL_TYPES = {
     "빌라·다세대": ("RH",),
     "다가구·단독": ("SH",),
+    "아파트": ("APT",),
     "상가": ("NRG",),
     "사무실": ("NRG",),
     "건물": ("NRG",),
-    "전체": ("RH", "SH", "NRG"),
+    "전체": ("RH", "SH", "NRG", "APT"),
     "오피스텔": (),
 }
+# 시세 탭 유형 → 전·월세 실거래 서비스. 주택만 있다(상가·사무실·건물·오피스텔 없음).
+CALC_RENT_TYPES = {
+    "빌라·다세대": ("RHR",),
+    "다가구·단독": ("SHR",),
+    "아파트": ("APTR",),
+    "전체": ("RHR", "SHR", "APTR"),
+    "상가": (),
+    "사무실": (),
+    "건물": (),
+    "오피스텔": (),
+}
+# 전·월세 평형(방)별 구간 — 전용면적 평수 기준(5평 미만 ~ 30평 이상)
+CALC_RENT_BUCKETS = (
+    ("r5", "~5평(원룸)", None, 5),
+    ("r10", "5~10평(1.5~투룸)", 5, 10),
+    ("r15", "10~15평(투·쓰리룸)", 10, 15),
+    ("r20", "15~20평", 15, 20),
+    ("r30", "20~30평", 20, 30),
+    ("r99", "30평↑", 30, None),
+)
 CALC_MOLIT_HOWTO = ("data.go.kr에서 이 API 활용신청을 하면 다음 수집 때 자동으로 채워집니다.")
 _molit_mem = {"data": None}
 _molit_lock = threading.Lock()
@@ -8109,6 +8139,62 @@ def molit_deal(it, code):
     }
 
 
+def molit_rent(it, code):
+    """전월세 실거래 1건 → 집계·화면용 짧은 dict. 금액이 없는 건은 None.
+
+    세 API 의 칸 이름이 달라서(연립·다세대 mhouseNm·excluUseAr·floor, 단독·다가구
+    totalFloorAr·houseType, 아파트 aptNm·excluUseAr) 여러 이름을 차례로 본다.
+    monthlyRent == 0 이면 전세, 0 보다 크면 월세(반전세 포함).
+    contractType 은 신규/갱신(없는 경우도 있다), useRRRight 는 갱신요구권 사용 여부.
+    """
+    def g(*keys):
+        for k in keys:
+            v = it.get(k)
+            if v not in (None, ""):
+                return str(v).strip()
+        return ""
+
+    dep = as_float(g("deposit", "보증금"))
+    rent = as_float(g("monthlyRent", "월세"))
+    if dep is None and rent is None:
+        return None
+    dep = dep or 0.0
+    rent = rent or 0.0
+    if dep <= 0 and rent <= 0:
+        return None
+    area = as_float(g("excluUseAr", "totalFloorAr", "전용면적", "연면적"))
+    y, m, d = g("dealYear", "년"), g("dealMonth", "월"), g("dealDay", "일")
+    dt = ""
+    if y:
+        dt = "-".join([y, (m.zfill(2) if m else "00"), (d.zfill(2) if d else "00")])
+    yr = g("buildYear", "건축년도")
+    return {
+        "t": code, "d": g("umdNm", "법정동"), "jn": g("jibun", "지번"),
+        "nm": g("aptNm", "mhouseNm", "건물명"),
+        "dep": int(round(dep)), "rent": int(round(rent)),
+        "kind": "전세" if rent <= 0 else "월세",
+        "m2": round(area, 1) if area else None,
+        "py": round(area / PYEONG, 1) if area else None,
+        "fl": g("floor", "층"),
+        "yr": int(yr) if yr.isdigit() else None,
+        "ct": g("contractType", "계약구분"),
+        "rr": g("useRRRight", "갱신요구권사용"),
+        "ht": g("houseType", "주택유형"),
+        "term": g("contractTerm", "계약기간"),
+        "dt": dt,
+    }
+
+
+def calc_contract_kind(ct):
+    """계약구분 글 → new(신규) · renew(갱신) · ''(모름)."""
+    s = str(ct or "").strip()
+    if "신규" in s:
+        return "new"
+    if "갱신" in s:
+        return "renew"
+    return ""
+
+
 def molit_merge_state(states):
     """계약월별 상태 → 유형 하나의 상태."""
     states = [s for s in states if s]
@@ -8124,8 +8210,9 @@ def molit_merge_state(states):
     return "error"
 
 
-def molit_fetch_month(key, code, svc, op, ym, deadline):
+def molit_fetch_month(key, code, svc, op, ym, deadline, kind="sale"):
     """한 유형·한 계약월 → 정규화한 거래. 여러 장이면 totalCount를 보고 끝까지 넘긴다."""
+    parse_one = molit_rent if kind == "rent" else molit_deal
     url = f"{RTMS_BASE}/{svc}/{op}"
     out = {"state": "ok", "note": "", "items": [], "total": 0}
     page = 1
@@ -8148,7 +8235,7 @@ def molit_fetch_month(key, code, svc, op, ym, deadline):
         rows = res.get("items") or []
         out["total"] = res.get("total") or len(rows)
         for it in rows:
-            one = molit_deal(it, code)
+            one = parse_one(it, code)
             if one:
                 out["items"].append(one)
         if not rows or len(rows) < CALC_MOLIT_PAGE_ROWS:
@@ -8160,16 +8247,17 @@ def molit_fetch_month(key, code, svc, op, ym, deadline):
 
 
 def molit_fetch_all(key, months=None):
-    """송파구 실거래 3유형 × 최근 6개월 → 캐시 스냅샷(dict). 유형·달마다 따로 받는다."""
+    """송파구 실거래 6종(매매 3 + 전·월세 3) × 최근 6개월 → 캐시 스냅샷(dict). 유형·달마다 따로 받는다."""
     months = months or recent_months(CALC_MOLIT_MONTHS)
     deadline = time.time() + CALC_MOLIT_DEADLINE
     got = {code: {"states": [], "notes": [], "items": [], "reason": ""}
-           for code, _l, _s, _o in CALC_MOLIT_SERIES}
-    tasks = [(code, svc, op, ym) for code, _l, svc, op in CALC_MOLIT_SERIES for ym in months]
+           for code, _l, _s, _o, _k in CALC_MOLIT_SERIES}
+    tasks = [(code, svc, op, ym, kind)
+             for code, _l, svc, op, kind in CALC_MOLIT_SERIES for ym in months]
     if tasks:
-        pool = ThreadPoolExecutor(max_workers=6)
-        futs = {pool.submit(molit_fetch_month, key, code, svc, op, ym, deadline): (code, ym)
-                for code, svc, op, ym in tasks}
+        pool = ThreadPoolExecutor(max_workers=8)
+        futs = {pool.submit(molit_fetch_month, key, code, svc, op, ym, deadline, kind): (code, ym)
+                for code, svc, op, ym, kind in tasks}
         try:
             for fut in as_completed(futs, timeout=CALC_MOLIT_DEADLINE):
                 code, ym = futs[fut]
@@ -8191,16 +8279,19 @@ def molit_fetch_all(key, months=None):
                     got[code]["notes"].append("시간이 모자라 일부 달을 받지 못했습니다.")
         pool.shutdown(wait=False)
 
-    series, deals = {}, []
-    for code, label, _svc, _op in CALC_MOLIT_SERIES:
+    series, deals, rents = {}, [], []
+    for code, label, _svc, _op, kind in CALC_MOLIT_SERIES:
         info = got[code]
         state = molit_merge_state(info["states"])
         if state in ("ok", "empty") and not info["items"]:
             state = "empty"
+        # 전·월세 API 가 403(또는 코드 30)이면 '활용신청 전(unapproved)'으로 따로 적는다.
+        if kind == "rent" and state == "blocked":
+            state = "unapproved"
         note = ""
         reason = got[code].get("reason") or ""
         tail = f" ({reason})" if reason else ""
-        if state == "blocked":
+        if state in ("blocked", "unapproved"):
             note = f"{label}는 활용신청이 되어 있지 않아 아직 받을 수 없습니다{tail}. " + CALC_MOLIT_HOWTO
         elif state == "auth":
             note = f"{label}를 인증키 문제로 받지 못했습니다{tail}. " + (info["notes"][0] if info["notes"] else "")
@@ -8211,8 +8302,11 @@ def molit_fetch_all(key, months=None):
         elif state == "empty":
             note = f"{label} 최근 {len(months)}개월 신고분이 없습니다."
         series[code] = {"label": label, "state": state, "n": len(info["items"]),
-                        "note": note, "reason": reason}
-        deals.extend(info["items"])
+                        "note": note, "reason": reason, "kind": kind}
+        if kind == "rent":
+            rents.extend(info["items"])
+        else:
+            deals.extend(info["items"])
 
     # 같은 거래가 두 달에 걸쳐 오는 경우가 있어 한 번만 센다(해제 거래는 위에서 이미 뺐다).
     seen, uniq = set(), []
@@ -8224,6 +8318,16 @@ def molit_fetch_all(key, months=None):
         seen.add(k)
         uniq.append(d)
     uniq.sort(key=lambda d: (d.get("dt") or ""), reverse=True)
+    # 전·월세는 해제 여부 칸이 없어 같은 조건의 거래를 한 번만 센다.
+    seen, runiq = set(), []
+    for d in rents:
+        k = (d.get("t"), d.get("d"), d.get("jn"), d.get("nm"), d.get("dt"),
+             d.get("dep"), d.get("rent"), d.get("m2"), d.get("fl"), d.get("ct"))
+        if k in seen:
+            continue
+        seen.add(k)
+        runiq.append(d)
+    runiq.sort(key=lambda d: (d.get("dt") or ""), reverse=True)
     months_sorted = sorted(months)
     return {
         "at": time.time(),
@@ -8233,6 +8337,7 @@ def molit_fetch_all(key, months=None):
         "to": f"{months_sorted[-1][:4]}-{months_sorted[-1][4:]}" if months_sorted else None,
         "series": series,
         "deals": uniq,
+        "rents": runiq,
     }
 
 
@@ -8329,8 +8434,8 @@ def calc_molit_meta(snap):
         has_key = bool(current_datakey())
     except Exception:
         has_key = False
-    meta = {"available": has_key, "as_of": None, "count": 0, "from": None, "to": None,
-            "note": "", "blocked": [], "series": {}}
+    meta = {"available": has_key, "as_of": None, "count": 0, "rent_count": 0,
+            "from": None, "to": None, "note": "", "blocked": [], "series": {}}
     if not has_key:
         meta["note"] = "국토부 실거래가 자료는 아직 연결되지 않았습니다(공공데이터포털 인증키 필요)."
         return meta
@@ -8338,12 +8443,13 @@ def calc_molit_meta(snap):
         meta["note"] = "국토부 실거래가를 처음 받아 오는 중입니다. 잠시 뒤 새로고침하면 채워집니다."
         return meta
     meta.update(as_of=snap.get("as_of"), count=len(snap.get("deals") or []),
+                rent_count=len(snap.get("rents") or []),
                 **{"from": snap.get("from"), "to": snap.get("to")})
     meta["series"] = snap.get("series") or {}
     meta["blocked"] = [v.get("label") for v in meta["series"].values()
-                       if v.get("state") == "blocked"]
+                       if v.get("state") in ("blocked", "unapproved")]
     notes = [v.get("note") for v in meta["series"].values()
-             if v.get("state") in ("blocked", "auth", "error", "partial") and v.get("note")]
+             if v.get("state") in ("blocked", "unapproved", "auth", "error", "partial") and v.get("note")]
     if notes:
         meta["note"] = " / ".join(notes)
     return meta
@@ -8403,14 +8509,199 @@ def calc_jibun_text(jibun):
     return s
 
 
+def calc_rent_summary(rows, trade="전세"):
+    """전·월세 표본 묶음 → 건수·중위 보증금·월세·평당 보증금·평당 월세·기간."""
+    dts = sorted(d["dt"] for d in rows if d.get("dt"))
+    return {
+        "n": len(rows),
+        "amount": calc_median([d.get("dep") for d in rows], 0),
+        "rent": calc_median([d.get("rent") for d in rows], 0) if trade == "월세" else None,
+        "per_py": calc_median([d["dep"] / d["py"] for d in rows if d.get("dep") and d.get("py")], 1),
+        "rent_per_py": (calc_median([d["rent"] / d["py"] for d in rows
+                                     if d.get("rent") and d.get("py")], 1)
+                        if trade == "월세" else None),
+        "from": dts[0] if dts else None,
+        "to": dts[-1] if dts else None,
+    }
+
+
+def calc_rent_stats(snap, dong="송파 전체", tp="빌라·다세대", trade="전세",
+                    py_key="all", fl_key="전체", age_key="all", ct_key="all", limit=30):
+    """국토부 전·월세 실거래 → 조건별 중위 보증금·월세·평당가 + 신규/갱신 + 평형(방)별 요약.
+
+    기본 머리값은 신규 계약 기준이다(없을 때만 전체). 갱신은 갱신요구권 5% 상한 등으로
+    시장가와 달라지므로 contracts.new/renew 를 따로 남기고, 평형(방)별로도 같이 나눈다.
+    """
+    res = {"n": 0, "per_py": None, "per_land_py": None, "amount": None, "rent": None,
+           "per_py_rent": None, "from": None, "to": None, "with_year": 0, "with_land": 0,
+           "with_contract": 0, "items": [], "buckets": [], "contracts": {},
+           "headline": "", "state": "", "note": "", "mode": "rent", "kind": trade}
+    codes = CALC_RENT_TYPES.get(tp, ())
+    if not codes:
+        res["state"] = "no_type"
+        res["note"] = (f"{tp} 전·월세 실거래는 수집 대상이 아닙니다"
+                       "(국토부 전·월세 실거래는 빌라·다세대·단독·다가구·아파트만).")
+        return res
+    if not snap:
+        res["state"] = "loading"
+        res["note"] = "국토부 전·월세 실거래를 받아 오는 중입니다. 잠시 뒤 새로고침해 주세요."
+        return res
+    series = snap.get("series") or {}
+    rents = snap.get("rents")
+    if not isinstance(rents, list):
+        # 2026-12-30 이전 캐시(매매만) — 다음 수집 때 전·월세가 채워진다.
+        res["state"] = "no_data"
+        res["note"] = "국토부 전·월세 실거래 자료가 아직 수집되지 않았습니다. 잠시 뒤 새로고침하면 채워집니다."
+        return res
+
+    py_lo, py_hi = calc_band_range(CALC_PY_BANDS, py_key)
+    sel = []
+    for d in rents:
+        if d.get("t") not in codes:
+            continue
+        if d.get("kind") != trade:
+            continue
+        if dong != "송파 전체" and d.get("d") != dong:
+            continue
+        if not calc_in_band(d.get("py"), py_lo, py_hi):
+            continue
+        if fl_key != "전체" and calc_floor_cat(d.get("fl")) != fl_key:
+            continue
+        if age_key != "all" and calc_age_key(d.get("yr")) != age_key:
+            continue
+        ck = calc_contract_kind(d.get("ct"))
+        if ct_key == "new" and ck != "new":
+            continue
+        if ct_key == "renew" and ck != "renew":
+            continue
+        if ct_key == "unknown" and ck != "":
+            continue
+        sel.append(d)
+
+    new = [d for d in sel if calc_contract_kind(d.get("ct")) == "new"]
+    renew = [d for d in sel if calc_contract_kind(d.get("ct")) == "renew"]
+    unknown = [d for d in sel if not calc_contract_kind(d.get("ct"))]
+
+    res["n"] = len(sel)
+    dts = sorted(d["dt"] for d in sel if d.get("dt"))
+    if dts:
+        res["from"], res["to"] = dts[0], dts[-1]
+    res["with_year"] = sum(1 for d in sel if d.get("yr"))
+    res["with_contract"] = sum(1 for d in sel if d.get("ct"))
+    res["contracts"] = {"all": calc_rent_summary(sel, trade),
+                        "new": calc_rent_summary(new, trade),
+                        "renew": calc_rent_summary(renew, trade),
+                        "unknown": calc_rent_summary(unknown, trade)}
+
+    if sel:
+        if ct_key == "new":
+            head, res["headline"] = sel, "신규"
+        elif ct_key == "renew":
+            head, res["headline"] = sel, "갱신"
+        elif new:
+            head, res["headline"] = new, "신규"
+        else:
+            head, res["headline"] = sel, "전체"
+        hs = calc_rent_summary(head, trade)
+        res["amount"] = hs["amount"]
+        res["rent"] = hs["rent"]
+        res["per_py"] = hs["per_py"]
+        res["per_py_rent"] = hs["rent_per_py"]
+        res["state"] = "ok"
+
+    # 평형(방)별 요약 — 문의가 많은 원룸·1.5~투룸·투·쓰리룸 단위
+    buckets = []
+    for key, label, lo, hi in CALC_RENT_BUCKETS:
+        rows = [d for d in sel if calc_in_band(d.get("py"), lo, hi)]
+        if not rows:
+            continue
+        bnew = [d for d in rows if calc_contract_kind(d.get("ct")) == "new"]
+        brenew = [d for d in rows if calc_contract_kind(d.get("ct")) == "renew"]
+        if ct_key == "renew" or not bnew:
+            bhead = rows
+        else:
+            bhead = bnew
+        bs = calc_rent_summary(bhead, trade)
+        alls = calc_rent_summary(rows, trade)
+        rs = calc_rent_summary(brenew, trade) if brenew else {"n": 0, "amount": None, "rent": None}
+        buckets.append({
+            "key": key, "label": label, "n": len(rows),
+            "new_n": len(bnew), "renew_n": len(brenew),
+            "basis": "신규" if (bnew and ct_key != "renew") else "전체",
+            "amount": bs["amount"], "rent": bs["rent"],
+            "per_py": bs["per_py"], "rent_per_py": bs["rent_per_py"],
+            "all_amount": alls["amount"], "all_rent": alls["rent"],
+            "renew_amount": rs["amount"], "renew_rent": rs["rent"],
+            "from": bs["from"], "to": bs["to"],
+        })
+    res["buckets"] = buckets
+
+    ordered = sorted(sel, key=lambda d: (d.get("dt") or ""), reverse=True)
+    res["items"] = [{
+        "kind": d.get("kind"), "amount": d.get("dep"), "rent": d.get("rent"),
+        "py": d.get("py"), "m2": d.get("m2"), "land_py": None,
+        "fl": d.get("fl"), "year": d.get("yr"), "date": d.get("dt"), "dong": d.get("d"),
+        "name": d.get("nm") or calc_jibun_text(d.get("jn")),
+        "jibun": calc_jibun_text(d.get("jn")),
+        "dealing": d.get("ct") or "", "type": CALC_MOLIT_LABEL.get(d.get("t"), d.get("t")),
+        "use": d.get("ht") or "", "rr": d.get("rr") or "", "term": d.get("term") or "",
+    } for d in ordered[:limit]]
+
+    if not sel:
+        blocked = [c for c in codes if (series.get(c) or {}).get("state") in ("unapproved", "blocked")]
+        auth = [c for c in codes if (series.get(c) or {}).get("state") == "auth"]
+        missing = [c for c in codes if c not in series]
+        if blocked and len(blocked) == len(codes):
+            res["state"] = "unapproved"
+            res["note"] = ((series.get(blocked[0]) or {}).get("note") or
+                           ("·".join(CALC_MOLIT_LABEL.get(c, c) for c in blocked) +
+                            "는 활용신청이 되어 있지 않아 아직 못 받습니다. " + CALC_MOLIT_HOWTO))
+        elif auth and len(auth) == len(codes):
+            res["state"] = "auth"
+            res["note"] = (series.get(auth[0]) or {}).get("note") or "인증키 문제로 받지 못했습니다."
+        elif missing and len(missing) == len(codes):
+            res["state"] = "no_data"
+            res["note"] = "국토부 전·월세 실거래 자료가 아직 수집되지 않았습니다. 잠시 뒤 새로고침하면 채워집니다."
+        else:
+            res["state"] = "empty"
+            extra = ""
+            if blocked:
+                extra = (" (" + "·".join(CALC_MOLIT_LABEL.get(c, c) for c in blocked) +
+                         "는 활용신청 전이라 빠졌습니다)")
+            res["note"] = "이 조건의 전·월세 실거래가 없습니다. 동·평수대·연식을 넓혀 보세요." + extra
+        return res
+
+    notes = []
+    if res["headline"] == "신규":
+        notes.append("중위값은 신규 계약 기준입니다. 갱신 계약은 따로 나눠 표시합니다(갱신요구권 5% 상한 등).")
+    elif res["headline"] == "갱신":
+        notes.append("갱신 계약만 골라 본 중위값입니다.")
+    elif renew:
+        notes.append("계약구분(신규·갱신)이 없는 거래라 전체 기준 중위값입니다.")
+    if unknown and new and ct_key == "all":
+        notes.append(f"계약구분이 없는 거래 {len(unknown)}건은 신규·갱신 중위값에서 뺐습니다.")
+    if tp == "다가구·단독":
+        notes.append("단독·다가구는 연면적 기준 평당가입니다.")
+    blocked = [c for c in codes if (series.get(c) or {}).get("state") in ("unapproved", "blocked")]
+    if blocked:
+        notes.append("·".join(CALC_MOLIT_LABEL.get(c, c) for c in blocked) +
+                     "는 활용신청 전(403)이라 빠졌습니다.")
+    res["note"] = " ".join(notes)
+    return res
+
+
 def calc_deal_stats(snap, dong="송파 전체", tp="빌라·다세대", trade="매매",
                     py_key="all", fl_key="전체", age_key="all", land_key="all",
-                    limit=30):
+                    limit=30, ct_key="all"):
     """실거래 캐시 → 조건에 맞는 거래의 표본·중위 전용평당가·대지평당가·금액.
 
     화면이 기대하는 모양 그대로 {n, per_py, per_land_py, amount, from, to,
     with_year, with_land, items} 를 돌려주고, 왜 비었는지(note)·상태(state)를 덧붙인다.
+    전세·월세는 calc_rent_stats 로 넘긴다(국토부 전·월세 실거래).
     """
+    if trade in ("전세", "월세"):
+        return calc_rent_stats(snap, dong=dong, tp=tp, trade=trade, py_key=py_key,
+                               fl_key=fl_key, age_key=age_key, ct_key=ct_key, limit=limit)
     res = {"n": 0, "per_py": None, "per_land_py": None, "amount": None,
            "from": None, "to": None, "with_year": 0, "with_land": 0, "items": [],
            "state": "", "note": ""}
@@ -8594,6 +8885,7 @@ def calc_sise():
             break
     age_key = clean(request.args.get("age"), 10) or "all"
     land_key = clean(request.args.get("land"), 10) or "all"
+    ct_key = clean(request.args.get("ct"), 10) or "all"
 
     try:
         rows = calc_rows()
@@ -8644,11 +8936,13 @@ def calc_sise():
         } for x in ordered[:limit]],
     }
     deal = calc_deal_stats(snap, dong=dong, tp=tp, trade=trade, py_key=py_key,
-                           fl_key=fl_key, age_key=age_key, land_key=land_key, limit=limit)
+                           fl_key=fl_key, age_key=age_key, land_key=land_key,
+                           limit=limit, ct_key=ct_key)
     return jsonify(
         ok=True,
         applied={"dong": dong, "type": tp, "trade": trade, "py": py_key,
-                 "dir": dir_key, "fl": fl_key, "age": age_key, "land": land_key},
+                 "dir": dir_key, "fl": fl_key, "age": age_key, "land": land_key,
+                 "ct": ct_key},
         basis="deal",
         deal=deal,
         listing=listing,
@@ -8662,6 +8956,7 @@ def calc_sise():
                "dir": [[k, lbl] for k, lbl, _v in CALC_DIR_BANDS],
                "age": [[k, lbl] for k, lbl, _a, _b in CALC_AGE_BANDS],
                "land": [[k, lbl] for k, lbl, _a, _b in CALC_LAND_BANDS],
+               "ct": [[k, lbl] for k, lbl in CALC_CONTRACT_BANDS],
                "fl": [[k, lbl] for k, lbl in CALC_FLOOR_BANDS]},
     )
 
@@ -8871,6 +9166,30 @@ def calc_parcel_payload(dong, lot, san, search, info, reg, landchar, landprice):
     }
 
 
+def calc_make_pnu(dong, lot, san):
+    """동 이름 + 번지 → PNU 19자리(시군구5 + 법정동5 + 대지구분1 + 본번4 + 부번4).
+
+    building0.com 검색 색인에 빠진 필지(예: 석촌동 180-4)도 동 법정동코드와 번지만으로
+    공개 대장을 바로 부를 수 있게 PNU 를 만든다. 모르는 동이면 빈 글.
+    """
+    bjd = DONG_CD.get(str(dong or "").strip()) or ""
+    if not bjd or not str(lot or "").strip():
+        return ""
+    bun, ji = calc_split_lot(lot)
+    return "%s%s%s%s%s" % (SIGUNGU_CD, bjd, "2" if san else "1", bun, ji)
+
+
+def calc_pnu_hit(dong, lot, san):
+    """검색 결과에서 못 찾았을 때 쓰는 지번 행 — 법정동코드 + 번지로 만든 PNU."""
+    pnu = calc_make_pnu(dong, lot, san)
+    if not pnu:
+        return None
+    lot_txt = "%s%s" % ("산" if san else "", lot)
+    return {"pnu": pnu, "label": "%s %s" % (dong, lot_txt),
+            "address": "서울특별시 송파구 %s %s" % (dong, lot_txt),
+            "lat": None, "lng": None}
+
+
 def calc_fetch_parcel(dong, lot, san):
     """building0.com 에서 이 지번 자료를 모은다 → (payload, err, 비슷한 지번 안내)."""
     s, err = calc_b0_json("/api/search.php", {"q": "%s %s" % (dong, lot)}, timeout=3.5)
@@ -8878,8 +9197,6 @@ def calc_fetch_parcel(dong, lot, san):
         return None, err, ""
     cand = ((s or {}).get("building") or []) + ((s or {}).get("trade") or [])
     cand = [x for x in cand if isinstance(x, dict) and x.get("pnu")]
-    if not cand:
-        return None, "not_found", ""
     want_bun, want_ji = calc_split_lot(lot)
     hit = None
     for x in cand:
@@ -8887,11 +9204,16 @@ def calc_fetch_parcel(dong, lot, san):
         if p[-8:-4] == want_bun and p[-4:] == want_ji:
             hit = x
             break
-    if hit is None:
-        near = ", ".join(dict.fromkeys(
-            str(x.get("address") or x.get("label") or "").replace("서울특별시 송파구 ", "")
-            for x in cand[:3] if x.get("address") or x.get("label")))
-        return None, "not_found", near
+    near = ", ".join(dict.fromkeys(
+        str(x.get("address") or x.get("label") or "").replace("서울특별시 송파구 ", "")
+        for x in cand[:3] if x.get("address") or x.get("label")))
+    # 2026-12-30: building0.com 검색은 색인에 빠진 필지를 아예 못 찾는다(석촌동 180-4 → 결과 0건).
+    # 검색이 비었다고 없는 땅으로 답하지 않고, 동 법정동코드·번지로 PNU 를 만들어 대장을 직접 부른다.
+    direct = hit is None
+    if direct:
+        hit = calc_pnu_hit(dong, lot, san)
+        if hit is None:
+            return None, "not_found", near
     pnu = str(hit["pnu"])
     sig, bjd = pnu[:5], pnu[5:10]
     bun, ji = pnu[-8:-4], pnu[-4:]
@@ -8900,12 +9222,16 @@ def calc_fetch_parcel(dong, lot, san):
     params_reg = {"sigunguCd": sig, "bjdongCd": bjd, "platGbCd": plat, "bun": bun, "ji": ji}
     info, e1 = calc_b0_json("/api/building-info.php", {"pnu": pnu}, timeout=3.0)
     reg, e2 = calc_b0_json("/api/buildings.php", params_reg, timeout=3.0)
-    if not ((reg or {}).get("items")):
+    if not ((reg or {}).get("items")) and not direct:
         time.sleep(0.8)
         reg, e2 = calc_b0_json("/api/buildings.php", dict(params_reg, refresh="1"), timeout=3.5)
     lc, e3 = calc_b0_json("/api/landchar.php", {"pnu": pnu}, timeout=3.0)
+    if (direct and not ((reg or {}).get("items")) and not ((lc or {}).get("items"))
+            and not (e1 or e2 or e3)):
+        # 검색에도 없고, 건축물대장·토지특성에도 없는 번지 → 정말 없는 지번이다
+        return None, "not_found", near
     lp, e4 = calc_b0_json("/api/landprice.php", {"pnu": pnu}, timeout=3.0)
-    if not ((lc or {}).get("items")) and not ((lp or {}).get("items")):
+    if not direct and not ((lc or {}).get("items")) and not ((lp or {}).get("items")):
         time.sleep(0.8)
         lc, e3 = calc_b0_json("/api/landchar.php", {"pnu": pnu, "refresh": "1"}, timeout=3.0)
         lp, e4 = calc_b0_json("/api/landprice.php", {"pnu": pnu, "refresh": "1"}, timeout=3.0)
@@ -8943,7 +9269,7 @@ def calc_fetch_parcel(dong, lot, san):
     if e2 and e3 and e4 and e1:
         return None, ("rate_limited" if "rate_limited" in (e1, e2, e3, e4) else e1), ""
     if payload["bldg"].get("found") is False and not payload["land"]:
-        return None, "not_found", ""
+        return None, "not_found", near
     return payload, None, ""
 
 
