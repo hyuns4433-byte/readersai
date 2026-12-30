@@ -218,6 +218,25 @@
     font-size: 12px;
     font-weight: 700;
     margin-top: 8px;
+    line-height: 1.5;
+  }
+  .warnbox .btn { margin-top: 8px; min-height: 42px; }
+  .warnbox-act .btn { width: 100%; }
+  @media (min-width: 561px) { .warnbox-act .btn { width: auto; } }
+
+  /* 조건 선택: 조회 버튼 · 변경된 조건 표시 */
+  .search-bar { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .search-bar .search-hint {
+    display: block; font-size: 12px; font-weight: 600; color: var(--muted);
+    margin-bottom: 8px; line-height: 1.45; word-break: keep-all;
+  }
+  .search-bar .search-hint.dirty { color: var(--warn); }
+  .search-bar .btn-search { width: 100%; min-height: 46px; font-size: 15px; border-radius: 10px; }
+  .search-bar .btn-search.dirty { box-shadow: 0 0 0 2px var(--gold); }
+  @media (min-width: 561px) {
+    .search-bar { display: flex; align-items: center; gap: 12px; }
+    .search-bar .search-hint { flex: 1; margin-bottom: 0; }
+    .search-bar .btn-search { width: auto; flex: 0 0 auto; min-width: 128px; }
   }
   .err { color: #DC2626; font-size: 12px; margin-top: 6px; font-weight: 600; }
   .okmsg { color: var(--good); font-size: 12px; margin-top: 6px; font-weight: 600; }
@@ -413,13 +432,13 @@
       <div class="grid-3" style="margin-bottom:10px">
         <div>
           <label class="fld">동</label>
-          <select id="mDong" onchange="S.dong=this.value;loadSise()">
+          <select id="mDong" onchange="onFilterChange('dong', this.value)">
             <option value="송파 전체">송파 전체</option>
           </select>
         </div>
         <div>
           <label class="fld">매물 유형</label>
-          <select id="mType" onchange="S.type=this.value;loadSise()">
+          <select id="mType" onchange="onFilterChange('type', this.value)">
             <option value="빌라·다세대">빌라·다세대</option>
             <option value="다가구·단독">다가구·단독</option>
             <option value="상가">상가</option>
@@ -431,7 +450,7 @@
         </div>
         <div>
           <label class="fld">거래 구분</label>
-          <select id="mTrade" onchange="S.trade=this.value;loadSise()">
+          <select id="mTrade" onchange="onFilterChange('trade', this.value)">
             <option value="매매">매매</option>
             <option value="전세">전세</option>
             <option value="월세">월세</option>
@@ -450,8 +469,11 @@
       <div id="dealFilters">
         <span class="pill-label">준공연도</span>
         <div class="pill-row" id="ageRow"></div>
-        <span class="pill-label">대지권면적 평수대 <span style="font-weight:600">(매매 실거래)</span></span>
-        <div class="pill-row" id="landRow"></div>
+        <div id="landFilterWrap">
+          <span class="pill-label">대지권면적 평수대 <span style="font-weight:600">(매매 실거래)</span></span>
+          <div class="pill-row" id="landRow"></div>
+        </div>
+        <div class="note" id="landTradeNote" style="display:none;margin-top:-4px">국토부 실거래가 자료는 <b>매매만</b> 있어 대지권면적 평수대는 매매일 때만 씁니다. 전세·월세는 <b>매물 호가</b>에서 방향·층으로 좁혀 보세요.</div>
       </div>
 
       <div id="listingFilters" style="display:none">
@@ -459,7 +481,12 @@
         <div class="pill-row" id="dirRow"></div>
         <span class="pill-label">층</span>
         <div class="pill-row" id="flRow"></div>
-        <div class="note" style="margin-top:-4px">방향은 국토부 실거래 신고 항목이 아니라 매물 호가에만 있습니다.</div>
+        <div class="note" style="margin-top:-4px">방향은 국토부 실거래 신고 항목이 아니라 매물 호가에만 있습니다. 준공연도·대지권면적은 국토부 매매 실거래에만 있어 매물 호가에는 걸리지 않습니다.</div>
+      </div>
+
+      <div class="search-bar">
+        <span class="search-hint" id="searchHint">조건을 고르고 [조회]를 누르면 집계합니다.</span>
+        <button class="btn btn-primary btn-search" id="btnSearch" onclick="runSearch()">조회</button>
       </div>
     </div>
 
@@ -878,6 +905,7 @@ let buildMode = "villa";
 // 국토부 신축 기준값 — 서버가 송파 전체 + 동별로 보냅니다(없으면 null).
 let nbrAll = initData.newbuildRef || null;
 let molitOn = !!(initData.molit && initData.molit.available);
+let molitCount = (initData.molit && initData.molit.count) || 0;
 let newbuildRef = (nbrAll && nbrAll.per_py) ? Object.assign({}, nbrAll, { dong: "송파 전체" }) : null;
 let parcel = null;         // 마지막 지번 조회 결과(건축물대장·토지)
 let buyTouched = false;    // 매입가를 손으로 넣었는지
@@ -895,6 +923,7 @@ const S = {
   dir: "all",
   fl: "전체"
 };
+let siseDirty = false;     // 조건을 바꾸고 아직 [조회]를 누르지 않았는지
 
 const PY_BANDS = [["all","전체"],["py5","~5평"],["py10","5~10평"],["py15","10~15평"],["py20","15~20평"],["py30","20~30평"],["py99","30평↑"]];
 const AGE_BANDS = [["all","전체"],["new","5년 이내(신축)"],["mid","5~15년(준신축)"],["old","15년 이상(구축)"]];
@@ -974,23 +1003,94 @@ function chips(el, bands, key, onPick) {
   el.innerHTML = bands.map(([k, label]) =>
     `<button class="pill${S[key] === k ? " active" : ""}" data-v="${k}">${label}</button>`).join("");
   el.querySelectorAll(".pill").forEach(b => {
-    b.onclick = () => { S[key] = b.dataset.v; onPick(); };
+    b.onclick = () => {
+      S[key] = b.dataset.v;
+      el.querySelectorAll(".pill").forEach(x => x.classList.toggle("active", x.dataset.v === S[key]));
+      onPick();
+    };
   });
 }
 function renderChips() {
-  chips(document.getElementById("pyRow"), PY_BANDS, "py", loadSise);
-  chips(document.getElementById("ageRow"), AGE_BANDS, "age", loadSise);
-  chips(document.getElementById("landRow"), LAND_BANDS, "land", loadSise);
-  chips(document.getElementById("dirRow"), DIR_BANDS, "dir", loadSise);
-  chips(document.getElementById("flRow"), FL_BANDS, "fl", loadSise);
+  chips(document.getElementById("pyRow"), PY_BANDS, "py", markDirty);
+  chips(document.getElementById("ageRow"), AGE_BANDS, "age", markDirty);
+  chips(document.getElementById("landRow"), LAND_BANDS, "land", markDirty);
+  chips(document.getElementById("dirRow"), DIR_BANDS, "dir", markDirty);
+  chips(document.getElementById("flRow"), FL_BANDS, "fl", markDirty);
 }
-function setBasis(b) {
-  S.basis = b;
+
+/* 조건 선택 — 값을 바꾸면 '변경됨' 표시만 하고, [조회]를 눌러야 집계한다. */
+function onFilterChange(key, value) {
+  S[key] = value;
+  if (key === "trade") {
+    if (value !== "매매" && S.basis === "deal") {
+      // 국토부 실거래가 자료는 매매만 있다 — 전세·월세를 고르면 매물 호가로 옮겨 준다(수동 전환은 그대로 가능)
+      S.basis = "listing";
+      toast("전세·월세는 국토부 실거래가에 없어 매물 호가로 바꿨습니다");
+    }
+    applyBasisUi();
+  }
+  markDirty();
+}
+function bandLabel(bands, key) {
+  const b = bands.find(x => x[0] === key);
+  return b ? b[1] : "";
+}
+function appliedSummary() {
+  const parts = [S.dong, S.type, S.trade];
+  const py = bandLabel(PY_BANDS, S.py);
+  if (py && py !== "전체") parts.push(py);
+  if (S.basis === "deal") {
+    const age = bandLabel(AGE_BANDS, S.age), land = bandLabel(LAND_BANDS, S.land);
+    if (age && age !== "전체") parts.push("준공 " + age);
+    if (S.trade === "매매" && land && land !== "전체") parts.push("대지 " + land);
+  } else {
+    const dir = bandLabel(DIR_BANDS, S.dir), fl = bandLabel(FL_BANDS, S.fl);
+    if (dir && dir !== "전체") parts.push(dir);
+    if (fl && fl !== "전체 층") parts.push(fl);
+  }
+  return "조회 조건: " + parts.join(" · ");
+}
+function updateSearchBar() {
+  const hint = document.getElementById("searchHint");
+  const btn = document.getElementById("btnSearch");
+  if (!hint || !btn) return;
+  if (siseDirty) {
+    hint.textContent = "변경된 조건이 있습니다 — [조회]를 눌러 주세요";
+    hint.classList.add("dirty");
+    btn.classList.add("dirty");
+  } else {
+    hint.textContent = appliedSummary();
+    hint.classList.remove("dirty");
+    btn.classList.remove("dirty");
+  }
+}
+function markDirty() { siseDirty = true; updateSearchBar(); }
+function runSearch() { loadSise(); }
+
+/* 기준(실거래가↔매물 호가)과 거래 구분에 맞게 필터 칸·버튼 글을 맞춘다. */
+function applyBasisUi() {
+  const b = S.basis;
   document.querySelectorAll("#basisSeg button").forEach(x =>
     x.classList.toggle("active", x.dataset.basis === b));
   document.getElementById("dealFilters").style.display = b === "deal" ? "block" : "none";
   document.getElementById("listingFilters").style.display = b === "listing" ? "block" : "none";
-  loadSise();
+  const isSale = S.trade === "매매";
+  const landWrap = document.getElementById("landFilterWrap");
+  const landNote = document.getElementById("landTradeNote");
+  if (landWrap) landWrap.style.display = isSale ? "block" : "none";
+  if (landNote) landNote.style.display = isSale ? "none" : "block";
+  const sub = document.getElementById("basisDealSub");
+  if (sub) {
+    if (!isSale) sub.textContent = "매매만 제공(전월세 없음)";
+    else if (!molitOn) sub.textContent = "자료 연결 대기";
+    else if (!molitCount) sub.textContent = "실거래 받는 중";
+    else sub.textContent = "신고된 실제 거래";
+  }
+}
+function setBasis(b) {
+  S.basis = b;
+  applyBasisUi();
+  loadSise();          // 기준 전환은 지금 고른 조건 전체로 바로 집계한다
 }
 function switchTab(id, btn) {
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -1043,6 +1143,9 @@ function itemListingRow(it) {
 
 async function loadSise() {
   renderChips();
+  applyBasisUi();
+  siseDirty = false;
+  updateSearchBar();
   const listEl = document.getElementById("siseList");
   const deal = S.basis === "deal";
   document.getElementById("basisTitle").textContent = deal ? "국토부 실거래가 기준" : "매물 호가 기준";
@@ -1071,6 +1174,7 @@ async function loadSise() {
     const molit = d.molit || initData.molit || {};
     if (d.retail) RETAIL = d.retail;
     if (d.molit) molitOn = !!d.molit.available;
+    molitCount = (molit && molit.count) || 0;
     if (d.newbuildRef) {
       nbrAll = d.newbuildRef;
       applyNewbuildRef((parcel && parcel.dong) || "");
@@ -1104,17 +1208,22 @@ async function loadSise() {
       document.getElementById("periodText").textContent = D.n
         ? `기준기간 ${D.from || "-"} ~ ${D.to || "-"} · 표본 ${D.n}건 · 준공연도 확인 ${D.with_year || 0}건 · 대지권 확인 ${D.with_land || 0}건`
         : "";
-      let warn = "";
+      let warn = "", warnAct = "";
       if (!molit.available) {
         warn = "국토부 실거래가 자료가 아직 연결되지 않았습니다. 매물 호가 탭은 정상 동작합니다.";
-      } else if (D.note && ["no_type", "no_trade", "blocked", "no_data", "loading", "empty"].indexOf(D.state) >= 0) {
+      } else if (D.state === "no_trade") {
+        // 국토부 실거래가 자료는 매매만 있다 — 전세·월세를 골랐을 때 여기서 바로 매물 호가로 넘길 수 있게 버튼을 둔다
+        warn = D.note || "국토부 실거래 자료는 매매만 있습니다. 전세·월세는 매물 호가에서 보세요.";
+        warnAct = '<button class="btn btn-primary" onclick="setBasis(\'listing\')">매물 호가에서 전·월세 보기</button>';
+      } else if (D.note && ["no_type", "blocked", "no_data", "loading", "empty"].indexOf(D.state) >= 0) {
         warn = D.note;
       } else if ((D.n || 0) < 3) {
         warn = "표본 부족 · 참고용 (3건 미만은 중위값이 흔들립니다)" + (D.note ? " · " + D.note : "");
       } else if (D.note) {
         warn = D.note;
       }
-      document.getElementById("dealWarn").innerHTML = warn ? `<div class="warnbox">${warn}</div>` : "";
+      document.getElementById("dealWarn").innerHTML = warn
+        ? `<div class="warnbox${warnAct ? " warnbox-act" : ""}"><div>${esc(warn)}</div>${warnAct}</div>` : "";
       listEl.innerHTML = (D.items && D.items.length)
         ? D.items.map(itemDealRow).join("")
         : '<div class="note">해당 조건의 실거래가 없습니다. 기간·평수대·연식을 넓혀 보세요.</div>';
@@ -1961,12 +2070,7 @@ document.getElementById("dbMeta").textContent = molitInfo.available
 })();
 
 document.getElementById("fBuyPrice").addEventListener("input", function () { buyTouched = true; });
-setBasis(molitInfo.available ? "deal" : "listing");
-if (!molitInfo.available) {
-  document.getElementById("basisDealSub").textContent = "자료 연결 대기";
-} else if (!molitInfo.count) {
-  document.getElementById("basisDealSub").textContent = "실거래 받는 중";
-}
+setBasis(molitInfo.available ? "deal" : "listing");   // 첫 화면은 기본 조건으로 바로 집계한다
 applyNewbuildRef((parcel && parcel.dong) || "");
 syncBuyPp("buy");
 calcFeasibility();

@@ -8871,6 +8871,30 @@ def calc_parcel_payload(dong, lot, san, search, info, reg, landchar, landprice):
     }
 
 
+def calc_make_pnu(dong, lot, san):
+    """동 이름 + 번지 → PNU 19자리(시군구5 + 법정동5 + 대지구분1 + 본번4 + 부번4).
+
+    building0.com 검색 색인에 빠진 필지(예: 석촌동 180-4)도 동 법정동코드와 번지만으로
+    공개 대장을 바로 부를 수 있게 PNU 를 만든다. 모르는 동이면 빈 글.
+    """
+    bjd = DONG_CD.get(str(dong or "").strip()) or ""
+    if not bjd or not str(lot or "").strip():
+        return ""
+    bun, ji = calc_split_lot(lot)
+    return "%s%s%s%s%s" % (SIGUNGU_CD, bjd, "2" if san else "1", bun, ji)
+
+
+def calc_pnu_hit(dong, lot, san):
+    """검색 결과에서 못 찾았을 때 쓰는 지번 행 — 법정동코드 + 번지로 만든 PNU."""
+    pnu = calc_make_pnu(dong, lot, san)
+    if not pnu:
+        return None
+    lot_txt = "%s%s" % ("산" if san else "", lot)
+    return {"pnu": pnu, "label": "%s %s" % (dong, lot_txt),
+            "address": "서울특별시 송파구 %s %s" % (dong, lot_txt),
+            "lat": None, "lng": None}
+
+
 def calc_fetch_parcel(dong, lot, san):
     """building0.com 에서 이 지번 자료를 모은다 → (payload, err, 비슷한 지번 안내)."""
     s, err = calc_b0_json("/api/search.php", {"q": "%s %s" % (dong, lot)}, timeout=3.5)
@@ -8878,8 +8902,6 @@ def calc_fetch_parcel(dong, lot, san):
         return None, err, ""
     cand = ((s or {}).get("building") or []) + ((s or {}).get("trade") or [])
     cand = [x for x in cand if isinstance(x, dict) and x.get("pnu")]
-    if not cand:
-        return None, "not_found", ""
     want_bun, want_ji = calc_split_lot(lot)
     hit = None
     for x in cand:
@@ -8887,11 +8909,16 @@ def calc_fetch_parcel(dong, lot, san):
         if p[-8:-4] == want_bun and p[-4:] == want_ji:
             hit = x
             break
-    if hit is None:
-        near = ", ".join(dict.fromkeys(
-            str(x.get("address") or x.get("label") or "").replace("서울특별시 송파구 ", "")
-            for x in cand[:3] if x.get("address") or x.get("label")))
-        return None, "not_found", near
+    near = ", ".join(dict.fromkeys(
+        str(x.get("address") or x.get("label") or "").replace("서울특별시 송파구 ", "")
+        for x in cand[:3] if x.get("address") or x.get("label")))
+    # 2026-12-30: building0.com 검색은 색인에 빠진 필지를 아예 못 찾는다(석촌동 180-4 → 결과 0건).
+    # 검색이 비었다고 없는 땅으로 답하지 않고, 동 법정동코드·번지로 PNU 를 만들어 대장을 직접 부른다.
+    direct = hit is None
+    if direct:
+        hit = calc_pnu_hit(dong, lot, san)
+        if hit is None:
+            return None, "not_found", near
     pnu = str(hit["pnu"])
     sig, bjd = pnu[:5], pnu[5:10]
     bun, ji = pnu[-8:-4], pnu[-4:]
@@ -8900,12 +8927,16 @@ def calc_fetch_parcel(dong, lot, san):
     params_reg = {"sigunguCd": sig, "bjdongCd": bjd, "platGbCd": plat, "bun": bun, "ji": ji}
     info, e1 = calc_b0_json("/api/building-info.php", {"pnu": pnu}, timeout=3.0)
     reg, e2 = calc_b0_json("/api/buildings.php", params_reg, timeout=3.0)
-    if not ((reg or {}).get("items")):
+    if not ((reg or {}).get("items")) and not direct:
         time.sleep(0.8)
         reg, e2 = calc_b0_json("/api/buildings.php", dict(params_reg, refresh="1"), timeout=3.5)
     lc, e3 = calc_b0_json("/api/landchar.php", {"pnu": pnu}, timeout=3.0)
+    if (direct and not ((reg or {}).get("items")) and not ((lc or {}).get("items"))
+            and not (e1 or e2 or e3)):
+        # 검색에도 없고, 건축물대장·토지특성에도 없는 번지 → 정말 없는 지번이다
+        return None, "not_found", near
     lp, e4 = calc_b0_json("/api/landprice.php", {"pnu": pnu}, timeout=3.0)
-    if not ((lc or {}).get("items")) and not ((lp or {}).get("items")):
+    if not direct and not ((lc or {}).get("items")) and not ((lp or {}).get("items")):
         time.sleep(0.8)
         lc, e3 = calc_b0_json("/api/landchar.php", {"pnu": pnu, "refresh": "1"}, timeout=3.0)
         lp, e4 = calc_b0_json("/api/landprice.php", {"pnu": pnu, "refresh": "1"}, timeout=3.0)
@@ -8943,7 +8974,7 @@ def calc_fetch_parcel(dong, lot, san):
     if e2 and e3 and e4 and e1:
         return None, ("rate_limited" if "rate_limited" in (e1, e2, e3, e4) else e1), ""
     if payload["bldg"].get("found") is False and not payload["land"]:
-        return None, "not_found", ""
+        return None, "not_found", near
     return payload, None, ""
 
 
